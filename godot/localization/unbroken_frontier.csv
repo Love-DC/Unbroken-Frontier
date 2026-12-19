@@ -913,3 +913,8 @@ Continue repairing (up to %d logs),Continue repairing (up to %d logs),持续修�
 Repair stopped: a threat is nearby,Repair stopped: a threat is nearby,附近有威胁，修理已停止,附近有威脅，修理已停止,Réparation arrêtée : menace à proximité
 Reassign preferred bed from %s to %s,Reassign preferred bed from %s to %s,把%s的首选床改派给%s,把%s的首選床改派給%s,Réattribuer le lit préféré de %s à %s
 Preferred bed reassigned to %s,Preferred bed reassigned to %s,首选床已改派给%s,首選床已改派給%s,Lit préféré réattribué à %s
+Return to automatic work,Return to automatic work,恢复自动工作,恢復自動工作,Reprendre le travail automatique
+"Finish this job, then go off duty","Finish this job, then go off duty",做完当前工作后休班,做完當前工作後休班,Terminer le travail en cours puis se mettre en pause
+Work availability changed. Open the menu again.,Work availability changed. Open the menu again.,工作可用状态已变化。请重新打开菜单。,工作可用狀態已變更。請重新開啟選單。,La disponibilité a changé. Rouvrez le menu.
+%s can take automatic work again,%s can take automatic work again,%s已恢复接自动工作,%s已恢復接自動工作,%s peut reprendre les tâches automatiques
+%s will not take new automatic work,%s will not take new automatic work,%s暂不再接新的自动工作,%s暫不再接新的自動工作,%s ne prendra plus de nouvelle tâche automatique

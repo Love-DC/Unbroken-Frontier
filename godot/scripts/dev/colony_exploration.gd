@@ -307,6 +307,8 @@ var scheduler: Object = null
 ## colonist stable id -> {"key": target key, "job": job id}. Runtime only; never
 ## persisted, because an unfinished assignment must not survive a load.
 var _auto_assignments: Dictionary = {}
+# An explicit current-session availability choice, not an identity/priority.
+var _off_duty_workers: Dictionary = {}
 ## colonist stable id -> target key held by a *manual* order. Manual work goes
 ## through the same reservation table as the scheduler, so the automatic pass
 ## cannot hand the same ore tile or tech to somebody else while the player is
@@ -706,6 +708,7 @@ func _enter_load_failure(error: String) -> void:
 	if scheduler != null:
 		scheduler.call("reset")
 	_auto_assignments.clear()
+	_off_duty_workers.clear()
 	_manual_claims.clear()
 	_manual_farm_seed_fetches.clear()
 	_manual_carry_harvest.clear()
@@ -1308,6 +1311,7 @@ func _reset_runtime_work_state() -> void:
 	if scheduler != null:
 		scheduler.call("reset")
 	_auto_assignments.clear()
+	_off_duty_workers.clear()
 	_manual_claims.clear()
 	_manual_farm_seed_fetches.clear()
 	_manual_carry_harvest.clear()
@@ -3756,7 +3760,7 @@ func _dispatch_pass() -> void:
 	var ids: Array = []
 	for id_value in _stable_ids():
 		var id: String = str(id_value)
-		if colony.has_method("is_alive") and not bool(colony.call("is_alive", id)):
+		if _off_duty_workers.has(id) or (colony.has_method("is_alive") and not bool(colony.call("is_alive", id))):
 			continue
 		ids.append(id)
 	var duplicates: Array = duplicate_stable_ids()
@@ -8602,6 +8606,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		actions.append({"id": "stockpile_to_farm", "label": tr("Convert empty storage square to berry field")})
 	if kind == "colonist":
 		var resident := str(target.get("id", ""))
+		var duty := _automatic_duty_offer(resident)
+		if not duty.is_empty():
+			var duty_label := tr("Return to automatic work") if bool(duty.off_duty) \
+				else tr("Finish this job, then go off duty")
+			actions.append({"id": "toggle_automatic_duty", "label": duty_label, "offer": duty})
 		var carried_drop := _carried_drop_offer(resident)
 		if not carried_drop.is_empty():
 			actions.append({"id": "drop_own_carried_stack", "offer": carried_drop,
@@ -9535,6 +9544,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_floor_beneath_furniture"] = action.get("offer", {})
 		elif str(action.get("id", "")) in ["plan_roof_tile", "plan_last_bedroom_roof"]:
 			_context_target["offered_roof_tile"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "toggle_automatic_duty":
+			_context_target["offered_automatic_duty"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "drop_own_carried_stack":
 			_context_target["offered_carried_drop"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "bed_reassign_preference":
@@ -9906,6 +9917,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_cooked_meal_preference()
 	if action_id == "eat_own_food":
 		return _execute_carried_food_order()
+	if action_id == "toggle_automatic_duty":
+		return _execute_toggle_automatic_duty()
 	if action_id == "drop_own_carried_stack":
 		var shown: Dictionary = _context_target.get("offered_carried_drop", {})
 		_context_target = {}
@@ -13841,6 +13854,33 @@ func command_selected_pickup(world_tile: Vector2i, exact_cooked_meal: bool = fal
 
 ## Snapshot a visible, sole selection's exact stack for an explicit menu choice.
 ## The transfer itself is still the existing keyboard action.
+func _automatic_duty_offer(resident: String) -> Dictionary:
+	if colony == null or resident.is_empty() or selected_colonist_ids() != [resident]:
+		return {}
+	var actor := _colonist_by_id(resident)
+	if not _can_world_select(actor) or bool(actor.get("incapacitated")) \
+			or tile_state(actor.call("world_tile")) != ExplorationScript.VISIBLE:
+		return {}
+	return {"resident": resident, "off_duty": _off_duty_workers.has(resident)}
+
+
+func _execute_toggle_automatic_duty() -> Dictionary:
+	var shown: Dictionary = _context_target.get("offered_automatic_duty", {})
+	_context_target = {}
+	if shown.is_empty() or shown != _automatic_duty_offer(str(shown.get("resident", ""))):
+		return {"ok": false, "error": tr("Work availability changed. Open the menu again.")}
+	var resident := str(shown.resident)
+	# No stop, reassignment, priority edit or needs rule: only the ordinary
+	# dispatcher ignores their ID on later passes.
+	if bool(shown.off_duty):
+		_off_duty_workers.erase(resident)
+		show_toast(tr("%s can take automatic work again") % _resident_display_name(resident))
+	else:
+		_off_duty_workers[resident] = true
+		show_toast(tr("%s will not take new automatic work") % _resident_display_name(resident))
+	return {"ok": true, "error": ""}
+
+
 func _carried_drop_offer(resident: String) -> Dictionary:
 	if resident.is_empty() or colony == null or selected_colonist_ids() != [resident]:
 		return {}
