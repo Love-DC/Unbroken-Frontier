@@ -5,6 +5,7 @@ extends SceneTree
 const HudScript := preload("res://scripts/ui/player_hud.gd")
 const Text := preload("res://scripts/ui/player_text.gd")
 const Content := preload("res://scripts/rules/active_content.gd")
+const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 var passed := 0
 var failed := 0
 
@@ -14,8 +15,9 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	if DisplayServer.get_name() == "headless":
-		push_error("Material inspection layout requires a window")
+	if OS.get_cmdline_user_args() != PackedStringArray(["--uf-material-inspection-layout"]) \
+			or not Guard.exact_native_window("uf-material-inspection-layout"):
+		push_error("Material inspection layout requires an isolated 900×600 native window")
 		quit(1)
 		return
 	root.size = Vector2i(900, 600)
