@@ -183,10 +183,15 @@ static func _resolve(manifests: Dictionary, selection: Dictionary) -> Dictionary
 			return _error(source + problem)
 		content.recipes.append_array(rows)
 	var variants := []
+	# Only a declared variant may take these registered materials. Never
+	# widen any base cabinet or infer a food intake policy from this field.
+	var registered_materials := items.duplicate()
+	for food_id in food_profiles:
+		registered_materials.erase(food_id)
 	var building_claimed := seen.duplicate()
 	for id in order:
 		var rows: Array = manifests[id].get("buildings", [])
-		problem = Buildings.validate(rows, building_claimed, id + ".json")
+		problem = Buildings.validate(rows, building_claimed, id + ".json", registered_materials)
 		if not problem.is_empty():
 			return _error(problem)
 		variants.append_array(rows)

@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "garden.joinery",
+  "version": 1,
+  "provider": "content",
+  "default_enabled": false,
+  "items": [
+    {
+      "id": "game.wood_peg",
+      "name": "Wood peg"
+    },
+    {
+      "id": "game.joinery_kit",
+      "name": "Joinery kit"
+    }
+  ],
+  "recipes": [
+    {
+      "id": "garden.cut_peg",
+      "name": "Cut peg",
+      "input": {
+        "wood.log": 1
+      },
+      "output": {
+        "game.wood_peg": 1
+      },
+      "seconds": 3
+    },
+    {
+      "id": "garden.pack_kit",
+      "name": "Pack kit",
+      "input": {
+        "game.wood_peg": 1
+      },
+      "output": {
+        "game.joinery_kit": 1
+      },
+      "seconds": 3
+    }
+  ],
+  "buildings": [
+    {
+      "id": "garden.peg_cabinet",
+      "name": "Peg cabinet",
+      "template": "wood_storage",
+      "accepts": [
+        "game.wood_peg"
+      ]
+    }
+  ]
+}
