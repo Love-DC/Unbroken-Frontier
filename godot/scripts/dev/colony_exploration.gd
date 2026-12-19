@@ -2147,11 +2147,11 @@ func _plantable_farm_tile(tile: Vector2i) -> bool:
 	return work_settings != null and not work_settings.stockpile_tiles.has(tile) and _farm_soil_ready(tile)
 
 
-func _farm_soil_ready(tile: Vector2i) -> bool:
+func _farm_soil_ready(tile: Vector2i, species: int = PlantTypesScript.BERRY_BUSH) -> bool:
 	return colony != null and _streamer != null and tile_state(tile) == ExplorationScript.VISIBLE \
 		and building_at(tile).is_empty() and colony.call("floor_at_tile", tile).is_empty() \
 		and colony.call("roof_at_tile", tile).is_empty() and is_tile_walkable(tile) \
-		and bool(_streamer.call("can_sow_berry", tile))
+		and bool(_streamer.call("can_sow_species", tile, species))
 
 
 func mark_farm_rect(a: Vector2i, b: Vector2i, erase: bool) -> int:
@@ -2523,12 +2523,29 @@ func _can_work_berry_harvest(id: String, tile: Vector2i, manual: bool) -> bool:
 		or (manual and work_settings.farm_marks.has(tile))
 
 
-func _berry_harvest_offer(tile: Vector2i) -> Dictionary:
+const WILD_CUTTING_JOB := "cultivate_wild_material"
+
+
+func _wild_material_info(tile: Vector2i) -> Dictionary:
+	if fog == null or not fog.state.is_visible(tile):
+		return {}
+	var info := plant_info(tile)
+	if not bool(info.get("available", false)) or bool(info.get("corrupted", false)) \
+			or int(info.get("species", 0)) != PlantTypesScript.WILD:
+		return {}
+	return info
+
+
+func _berry_harvest_offer(tile: Vector2i, wild: bool = false) -> Dictionary:
 	var id := selected_colonist_id()
 	if _load_failed or id.is_empty() or selected_colonist_ids().size() != 1 or _selected == null \
 			or scheduler == null or colony == null or work_settings == null:
 		return {}
-	var info := _forage_info(tile)
+	var info := _wild_material_info(tile) if wild else _forage_info(tile)
+	if wild:
+		var capacity: Dictionary = colony.call("can_accept_cargo", id, ItemTypesScript.ID_PLANT_MATERIAL, 1)
+		if not bool(capacity.get("ok", false)) or int(capacity.get("accepted", 0)) <= 0:
+			return {}
 	if not bool(info.get("mature", false)) or float(info.get("biomass", 0.0)) < 1.0 \
 			or bool(_selected.get("incapacitated")) or not bool(colony.call("is_alive", id)) \
 			or bool(colony.call("should_seek_food", id)) or _combat_orders.has(id) \
@@ -2549,23 +2566,23 @@ func _can_carry_farm_harvest(id: String, tile: Vector2i) -> bool:
 	return bool(capacity.get("ok", false)) and int(capacity.get("accepted", 0)) > 0
 
 
-func _execute_priority_berry_harvest(carry := false) -> Dictionary:
+func _execute_priority_berry_harvest(carry := false, wild: bool = false) -> Dictionary:
 	var snapshot := _context_target
 	_context_target = {}
-	var id := str(snapshot.get("offered_berry_harvest_actor", ""))
+	var id := str(snapshot.get("offered_wild_harvest_actor" if wild else "offered_berry_harvest_actor", ""))
 	var tile: Vector2i = snapshot.get("tile", Vector2i.ZERO)
-	var offer := _berry_harvest_offer(tile)
+	var offer := _berry_harvest_offer(tile, wild)
 	if id.is_empty() or id != selected_colonist_id() or id != str(offer.get("actor_id", "")) \
 			or (carry and (not bool(snapshot.get("offered_berry_harvest_carry", false))
 				or not _can_carry_farm_harvest(id, tile))):
-		return {"ok": false, "error": tr("Berry harvest is no longer available")}
+		return {"ok": false, "error": tr("Plant material harvest is no longer available") if wild else tr("Berry harvest is no longer available")}
 	var actor: Object = _selected
 	var plan: Dictionary = offer.plan
 	var goal: Vector2i = plan.goal
 	if not bool(actor.call("command_work_path", plan.path, ExplorationScript.tile_center_world(goal),
-			goal, "forage", tile, "", "", MOVE_PATH_BUDGET, "manual")):
+			goal, "forage", tile, "", WILD_CUTTING_JOB if wild else "", MOVE_PATH_BUDGET, "manual")):
 		return {"ok": false, "error": tr("There is no route to that target")}
-	_detach_auto(actor, "manual berry harvest")
+	_detach_auto(actor, "manual harvest")
 	# The synchronous offer above rejected all existing owners, so this may not
 	# use _claim_manual's ordinary preemption of another worker.
 	if not _claim_manual(id, str(offer.key)):
@@ -2574,16 +2591,17 @@ func _execute_priority_berry_harvest(carry := false) -> Dictionary:
 	_clear_walk_waypoints(id, false)
 	_manual_berry_harvest_ticket += 1
 	actor.set_meta("manual_berry_harvest_ticket", _manual_berry_harvest_ticket)
-	if carry:
+	if carry or wild:
 		_manual_carry_harvest[id] = tile
 	return {"ok": true}
 
 
 ## Ecology owns the crop commit. Write only this harvest's overflow to the
 ## ground; never pick up the pre-existing stack to fill the worker's cargo.
-func _commit_carried_berry_harvest(tile: Vector2i, id: String, item: String, count: int) -> Dictionary:
-	if item != FoodConfigScript.FOOD_ITEM_ID or count <= 0:
-		return {"ok": false, "reason": "not a berry harvest"}
+func _commit_carried_plant_harvest(tile: Vector2i, id: String, item: String, count: int,
+		expected_item: String) -> Dictionary:
+	if item != expected_item or count <= 0:
+		return {"ok": false, "reason": "harvest no longer matches the expected plant"}
 	var capacity: Dictionary = colony.call("can_accept_cargo", id, item, count)
 	var carried := int(capacity.get("accepted", 0)) if bool(capacity.get("ok", false)) else 0
 	var overflow := count - carried
@@ -2599,7 +2617,7 @@ func _commit_carried_berry_harvest(tile: Vector2i, id: String, item: String, cou
 	if carried > 0 and not bool(colony.call("add_cargo", id, item, carried).get("ok", false)):
 		if overflow > 0:
 			_streamer.call("restore_ground_items_at", tile, item, old)
-		return {"ok": false, "reason": "berry cargo refused"}
+		return {"ok": false, "reason": "plant cargo refused"}
 	return ground
 
 
@@ -2613,7 +2631,9 @@ func _apply_forage_cycle(worker: Node, tile: Vector2i) -> void:
 	var here: Vector2i = worker.world_tile()
 	var key := _berry_key(tile)
 	fog.refresh_visible()
-	var info := _forage_info(tile, not emergency and not manual and work_settings.berry_marks.has(tile))
+	var wild: bool = manual and not emergency and str(worker.get("work_tech")) == WILD_CUTTING_JOB
+	var info := _wild_material_info(tile) if wild else _forage_info(tile,
+		not emergency and not manual and work_settings.berry_marks.has(tile))
 	var permitted: bool = (safe_forage_cell(here, here, named_emergency)
 		and safe_forage_cell(tile, here, named_emergency) and colony.should_seek_food(id)
 		and (not named_emergency or (info.get("mature", false) and _ground_seed_is_available(tile)))) \
@@ -2631,12 +2651,13 @@ func _apply_forage_cycle(worker: Node, tile: Vector2i) -> void:
 	var carry: bool = manual and not emergency and _manual_carry_harvest.get(id) == tile
 	var result: Dictionary = {}
 	if carry:
-		if _streamer == null or not work_settings.farm_marks.has(tile):
-			_fail_work_target(worker, "berry target is invalid", false)
+		if _streamer == null or (not wild and not work_settings.farm_marks.has(tile)):
+			_fail_work_target(worker, "harvest target is invalid", false)
 			_release_manual(id)
 			return
+		var expected_item: String = ItemTypesScript.ID_PLANT_MATERIAL if wild else FoodConfigScript.FOOD_ITEM_ID
 		var commit := func(_local: Vector2i, count: int, item: String) -> Dictionary:
-			return _commit_carried_berry_harvest(tile, id, item, count)
+			return _commit_carried_plant_harvest(tile, id, item, count, expected_item)
 		result = _streamer.call("harvest_plant", tile, amount, simulation_time(), commit)
 	else:
 		result = harvest_plant(tile, amount)
@@ -8318,7 +8339,8 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			notes.append(tr("Automatic planting is paused; manual planting still works"))
 		if seed_trip.is_empty() and selected_colonist_ids() == [actor_id] and colony != null and bool(colony.call("is_alive", actor_id)):
 			var seed: Dictionary = colony.call("cargo_of", actor_id)
-			if str(seed.get("item_type_id", "")) != FoodConfigScript.FOOD_ITEM_ID or int(seed.get("count", 0)) <= 0:
+			if not _can_sow_wild_material(actor_id, tile) \
+					and (str(seed.get("item_type_id", "")) != FoodConfigScript.FOOD_ITEM_ID or int(seed.get("count", 0)) <= 0):
 				notes.append(tr("For manual planting this resident must carry a berry"))
 	var cancel_sow := _cancel_named_sow_offer(tile) if kind in ["tile", "item", "plant"] else {}
 	if not cancel_sow.is_empty():
@@ -8331,10 +8353,18 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			notes.append(tr("Select one colonist to plant"))
 		if kind == "tile":
 			actions.append({"id": "move_to_tile", "label": "Move", "tile": tile})
+	if cancel_sow.is_empty() and (kind == "tile" or farm_item_hit) \
+			and not actor_id.is_empty() and selected_colonist_ids() == [actor_id] and _can_sow_wild_material(actor_id, tile):
+		actions.append({"id": "sow_wild_material", "label": tr("Plant wild vegetation (1 plant material)"),
+			"tile": tile, "actor_id": actor_id})
 	# A loose pile can cover a marked ripe crop in pointer hit-testing.
 	var marked_berry_item_hit: bool = kind == "item" and work_settings != null \
 		and bool(work_settings.farm_marks.has(tile))
 	if kind == "plant" or marked_berry_item_hit:
+		var material := _berry_harvest_offer(tile, true)
+		if not material.is_empty():
+			actions.append({"id": "harvest_wild_material", "label": tr("Harvest and carry plant material"),
+				"actor_id": material.actor_id})
 		var harvest := _berry_harvest_offer(tile)
 		if not harvest.is_empty():
 			actions.append({"id": "priority_berry_harvest", "label": tr("Prioritize berry harvest"),
@@ -8368,7 +8398,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				actions.append({"id": "mark_berry_harvest", "label": tr("Mark for harvest"), "tile": tile})
 			if not bool(berry.get("mature", false)):
 				notes.append(tr("Berries are not ripe yet"))
-		else:
+		elif _wild_material_info(tile).is_empty():
 			notes.append("Trees and plants follow the chopping work; there is no direct order")
 	if kind == "tree":
 		var timber := _single_timber_priority_offer(tile)
@@ -8648,10 +8678,13 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_berry_harvest_actor"] = str(action.get("actor_id", ""))
 			if str(action.get("id", "")) == "carry_berry_harvest":
 				_context_target["offered_berry_harvest_carry"] = true
+		elif str(action.get("id", "")) == "harvest_wild_material":
+			_context_target["offered_wild_harvest_actor"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "fetch_seed_and_sow":
 			_context_target["offered_fetch_seed_and_sow"] = action.get("offer", {})
-		elif str(action.get("id", "")) == "sow_berry":
+		elif str(action.get("id", "")) in ["sow_berry", "sow_wild_material"]:
 			_context_target["offered_sow_actor"] = str(action.get("actor_id", ""))
+			_context_target["offered_sow_action"] = str(action.get("id", ""))
 		elif str(action.get("id", "")) == "stockpile_to_farm":
 			_context_target["offered_stockpile_to_farm"] = true
 		elif str(action.get("id", "")) == "cancel_named_sow":
@@ -8983,6 +9016,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _stop_selected_tactical_move(clicked, offered, portrait_only)
 	if action_id in ["priority_berry_harvest", "carry_berry_harvest"]:
 		return _execute_priority_berry_harvest(action_id == "carry_berry_harvest")
+	if action_id == "harvest_wild_material":
+		return _execute_priority_berry_harvest(false, true)
 	if action_id == "fetch_seed_and_sow":
 		return _execute_fetch_seed_and_sow()
 	if action_id == "cancel_named_sow":
@@ -9189,13 +9224,14 @@ func execute_context_action(action_id: String) -> Dictionary:
 				ok = mark_berry_rect(tile, tile, true) == 1
 			if not ok:
 				error = tr("Berry harvest is no longer available")
-		"sow_berry":
+		"sow_berry", "sow_wild_material":
 			var actor_id := str(_context_target.get("offered_sow_actor", ""))
-			if actor_id.is_empty() or selected_colonist_ids().size() != 1 \
-					or actor_id != selected_colonist_id() or actor_id != str(chosen.get("actor_id", "")):
+			if str(_context_target.get("offered_sow_action", "sow_berry")) != action_id or actor_id.is_empty() \
+					or selected_colonist_ids().size() != 1 or actor_id != selected_colonist_id() \
+					or actor_id != str(chosen.get("actor_id", "")):
 				error = tr("Planting selection changed. Open the menu again.")
 			else:
-				var result: Dictionary = command_selected_sow(chosen.get("tile", Vector2i.ZERO))
+				var result: Dictionary = command_selected_sow(chosen.get("tile", Vector2i.ZERO), action_id == "sow_wild_material")
 				ok = bool(result.get("ok", false))
 				error = str(result.get("error", ""))
 		"attack":
@@ -11898,13 +11934,24 @@ func _can_sow_berry(id: String, tile: Vector2i) -> bool:
 		and int(cargo.get("count", 0)) > 0 and _plantable_farm_tile(tile)
 
 
-func command_selected_sow(tile: Vector2i) -> Dictionary:
+func _can_sow_wild_material(id: String, tile: Vector2i) -> bool:
+	if colony == null or work_settings == null or not bool(colony.call("is_alive", id)) \
+			or not work_settings.farm_marks.has(tile) or work_settings.stockpile_tiles.has(tile) \
+			or not _farm_soil_ready(tile, PlantTypesScript.WILD):
+		return false
+	var cargo: Dictionary = colony.call("cargo_of", id)
+	return str(cargo.get("item_type_id", "")) == ItemTypesScript.ID_PLANT_MATERIAL and int(cargo.get("count", 0)) > 0
+
+
+func command_selected_sow(tile: Vector2i, wild: bool = false) -> Dictionary:
 	if _selected == null or selected_colonist_ids().size() != 1:
 		return {"ok": false, "error": tr("Select one colonist to plant")}
 	var actor: Object = _selected
 	var id: String = str(actor.get("stable_id"))
-	if not _can_sow_berry(id, tile):
-		return {"ok": false, "error": "Unsuitable planting ground or no carried berries"}
+	var ready: bool = _can_sow_wild_material(id, tile) if wild else _can_sow_berry(id, tile)
+	if not ready:
+		return {"ok": false, "error": tr("This farm square or plant material is no longer available")
+			if wild else "Unsuitable planting ground or no carried berries"}
 	var plan: Dictionary = _plan_adjacent(actor.call("world_tile"), tile, MANUAL_APPROACH_PROBES, MOVE_PATH_BUDGET)
 	if not bool(plan.get("ok", false)):
 		return {"ok": false, "error": "no path to planting ground"}
@@ -11913,7 +11960,7 @@ func command_selected_sow(tile: Vector2i) -> Dictionary:
 	if not _claim_manual(id, "sow:%d,%d" % [tile.x, tile.y]):
 		return {"ok": false, "error": "target already ordered by another colonist"}
 	if not bool(actor.call("command_work_path", plan.get("path", []), ExplorationScript.tile_center_world(goal),
-			goal, "sow", tile, "", "", MOVE_PATH_BUDGET, "manual")):
+			goal, "sow", tile, "", WILD_CUTTING_JOB if wild else "", MOVE_PATH_BUDGET, "manual")):
 		_release_manual(id)
 		return {"ok": false, "error": "planting path was refused"}
 	_manual_sow_ticket += 1
@@ -12206,19 +12253,24 @@ func _apply_sow_cycle(actor: Node, tile: Vector2i) -> void:
 		_release_manual(id)
 		return
 	var permitted: bool = (work_settings.farm_marks.has(tile) and _auto_key_of(actor) == key and work_settings.job_priority(id, WorkSettings.JOB_FORAGING) > 0) if automatic else str(_manual_claims.get(id, "")) == key
-	if not permitted or scheduler.owner_of(key) != id or not _can_sow_berry(id, tile) or not _is_adjacent_to(actor.call("world_tile"), tile):
-		_fail_work_target(actor, "Unsuitable planting ground or no carried berries")
+	var wild: bool = not automatic and str(actor.get("work_tech")) == WILD_CUTTING_JOB
+	var ready: bool = _can_sow_wild_material(id, tile) if wild else _can_sow_berry(id, tile)
+	if not permitted or scheduler.owner_of(key) != id or not ready or not _is_adjacent_to(actor.call("world_tile"), tile):
+		_fail_work_target(actor, tr("This farm square or plant material is no longer available")
+			if wild else "Unsuitable planting ground or no carried berries")
 		return
+	var material: String = ItemTypesScript.ID_PLANT_MATERIAL if wild else FoodConfigScript.FOOD_ITEM_ID
 	var removed: Dictionary = colony.call("remove_cargo", id, 1)
 	if not bool(removed.get("ok", false)):
-		_fail_work_target(actor, "No carried berries")
+		_fail_work_target(actor, tr("This farm square or plant material is no longer available") if wild else "No carried berries")
 		return
-	var planted: Dictionary = _streamer.call("sow_berry", tile, simulation_time())
+	var species: int = PlantTypesScript.WILD if wild else PlantTypesScript.BERRY_BUSH
+	var planted: Dictionary = _streamer.call("sow_species", tile, simulation_time(), species)
 	if not bool(planted.get("ok", false)):
-		colony.call("add_cargo", id, FoodConfigScript.FOOD_ITEM_ID, 1)
+		colony.call("add_cargo", id, material, 1)
 		_fail_work_target(actor, str(planted.get("reason", "Unsuitable planting ground")))
 		return
-	if not automatic:
+	if not automatic and not wild:
 		work_settings.berry_marks[tile] = true
 	work_settings.modified = true
 	_berry_overlay.queue_redraw()
@@ -12229,7 +12281,7 @@ func _apply_sow_cycle(actor: Node, tile: Vector2i) -> void:
 		_release_auto(actor, "Berry bush planted")
 	else:
 		_release_manual(id)
-		show_toast(tr("Berry bush planted"))
+		show_toast(tr("Wild vegetation planted") if wild else tr("Berry bush planted"))
 
 
 ## Manual delivery only offers an existing physical stack against the live bill.

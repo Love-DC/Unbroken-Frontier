@@ -843,3 +843,8 @@ The final bedroom roof square is already planned. Finish it to improve rest.,The
 Animal hunger: %d/100,Animal hunger: %d/100,动物饥饿：%d/100,動物飢餓：%d/100,Faim de l’animal : %d/100
 Animal hunger: %d/100 (severe),Animal hunger: %d/100 (severe),动物饥饿：%d/100（严重）,動物飢餓：%d/100（嚴重）,Faim de l’animal : %d/100 (sévère)
 Breeding cycle active,Breeding cycle active,正在繁殖,正在繁殖,Cycle de reproduction en cours
+Plant wild vegetation (1 plant material),Plant wild vegetation (1 plant material),用 1 份植物材料栽种野生植被,用 1 份植物材料栽種野生植被,Planter une végétation sauvage (1 matière végétale)
+Harvest and carry plant material,Harvest and carry plant material,采收并携带植物材料,採收並攜帶植物材料,Récolter et porter la matière végétale
+Plant material harvest is no longer available,Plant material harvest is no longer available,已无法采收此处的植物材料,已無法採收此處的植物材料,Cette matière végétale ne peut plus être récoltée
+This farm square or plant material is no longer available,This farm square or plant material is no longer available,这格农田或所需植物材料已不可用,這格農田或所需植物材料已不可用,Cette parcelle ou la matière végétale requise n’est plus disponible
+Wild vegetation planted,Wild vegetation planted,已栽种野生植被,已栽種野生植被,Végétation sauvage plantée

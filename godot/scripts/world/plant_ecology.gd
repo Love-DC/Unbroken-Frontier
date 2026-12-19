@@ -35,6 +35,7 @@ const HISTORY_HARVEST: int = 2
 const HISTORY_CLEAR: int = 3
 const HISTORY_CORRUPTION: int = 4
 const HISTORY_SOW_BERRY: int = 5
+const HISTORY_SOW_WILD: int = 6
 ## Version of the *distribution* algorithm. Kept apart from the schema so a
 ## tuning change cannot be mistaken for a format change -- but a mismatch is
 ## still refused instead of silently reshaping an existing world.
@@ -260,11 +261,12 @@ static func apply_history_event(data: Object, event: Dictionary) -> bool:
 			data.plant_biomass[idx] = maxf(0.0, float(data.plant_biomass[idx]) - amount)
 			data.plant_flags[idx] = int(data.plant_flags[idx]) | TypesScript.FLAG_ROOTS
 			data.plant_updated[idx] = maxf(float(data.plant_updated[idx]), time)
-		HISTORY_SOW_BERRY:
-			if int(data.corruption[idx]) != 0 or TypesScript.suitability(TypesScript.BERRY_BUSH, int(data.tiles[idx])) <= 0.0:
+		HISTORY_SOW_BERRY, HISTORY_SOW_WILD:
+			var species: int = TypesScript.WILD if kind == HISTORY_SOW_WILD else TypesScript.BERRY_BUSH
+			if int(data.corruption[idx]) != 0 or TypesScript.suitability(species, int(data.tiles[idx])) <= 0.0:
 				return false
-			data.plant_type[idx] = TypesScript.BERRY_BUSH
-			data.plant_biomass[idx] = TypesScript.seedling_biomass(TypesScript.BERRY_BUSH)
+			data.plant_type[idx] = species
+			data.plant_biomass[idx] = TypesScript.seedling_biomass(species)
 			data.plant_flags[idx] = TypesScript.FLAG_ROOTS
 			data.plant_updated[idx] = time
 		HISTORY_CLEAR:
@@ -541,19 +543,30 @@ static func _nearest_mature_source(data: Object, target: Vector2i, terrain: int,
 ## biomass cut and the item output a single all-or-nothing work cycle.
 ## A planted seed uses the same biological and historical channels as a wild seed.
 static func can_sow_berry(data: Object, local: Vector2i) -> bool:
+	return can_sow_species(data, local, TypesScript.BERRY_BUSH)
+
+
+static func can_sow_species(data: Object, local: Vector2i, species: int) -> bool:
+	if species not in [TypesScript.BERRY_BUSH, TypesScript.WILD]:
+		return false
 	var idx: int = cell_index(local)
 	return idx >= 0 and int(data.corruption[idx]) == 0 \
 		and int(data.plant_type[idx]) == TypesScript.NONE \
-		and TypesScript.suitability(TypesScript.BERRY_BUSH, int(data.tiles[idx])) > 0.0 \
+		and TypesScript.suitability(species, int(data.tiles[idx])) > 0.0 \
 		and not bool(data.call("has_tree", local)) \
 		and int(data.call("get_surface_ore_remaining", local)) == 0
 
 
 static func sow_berry(data: Object, local: Vector2i, now: float) -> Dictionary:
-	if not is_finite(now) or now < 0.0 or not can_sow_berry(data, local):
+	return sow_species(data, local, now, TypesScript.BERRY_BUSH)
+
+
+static func sow_species(data: Object, local: Vector2i, now: float, species: int) -> Dictionary:
+	if not is_finite(now) or now < 0.0 or not can_sow_species(data, local, species):
 		return {"ok": false, "reason": "Unsuitable planting ground"}
 	var idx: int = cell_index(local)
-	var logged: Dictionary = data.call("record_plant_history_event", now, idx, HISTORY_SOW_BERRY)
+	var kind: int = HISTORY_SOW_WILD if species == TypesScript.WILD else HISTORY_SOW_BERRY
+	var logged: Dictionary = data.call("record_plant_history_event", now, idx, kind)
 	if not bool(logged.get("ok", false)):
 		return logged
 	apply_history_event(data, logged["event"])
@@ -743,4 +756,4 @@ static func signature(data: Object) -> String:
 
 ## Recording, snapshot decoding and archive read-back must accept the same events.
 static func is_history_kind(kind: int) -> bool:
-	return kind in [HISTORY_GRAZE, HISTORY_HARVEST, HISTORY_CLEAR, HISTORY_CORRUPTION, HISTORY_SOW_BERRY]
+	return kind in [HISTORY_GRAZE, HISTORY_HARVEST, HISTORY_CLEAR, HISTORY_CORRUPTION, HISTORY_SOW_BERRY, HISTORY_SOW_WILD]
