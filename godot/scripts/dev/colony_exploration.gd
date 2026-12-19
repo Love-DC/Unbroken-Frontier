@@ -3799,6 +3799,10 @@ func _dispatch_pass() -> void:
 		var id: String = str(id_value)
 		if colony.has_method("is_alive") and not bool(colony.call("is_alive", id)):
 			continue
+		# A stationed guard has no walk or work target while standing still.
+		# Do not let an ordinary job silently pull either kind of guard away.
+		if combat_mode(id) in ["hold", "hold_until_clear"]:
+			continue
 		ids.append(id)
 	var duplicates: Array = duplicate_stable_ids()
 	if not duplicates.is_empty():
@@ -8672,6 +8676,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			var title := tr("Allow ordinary stockpile goods") if bool(stockpile_mode.wood_only) \
 				else tr("Reserve this stockpile square for logs")
 			actions.append({"id": "toggle_wood_stockpile_mode", "offer": stockpile_mode, "label": title})
+	if kind in ["tile", "colonist"]:
+		var timed_guard := _local_guard_offer(tile)
+		if not timed_guard.is_empty():
+			actions.append({"id": "guard_until_clear", "offer": timed_guard,
+				"label": tr("Guard here until the nearby threat clears")})
 	if kind == "tile" and _can_convert_stockpile_to_farm(tile):
 		actions.append({"id": "stockpile_to_farm", "label": tr("Convert empty storage square to berry field")})
 	if kind == "colonist":
@@ -9665,6 +9674,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_carried_one_drop"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "toggle_wood_stockpile_mode":
 			_context_target["offered_wood_stockpile_mode"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "guard_until_clear":
+			_context_target["offered_guard_until_clear"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "drop_own_carried_stack":
 			_context_target["offered_carried_drop"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "bed_reassign_preference":
@@ -10054,6 +10065,15 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return command_selected_drop()
 	if action_id == "toggle_wood_stockpile_mode":
 		return _execute_wood_stockpile_mode()
+	if action_id == "guard_until_clear":
+		var guard: Dictionary = _context_target.get("offered_guard_until_clear", {})
+		_context_target = {}
+		if not guard.is_empty() and guard == _local_guard_offer(guard.tile) \
+				and issue_combat_position("hold_until_clear", guard.tile) > 0:
+			return {"ok": true, "error": ""}
+		var error := tr("The guard position or visible threat changed. Open the menu again.")
+		show_toast(error)
+		return {"ok": false, "error": error}
 	if action_id == "stockpile_to_farm":
 		return _execute_convert_stockpile_to_farm()
 	if action_id in ["plan_roof_tile", "plan_last_bedroom_roof"]:
@@ -10880,7 +10900,7 @@ func _selected_tactical_stop_offer(clicked_id: String, portrait_only := false) -
 		var order: Dictionary = _combat_orders.get(id, {})
 		if _can_world_select(worker) and not bool(worker.get("incapacitated")) \
 				and bool(worker.get("has_move_target")) and not bool(worker.get("has_work_target")) \
-				and str(order.get("mode", "")) in ["rally", "hold", "retreat"] \
+				and str(order.get("mode", "")) in ["rally", "hold", "hold_until_clear", "retreat"] \
 				and worker.get("path_goal_tile") == order.get("anchor"):
 			moving[id] = order.duplicate()
 	return moving
@@ -10910,10 +10930,23 @@ func release_combat_orders() -> void:
 	_combat_pending = ""
 
 
+func _local_guard_offer(tile: Vector2i) -> Dictionary:
+	var id := selected_colonist_id()
+	if colony == null or not is_instance_valid(_selected) or id.is_empty() \
+			or selected_colonist_ids() != [id] or not bool(colony.call("is_alive", id)) \
+			or bool(_selected.get("incapacitated")) or tile_state(tile) != ExplorationScript.VISIBLE \
+			or not is_tile_walkable(tile):
+		return {}
+	var occupant := _colonist_on_tile(tile)
+	if (occupant != null and occupant != _selected) or not _visible_threat_near_rest(tile):
+		return {}
+	return {"tile": tile, "actor": id}
+
+
 func issue_combat_position(mode: String, tile: Vector2i) -> int:
-	if colony == null or mode not in ["rally", "hold", "retreat"]:
+	if colony == null or mode not in ["rally", "hold", "hold_until_clear", "retreat"]:
 		return 0
-	if tile_state(tile) != ExplorationScript.VISIBLE:
+	if tile_state(tile) != ExplorationScript.VISIBLE or (mode == "hold_until_clear" and _local_guard_offer(tile).is_empty()):
 		return 0
 	var actors: Array = _living_ids() if mode == "rally" else [selected_colonist_id()]
 	var reserved: Dictionary = {}
@@ -10927,7 +10960,10 @@ func issue_combat_position(mode: String, tile: Vector2i) -> int:
 		var plan: Dictionary = {}
 		var goal: Vector2i = tile
 		# Rally uses neighbouring distinct cells instead of stacking everyone.
-		for offset in [Vector2i.ZERO, Vector2i.UP, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.DOWN, Vector2i(-1, -1), Vector2i(1, 1)]:
+		# The limited guard must reach the exact observed post, never a substitute.
+		var offsets: Array = [Vector2i.ZERO] if mode == "hold_until_clear" else [
+			Vector2i.ZERO, Vector2i.UP, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.DOWN, Vector2i(-1, -1), Vector2i(1, 1)]
+		for offset: Vector2i in offsets:
 			var candidate: Vector2i = tile + offset
 			if reserved.has(candidate) or not is_tile_walkable(candidate):
 				continue
@@ -11018,8 +11054,20 @@ func _tick_combat_orders() -> void:
 			# Arrival ends emergency control; ordinary needs and work resume.
 			_combat_orders.erase(id)
 			continue
-		if mode != "hold":
+		if mode not in ["hold", "hold_until_clear"]:
 			continue
+		if mode == "hold_until_clear":
+			if not _visible_threat_near_rest(here):
+				# No omniscient check or automatic patrol. A single missing tick
+				# at the fog boundary is not enough to abandon a guarded post.
+				var clear_ticks := int(order.get("clear_ticks", 0)) + 1
+				if clear_ticks >= 2:
+					_combat_orders.erase(id)
+					_note(str(id), "")
+				else:
+					order["clear_ticks"] = clear_ticks
+				continue
+			order["clear_ticks"] = 0
 		for row in colony.call("living_monsters"):
 			var tile := Vector2i(int(row["x"]), int(row["y"]))
 			if absi(here.x - tile.x) + absi(here.y - tile.y) <= 1 and tile_state(tile) == ExplorationScript.VISIBLE:
