@@ -159,7 +159,7 @@ static func _resolve(manifests: Dictionary, selection: Dictionary) -> Dictionary
 				return _error(source + " " + entry.error)
 			var item_id: String = entry.id
 			if not item_id.begins_with("game.") or not Catalog.valid_id(item_id) \
-					or Items.is_builtin(item_id):
+					or Items.is_builtin(item_id) or item_definitions.get(item_id, {}).get("origin") == "crop":
 				return _error(source + " expects a new game.* item id")
 			if item_definitions.has(item_id):
 				return _error("%s duplicate item %s (first: %s)" % [source, item_id, item_sources[item_id]])

@@ -968,6 +968,13 @@ static func inspection_lines(target: Dictionary) -> String:
 			lines.append(_t("Animal: %s (%s)") % [name, status])
 		else:
 			lines.append(_t("Animal: %s") % name)
+		if target.has("animal_hunger"):
+			var hunger_key := "Animal hunger: %d/100"
+			if bool(target.get("animal_starving", false)):
+				hunger_key = "Animal hunger: %d/100 (severe)"
+			lines.append(_t(hunger_key) % int(target.animal_hunger))
+		if bool(target.get("animal_breeding", false)):
+			lines.append(_t("Breeding cycle active"))
 	var room: Dictionary = target.get("room", {})
 	if bool(room.get("enclosed", false)):
 		var roles: Dictionary = {"empty": "Empty room", "mixed": "Mixed-use room",

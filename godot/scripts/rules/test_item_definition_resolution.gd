@@ -72,6 +72,15 @@ func _initialize() -> void:
 	_check(Item.is_valid_id(CROP) and Food.restore_for(DROP) == 19.0
 		and CAKE in Food.pantry_order(), "nested world scope restores exact definitions")
 	Active.swap(prior)
+	var collision := manifests.duplicate(true)
+	collision[STANDALONE_PACK].items[0].id = CROP
+	var against_crop := Mods._resolve(collision, choices)
+	_check(not against_crop.ok and "new game.* item id" in against_crop.error,
+		"standalone content cannot replace a crop")
+	collision[STANDALONE_PACK].items[0].id = DROP
+	var against_drop := Mods._resolve(collision, choices)
+	_check(not against_drop.ok and ("duplicate item " + DROP) in against_drop.error,
+		"standalone content cannot replace an animal drop")
 	seed.plants[0].nutrition = true
 	_check(not Mods._resolve(manifests, choices).ok, "invalid authored crop nutrition is refused")
 	seed.plants[0].nutrition = 18
