@@ -28,6 +28,7 @@ const BUILDING_NAMES: Dictionary = {
 	"wood_floor": "Wood Floor",
 	"wood_roof": "Wood Roof",
 	"wood_door": "Wood Door",
+	"reinforced_door": "Iron-banded Door",
 	"research_bench": "Research Bench",
 	"wood_storage": "Wood Storage",
 	"wood_storehouse": "Wood Storehouse",

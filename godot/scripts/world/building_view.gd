@@ -254,14 +254,15 @@ func _index_change(id: String, origin: Vector2i, record: Dictionary, rebuilding 
 				_region_ids[key].append(id)
 	var complete: bool = record.get("state", "") == "complete"
 	var type_id := str(record.get("type", ""))
-	var joins := complete and type_id in ["wood_wall", "wood_door"]
+	var door := BuildingTypesScript.is_door(type_id)
+	var joins := complete and (type_id == BuildingTypesScript.TYPE_WOOD_WALL or door)
 	# A floor or roof on the same cell must never replace an existing wall join.
 	if type_id in ["wood_floor", "wood_roof"] or (record.is_empty() and _timber.has(origin) and not _colony.building_at_tile(origin).is_empty()):
 		if not _stream or _window.has_point(key):
 			_update(id, origin, record)
 		return
-	var door_change := _skin.doors.has(origin) or (complete and type_id == "wood_door")
-	if complete and type_id == "wood_door":
+	var door_change := _skin.doors.has(origin) or (complete and door)
+	if complete and door:
 		_skin.doors[origin] = true
 	elif door_change:
 		_skin.erase(origin)
@@ -467,8 +468,9 @@ func _draw_building(batch: Batch, type_id: String, origin: Vector2i, is_blueprin
 	var tex: Texture2D = texture_for(type_id)
 	if tex != null:
 		if _timber.has(origin):
-			if type_id == "wood_door":
-				_skin.draw_door(batch, origin, _timber)
+			if BuildingTypesScript.is_door(type_id):
+				var door_tint := Color(0.73, 0.79, 0.88) if type_id == BuildingTypesScript.TYPE_REINFORCED_DOOR else Color.WHITE
+				_skin.draw_door(batch, origin, _timber, door_tint)
 			else:
 				_skin.draw_wall(batch, origin, _timber)
 		else:
