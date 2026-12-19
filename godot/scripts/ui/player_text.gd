@@ -37,6 +37,7 @@ const BUILDING_NAMES: Dictionary = {
 	"basic_generator": "Basic Generator",
 	"power_conduit": "Power Conduit",
 	"copper_isolator": "Copper Circuit Isolator",
+	"copper_work_lamp": "Copper Work Lamp",
 	"underground_scanner": "Underground Scanner",
 	"deep_driller": "Deep Driller",
 	"mineral_depot": "Mineral Depot",
