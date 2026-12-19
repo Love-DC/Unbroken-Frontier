@@ -90,7 +90,7 @@ func screen_site(tile: Vector2i) -> Vector2:
 
 
 
-func fixture(here: Vector2i, farther: bool) -> Dictionary:
+func fixture(here: Vector2i, farther: bool, place := true) -> Dictionary:
 	for dx: int in [-1, 1]:
 		for dy: int in [-1, 1]:
 			var start := here + Vector2i(dx, dy)
@@ -106,6 +106,8 @@ func fixture(here: Vector2i, farther: bool) -> Dictionary:
 					or int(game.call("ground_item_count", start, Items.ID_FOOD_RAW_MEAT)) != 0 \
 					or int(game.call("ground_item_count", end, Items.ID_FOOD_RAW_MEAT)) != 0:
 				continue
+			if not place:
+				return {"tile": start, "end": end}
 			var pick := Fauna.animal_id(1, start.x, start.y, 0, 7 if farther else 8)
 			if bool(game.call("debug_set_animal", start, pick, 1, Types.SEX_FEMALE, Types.mature_age(1) + 1.0)):
 				return {"id": pick, "tile": start, "end": end}
@@ -174,10 +176,39 @@ func run() -> void:
 	var resident := str(ids[0])
 	var actor: Node2D = game.call("_colonist_by_id", resident)
 	var here: Vector2i = actor.call("world_tile")
-	await screen_site(here)
+	var stand: Vector2i = here
+	var found := false
+	for radius in range(0, 6):
+		for y in range(-radius, radius + 1):
+			for x in range(-radius, radius + 1):
+				var test := here + Vector2i(x, y)
+				if int(game.call("tile_state", test)) == World.VISIBLE \
+						and bool(game.call("is_tile_walkable", test)) \
+						and (test == here or not is_instance_valid(game.call("_colonist_on_tile", test))) \
+						and not fixture(test, false, false).is_empty() and not fixture(test, true, false).is_empty():
+					stand = test
+					found = true
+					break
+			if found:
+				break
+		if found:
+			break
+	if not found:
+		print("HUNT_STEP_SETUP terrain")
+		finish()
+		return
+	actor.global_position = World.tile_center_world(stand)
+	var fog: Object = game.get("fog")
+	fog.call("refresh_visible")
+	await screen_site(stand)
 	await mouse(root.get_canvas_transform() * actor.global_position)
-	var prey := fixture(here, false)
-	if prey.is_empty() or str(game.call("selected_colonist_id")) != resident:
+	if str(game.call("selected_colonist_id")) != resident:
+		print("HUNT_STEP_SETUP selected")
+		finish()
+		return
+	var prey := fixture(stand, false)
+	if prey.is_empty():
+		print("HUNT_STEP_SETUP fixture")
 		finish()
 		return
 	var ordered: bool = await issue(prey, actor, resident)
@@ -192,10 +223,12 @@ func run() -> void:
 		return
 	var missed := fixture(actor.call("world_tile"), true)
 	if missed.is_empty():
+		print("HUNT_STEP_SETUP distant_fixture")
 		finish()
 		return
 	var ordered_far: bool = await issue(missed, actor, resident)
 	if not ordered_far or not make_ecology_step(missed):
+		print("HUNT_STEP_SETUP distant_order")
 		finish()
 		return
 	finished = await finish_order(missed, resident)
