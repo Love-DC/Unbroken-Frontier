@@ -7744,8 +7744,9 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			var ingredient := _cooking_pickup_offer(tile, actor_id)
 			if not ingredient.is_empty():
 				actions.append({"id": "pickup_cooking_ingredient", "offer": ingredient,
-					"label": tr("Pick up %d × %s for cooking") % [ingredient.count,
-						PlayerTextScript.item_name(ingredient.item)]})
+					"label": (tr("Pick up 1 × %s") % PlayerTextScript.item_name(ingredient.item)
+						if bool(ingredient.get("material", false)) else tr("Pick up %d × %s for cooking") % [
+							ingredient.count, PlayerTextScript.item_name(ingredient.item)])})
 	if kind == "item":
 		var plan := _unique_bill_from_visible_pile(tile)
 		if not plan.is_empty():
@@ -8212,11 +8213,13 @@ func _cooking_pickup_offer(tile: Vector2i, id: String) -> Dictionary:
 	var recipes := RecipeTypesScript.alternatives_for(BuildingTypesScript.TYPE_WOOD_COOKSTOVE)
 	recipes.append(RecipeTypesScript.recipe_for_building(BuildingTypesScript.TYPE_WOOD_COOKSTOVE))
 	var offer := {}
+	var stove_inputs := {}
 	for recipe: String in recipes:
 		var inputs := RecipeTypesScript.input_of(recipe)
 		if inputs.size() != 1:
 			continue
 		var item := str(inputs.keys()[0])
+		stove_inputs[item] = true
 		# Already has a separate exact menu and reservation rules.
 		if item == primary or item in [FoodConfigScript.MEAL_ITEM_ID, ItemTypesScript.ID_IRON_INGOT]:
 			continue
@@ -8226,6 +8229,22 @@ func _cooking_pickup_offer(tile: Vector2i, id: String) -> Dictionary:
 		if not offer.is_empty() and (offer.item != item or offer.count != count):
 			return {}
 		offer = {"actor": id, "tile": tile, "item": item, "count": count}
+	# Preserve existing cooking offers (including no choice between multiple
+	# valid stove ingredients). Only extend an otherwise empty exact option.
+	if offer.is_empty():
+		var checked := {}
+		var info := ground_items_at(tile)
+		for stack: Dictionary in info.get("items", []):
+			var item := str(stack.get("item_type_id", ""))
+			if checked.has(item):
+				continue
+			checked[item] = true
+			if item == primary or stove_inputs.has(item) or not Modules.Active.registered_items.has(item) \
+					or FoodConfigScript.restore_for(item) > 0.0 or not _cooking_pickup_valid(tile, id, item, 1, true):
+				continue
+			if not offer.is_empty():
+				return {}
+			offer = {"actor": id, "tile": tile, "item": item, "count": 1, "material": true}
 	if not offer.is_empty():
 		if not painted.has(offer.item):
 			return {}
@@ -8235,7 +8254,7 @@ func _cooking_pickup_offer(tile: Vector2i, id: String) -> Dictionary:
 	return offer
 
 
-func _cooking_pickup_valid(tile: Vector2i, id: String, item: String, count: int) -> bool:
+func _cooking_pickup_valid(tile: Vector2i, id: String, item: String, count: int, material := false) -> bool:
 	if colony == null or scheduler == null or not ItemTypesScript.is_valid_id(item) \
 			or count <= 0 or count > ItemTypesScript.CARRY_CAPACITY or not has_ground_items(tile) \
 			or ground_item_count(tile, item) < count or not bool(colony.call("is_alive", id)):
@@ -8254,6 +8273,11 @@ func _cooking_pickup_valid(tile: Vector2i, id: String, item: String, count: int)
 		var seed := _named_ground_seed_owner(tile)
 		if _ground_ordered_food_reserved(tile, "ordered_ground_berry") or (not seed.is_empty() and seed != id):
 			return false
+	if material:
+		for worker: String in _auto_assignments:
+			var trip: Dictionary = _auto_assignments[worker]
+			if worker != id and trip.get("tile") == tile and trip.get("item") == item:
+				return false
 	var room: Dictionary = colony.call("can_accept_cargo", id, item, count)
 	return bool(room.get("ok", false)) and int(room.get("accepted", 0)) >= count
 
@@ -13814,7 +13838,7 @@ func _apply_pickup_cycle(colonist: Node, tile: Vector2i) -> void:
 		var count: int = offer.count
 		if offer.tile != tile or str(_manual_claims.get(colonist_id, "")) != key \
 				or scheduler == null or scheduler.owner_of(key) != colonist_id \
-				or not _cooking_pickup_valid(tile, colonist_id, ingredient, count) \
+				or not _cooking_pickup_valid(tile, colonist_id, ingredient, count, bool(offer.get("material", false))) \
 				or _ground_meal_stacks(tile, ingredient) != offer.stacks:
 			_fail_work_target(colonist, "pickup reservation changed", false)
 		else:
