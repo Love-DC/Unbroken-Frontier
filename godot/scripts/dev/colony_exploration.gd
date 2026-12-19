@@ -1675,6 +1675,40 @@ func _bed_preference_offer(bed_id: String) -> Dictionary:
 	return {"bed": bed_id, "resident": resident, "assigned": true}
 
 
+func _bed_reassignment_offer(bed_id: String) -> Dictionary:
+	var resident := selected_colonist_id()
+	if colony == null or not is_instance_valid(_selected) or resident.is_empty() \
+			or selected_colonist_ids() != [resident] or not bool(colony.call("is_alive", resident)):
+		return {}
+	var bed: Dictionary = colony.call("get_building", bed_id)
+	if str(bed.get("type", "")) != BuildingTypesScript.TYPE_WOOD_BED \
+			or not is_building_complete(bed_id) or not _building_visible(bed):
+		return {}
+	var former := str(colony.call("bed_preference_owner", bed_id))
+	if former.is_empty() or former == resident or _selected_resident_outside_doorless_bed(bed_id):
+		return {}
+	# Include the selected actor too: only unused, unreserved preferences can
+	# be shifted. Intent is not permission to interrupt a sleeper or walker.
+	var occupied := _occupied_bed_tiles(null)
+	var old_bed := str(colony.call("preferred_bed_of", resident))
+	if occupied.has(colony.call("building_origin", bed_id)) \
+			or (not old_bed.is_empty() and occupied.has(colony.call("building_origin", old_bed))):
+		return {}
+	return {"bed": bed_id, "former": former, "resident": resident, "old_bed": old_bed}
+
+
+func _execute_bed_reassignment() -> Dictionary:
+	var shown: Dictionary = _context_target.get("offered_bed_reassignment", {})
+	_context_target = {}
+	if shown.is_empty() or shown != _bed_reassignment_offer(str(shown.get("bed", ""))) \
+			or not bool(colony.call("reassign_preferred_bed", shown.bed, shown.former, shown.resident, shown.old_bed)):
+		var error := tr("Bed or selection changed. Open the menu again.")
+		show_toast(error)
+		return {"ok": false, "error": error}
+	show_toast(tr("Preferred bed reassigned to %s") % _bed_preference_name(str(shown.resident)))
+	return {"ok": true, "error": ""}
+
+
 func _execute_bed_preference() -> Dictionary:
 	var expected: Dictionary = _context_target.get("offered_bed_preference", {})
 	_context_target = {}
@@ -3980,7 +4014,10 @@ func _prefer_blueprint_work_slot(rows: Array, preferred: String, delivery: bool)
 func _production_continuation_order(ordered: Array, colonist_id: String) -> Array:
 	var continuation: Dictionary = {}
 	for row: Dictionary in ordered:
-		if row.get("work_kind") == "produce_fetch" and row.get("carrier") == colonist_id:
+		# Both a measured direct batch from this worker's carried ingredient and
+		# a measured top-up are continuations. A nearby same-priority depot
+		# must not make the resident unload the ingredient before doing either.
+		if row.get("work_kind") in ["produce", "produce_fetch"] and row.get("carrier") == colonist_id:
 			continuation = row
 			break
 	if continuation.is_empty():
@@ -4034,10 +4071,14 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 	var job: String = str(candidate.get("job", ""))
 	var work_kind: String = str(candidate.get("work_kind", ""))
 	if job == WorkSettings.JOB_RESEARCH:
-		plan = _plan_direct(from_tile, target_tile, WORK_PATH_BUDGET, ctx)
+		if _research_bench_in_use(str(candidate.get("building", "")), colonist):
+			plan = {"ok": false, "reason": "research bench in use"}
+		else:
+			plan = _plan_direct(from_tile, target_tile, WORK_PATH_BUDGET, ctx)
 		var alternate_research: Dictionary = candidate.get("alternate_research", {})
 		if (not alternate_research.is_empty() and not plan.get("ok", false)
-				and plan.get("reason") != BUDGET_EXHAUSTED_REASON):
+				and plan.get("reason") != BUDGET_EXHAUSTED_REASON
+				and not _research_bench_in_use(str(alternate_research.building), colonist)):
 			var alternate_plan: Dictionary = _plan_direct(from_tile, alternate_research.tile,
 				WORK_PATH_BUDGET, ctx)
 			if alternate_plan.get("ok", false):
@@ -7753,6 +7794,18 @@ func _execute_plan_research_building(action_id: String) -> Dictionary:
 	return {"ok": false, "error": error}
 
 
+## The physical worksite and the research technology are separate constraints.
+## An ordinary work target includes the en-route interval before any progress.
+func _research_bench_in_use(bench: String, requester: Object) -> bool:
+	if bench.is_empty():
+		return false
+	for actor: Object in _colonists:
+		if actor != requester and is_instance_valid(actor) and bool(actor.get("has_work_target")) \
+				and str(actor.get("work_kind")) == "research" and str(actor.get("work_building_id")) == bench:
+			return true
+	return false
+
+
 func _offered_context_research(building_id: String, optional_tech: String = "") -> Dictionary:
 	var id := selected_colonist_id()
 	if _selected == null or id.is_empty() or selected_colonist_ids().size() != 1:
@@ -7767,10 +7820,8 @@ func _offered_context_research(building_id: String, optional_tech: String = "") 
 	if bool(_selected.get("incapacitated")) or not bool(colony.call("is_alive", id)) \
 			or _combat_orders.has(id) or str(_selected.get("work_kind")) in ["eat", "emergency_forage"]:
 		return {"error": tr("This colonist cannot research right now")}
-	for actor: Object in _colonists:
-		if actor != _selected and is_instance_valid(actor) and bool(actor.get("has_work_target")) \
-				and str(actor.get("work_kind")) == "research" and str(actor.get("work_building_id")) == building_id:
-			return {"error": tr("This research bench is in use")}
+	if _research_bench_in_use(building_id, _selected):
+		return {"error": tr("This research bench is in use")}
 	var available: Array = colony.call("available_research")
 	if not optional_tech.is_empty():
 		if not ResearchTreeScript.is_manual_only(optional_tech) or not bool(colony.call("can_research", optional_tech)):
@@ -8556,6 +8607,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			actions.append({"id": "drop_own_carried_stack", "offer": carried_drop,
 				"label": tr("Drop %d × %s at their feet") % [int(carried_drop.count),
 					PlayerTextScript.item_name(str(carried_drop.item))]})
+			var one_drop := _carried_one_drop_offer(resident)
+			if not one_drop.is_empty():
+				actions.append({"id": "drop_one_own_carried", "offer": one_drop,
+					"label": tr("Put down one %s and keep the rest") % PlayerTextScript.item_name(str(one_drop.item))})
 		var give_food := _give_food_offer(resident, tile)
 		if not give_food.is_empty():
 			actions.append({"id": "give_food", "offer": give_food,
@@ -8725,6 +8780,12 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				var preference_label := tr("Assign as preferred bed for %s") % _bed_preference_name(actor_id) \
 					if bool(preference.assigned) else tr("Clear this preferred bed")
 				actions.append({"id": "bed_preference", "label": preference_label, "offer": preference})
+			else:
+				var reassignment := _bed_reassignment_offer(building_id)
+				if not reassignment.is_empty():
+					var transfer_label := tr("Reassign preferred bed from %s to %s") % [
+						_bed_preference_name(str(reassignment.former)), _bed_preference_name(str(reassignment.resident))]
+					actions.append({"id": "bed_reassign_preference", "label": transfer_label, "offer": reassignment})
 			if selected_colonist_ids().size() > 1 and is_building_complete(building_id) and _building_visible(building):
 				notes.append(tr("Select one colonist to choose a bed"))
 			elif not _selected_bed_plan(building_id).is_empty():
@@ -9521,8 +9582,12 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_floor_beneath_furniture"] = action.get("offer", {})
 		elif str(action.get("id", "")) in ["plan_roof_tile", "plan_last_bedroom_roof"]:
 			_context_target["offered_roof_tile"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "drop_one_own_carried":
+			_context_target["offered_carried_one_drop"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "drop_own_carried_stack":
 			_context_target["offered_carried_drop"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "bed_reassign_preference":
+			_context_target["offered_bed_reassignment"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "bed_preference":
 			_context_target["offered_bed_preference"] = action.get("offer", {})
 		elif str(action.get("id", "")) in ["rest_at_bed", "recover_at_bed"]:
@@ -9838,6 +9903,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_wildlife_door_passage()
 	if action_id in ["portrait_camera_follow", "portrait_camera_unfollow"]:
 		return _execute_portrait_camera_follow(action_id)
+	if action_id == "bed_reassign_preference":
+		return _execute_bed_reassignment()
 	if action_id == "bed_preference":
 		return _execute_bed_preference()
 	if action_id == "industrial_drill_once":
@@ -9888,6 +9955,12 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_cooked_meal_preference()
 	if action_id == "eat_own_food":
 		return _execute_carried_food_order()
+	if action_id == "drop_one_own_carried":
+		var shown_one: Dictionary = _context_target.get("offered_carried_one_drop", {})
+		_context_target = {}
+		if shown_one.is_empty() or shown_one != _carried_one_drop_offer(str(shown_one.get("resident", ""))):
+			return {"ok": false, "error": tr("Carried stack changed. Open the menu again.")}
+		return drop_cargo_for(str(shown_one.resident), shown_one.tile, true, 1)
 	if action_id == "drop_own_carried_stack":
 		var shown: Dictionary = _context_target.get("offered_carried_drop", {})
 		_context_target = {}
@@ -11556,6 +11629,8 @@ func command_selected_research(building_id: String, tech_id: String) -> Dictiona
 	if not bool(colony.call("can_research", tech_id)):
 		return {"ok": false, "tile": Vector2i.ZERO, "error": "research '%s' is not available" % tech_id}
 	var interact: Vector2i = colony.call("building_interact_tile", building_id)
+	if _research_bench_in_use(building_id, _selected):
+		return {"ok": false, "tile": interact, "error": tr("This research bench is in use")}
 	var from_tile: Vector2i = (_selected as Object).call("world_tile")
 	var plan: Dictionary = _plan_direct(from_tile, interact, MOVE_PATH_BUDGET)
 	if not bool(plan.get("ok", false)):
@@ -12933,7 +13008,8 @@ func pickup_from_tile(colonist_id: String, world_tile: Vector2i, max_count: int 
 ## never touched. Before that write the destination group is captured. If the
 ## ledger then refuses to clear, the snapshot is restored exactly: the stack this
 ## drop created is removed, merges are undone and the allocator is not advanced.
-func drop_cargo_for(colonist_id: String, world_tile: Vector2i = Vector2i.ZERO, use_tile: bool = false) -> Dictionary:
+func drop_cargo_for(colonist_id: String, world_tile: Vector2i = Vector2i.ZERO, use_tile: bool = false,
+		requested_count: int = -1) -> Dictionary:
 	if colony == null:
 		return {"ok": false, "dropped": 0, "type_id": "", "tile": Vector2i.ZERO, "error": "colony state unavailable"}
 	if _streamer == null:
@@ -12946,7 +13022,10 @@ func drop_cargo_for(colonist_id: String, world_tile: Vector2i = Vector2i.ZERO, u
 		return {"ok": false, "dropped": 0, "type_id": "", "tile": Vector2i.ZERO, "error": "colonist carries nothing"}
 	var target: Vector2i = world_tile if use_tile else (colonist.call("world_tile") as Vector2i)
 	var type_id: String = str(cargo.get("item_type_id", ""))
-	var count: int = int(cargo.get("count", 0))
+	var held: int = int(cargo.get("count", 0))
+	var count := held if requested_count == -1 else requested_count
+	if count <= 0 or count > held:
+		return {"ok": false, "dropped": 0, "type_id": type_id, "tile": target, "error": "invalid drop quantity"}
 	# Snapshot the destination group so a ledger refusal can be undone exactly:
 	# the stack this drop created is removed and the stacks it merged into go back
 	# to their previous counts, with the allocator counter restored too.
@@ -13840,6 +13919,27 @@ func _carried_drop_offer(resident: String) -> Dictionary:
 	var item: String = str(cargo.get("item_type_id", ""))
 	var count: int = int(cargo.get("count", 0))
 	return {"resident": resident, "item": item, "count": count} if not item.is_empty() and count > 0 else {}
+
+
+func _carried_one_drop_offer(resident: String) -> Dictionary:
+	var stack := _carried_drop_offer(resident)
+	if stack.is_empty() or int(stack.count) < 2 or scheduler == null or _is_busy(resident) \
+			or _auto_assignments.has(resident) or _manual_claims.has(resident):
+		return {}
+	var actor := _colonist_by_id(resident)
+	if bool(actor.get("incapacitated")):
+		return {}
+	var tile: Vector2i = actor.call("world_tile")
+	var item := str(stack.item)
+	if not bool(ground_items_at(tile).get("available", false)) \
+			or ground_item_count(tile, item) >= ItemTypesScript.MAX_STACK_COUNT \
+			or str(scheduler.call("owner_of", _ground_pickup_key(tile))) != "":
+		return {}
+	if work_settings != null and work_settings.stockpile_tiles.has(tile) and _stockpile_room(tile, item) <= 0:
+		return {}
+	stack["cargo_id"] = str(colony.call("cargo_id_of", resident))
+	stack["tile"] = tile
+	return stack
 
 
 ## G: drop the whole carried stack where the selected colonist stands.
