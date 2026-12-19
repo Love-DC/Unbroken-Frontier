@@ -777,6 +777,7 @@ These logs already have a named construction delivery,These logs already have a 
 Assign next existing iron ingot to %s,Assign next existing iron ingot to %s,让 %s 熔炼现有订单的下一锭铁,讓 %s 熔煉現有訂單的下一錠鐵,Confier le prochain lingot de fer à %s
 Iron ingot order or available ore changed. Open the menu again.,Iron ingot order or available ore changed. Open the menu again.,铁锭订单或可用矿石已变化，请重新打开菜单。,鐵錠訂單或可用礦石已變更，請重新開啟選單。,La commande de fer ou le minerai disponible a changé. Rouvrez le menu.
 Carried ore or mineral depot changed. Open the menu again.,Carried ore or mineral depot changed. Open the menu again.,随身矿物或矿仓已变化，请重新打开菜单。,隨身礦物或礦倉已變更，請重新開啟選單。,Le minerai porté ou le dépôt a changé. Rouvrez le menu.
+Carried items or cabinet changed. Open the menu again.,Carried items or cabinet changed. Open the menu again.,随身物品或材料柜已变化。请重新打开菜单。,隨身物品或材料櫃已變更。請重新開啟選單。,Les objets transportés ou l’armoire ont changé. Rouvrez le menu.
 Bed or selection changed. Open the menu again.,Bed or selection changed. Open the menu again.,床位或所选居民已变更，请重新打开菜单。,床位或所選居民已變更，請重新打開選單。,Le lit ou la sélection a changé. Rouvrez le menu.
 Preferred bed assigned to %s,Preferred bed assigned to %s,已将此床设为 %s 的常用床,已將此床設為 %s 的常用床,Lit préféré attribué à %s
 Preferred bed cleared.,Preferred bed cleared.,已解除常用床位。,已解除常用床位。,Préférence de lit effacée.
@@ -858,3 +859,6 @@ Cancel this plank delivery,Cancel this plank delivery,取消此次木板运送,�
 Plank delivery canceled. Blueprint and cargo unchanged.,Plank delivery canceled. Blueprint and cargo unchanged.,已取消木板运送，蓝图和手上材料未变。,已取消木板運送，藍圖和手持材料未變。,Livraison annulée. Plan et charge inchangés.
 Fetching planks for this blueprint,Fetching planks for this blueprint,正在为这张蓝图取木板,正在為這張藍圖取木板,Récupère des planches pour ce plan
 Queue 4 batches of %s,Queue 4 batches of %s,排单：进行4批%s,排單：進行4批%s,Programmer 4 lots de %s
+Use ordinary automatic food selection,Use ordinary automatic food selection,恢复普通自动选餐,恢復普通自動選餐,Revenir à la sélection habituelle des aliments
+Prefer available cooked meals (other food is allowed),Prefer available cooked meals (other food is allowed),优先吃现有熟食（没有就吃其他食物）,優先吃現有熟食（沒有就吃其他食物）,Préférer les repas cuits disponibles (autres aliments autorisés)
+The resident or their meal preference changed,The resident or their meal preference changed,居民位置或用餐偏好已经变更,居民位置或用餐偏好已經變更,La personne ou sa préférence alimentaire a changé

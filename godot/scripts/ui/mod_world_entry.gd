@@ -170,8 +170,31 @@ func _open_colonies(source: Button = null) -> void:
 		load_button.mouse_entered.connect(show_summary)
 		if source == new_game_button and initial_focus == create:
 			initial_focus = load_button
-	_button(content, "Back", _t("Back", "返回"), _close_picker)
+	var folder_status := Label.new()
+	folder_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	folder_status.hide()
+	content.add_child(folder_status)
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 8)
+	content.add_child(footer)
+	if not listing.slots.is_empty() and not Launch.local_save_folder().is_empty():
+		var open_folder := _button(footer, "OpenSaveFolder", _t("Open Save Folder", "打开存档文件夹"),
+			_show_save_folder.bind(folder_status))
+		var backup_hint := _t("For a manual backup, copy the entire colony subfolder.",
+			"手动备份请复制整个殖民地子文件夹。")
+		open_folder.tooltip_text = backup_hint
+		hint.text += "\n" + backup_hint
+	_button(footer, "Back", _t("Back", "返回"), _close_picker)
 	initial_focus.grab_focus()
+
+
+func _show_save_folder(status: Label) -> void:
+	var folder := Launch.local_save_folder()
+	if not folder.is_empty() and OS.shell_open(folder) == OK:
+		status.hide()
+		return
+	status.text = _t("Could not open the local save folder. No save was changed.", "无法打开本机的存档文件夹，未修改任何存档。")
+	status.show()
 
 
 ## Informational only. Inspect one bounded save on demand, not every save
