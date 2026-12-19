@@ -1336,8 +1336,15 @@ func _input(event: InputEvent) -> void:
 		return
 	if _guide_open and (kb.keycode == KEY_ENTER or kb.keycode == KEY_KP_ENTER
 			or kb.keycode == KEY_ESCAPE):
+		if kb.keycode != KEY_ESCAPE and _architect_menu_accepts_enter():
+			return # Existing Architect input consumes confirmation when its list is open.
 		dismiss_guide()
 		get_viewport().set_input_as_handled()
+
+
+func _architect_menu_accepts_enter() -> bool:
+	return _controller != null and _controller.has_method("architect_status") \
+		and str((_controller.call("architect_status") as Dictionary).get("state", "")) == "menu"
 
 
 # ------------------------------------------------------------------ sections
@@ -1483,6 +1490,7 @@ func _refresh_architect_choices() -> void:
 	var status: Dictionary = _controller.call("architect_status") as Dictionary \
 		if _controller.has_method("architect_status") else {}
 	var menu_open: bool = str(status.get("state", "")) == "menu"
+	var refresh_guide_footer := _guide_open and _architect_scroll.visible != menu_open
 	var body: Label = _architect_panel.get_node("Body") as Label
 	var show_batch: bool = bool(status.get("supports_batch", false))
 	body.visible = not menu_open and not show_batch
@@ -1496,6 +1504,8 @@ func _refresh_architect_choices() -> void:
 	_architect_menu.visible = menu_open
 	_architect_scroll.visible = menu_open
 	_architect_choices.visible = menu_open
+	if refresh_guide_footer:
+		_fill_guide()
 	_architect_panel.mouse_filter = Control.MOUSE_FILTER_STOP if menu_open else Control.MOUSE_FILTER_IGNORE
 	_architect_panel.mouse_force_pass_scroll_events = false
 	if not menu_open:
@@ -3200,7 +3210,10 @@ func _guide_body_text() -> String:
 	if Text.guide_action(index) == "mine":
 		lines.append(tr("No ore in sight? N: skip and explore"))
 	lines.append("")
-	lines.append(tr("Enter: close   F1: controls   N: skip ore step"))
+	if _architect_menu_accepts_enter():
+		lines.append("%s: %s" % [Text._shortcut("toggle_controls_help", "F1"), tr("CONTROLS")])
+	else:
+		lines.append(tr("Enter: close   F1: controls   N: skip ore step"))
 	return "\n".join(lines)
 
 
