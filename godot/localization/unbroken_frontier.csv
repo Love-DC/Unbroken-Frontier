@@ -725,6 +725,9 @@ Chop queue changed. Open the menu again.,Chop queue changed. Open the menu again
 Tree felled; moving on to the queued tree,Tree felled; moving on to the queued tree,树已砍倒，正在前往下一棵,樹已砍倒，正在前往下一棵,Arbre abattu ; déplacement vers l’arbre suivant
 Tree felled; the queued tree is no longer available,Tree felled; the queued tree is no longer available,树已砍倒，排队的下一棵当前不可砍,樹已砍倒，排隊的下一棵目前不可砍,Arbre abattu ; le prochain arbre n’est plus disponible
 "From this group, assign %s to chop this tree","From this group, assign %s to chop this tree",让组内的 %s 砍下这棵树,讓組內的 %s 砍下這棵樹,Demander à %s du groupe d’abattre cet arbre
+"From this group, assign %s to mine this deposit","From this group, assign %s to mine this deposit",让组内的 %s 开采这处矿,讓組內的 %s 開採這處礦,Demander à %s du groupe d’exploiter ce gisement
+No selected idle resident can take this mining order,No selected idle resident can take this mining order,所选居民目前无人可以接这项采矿指令,所選居民目前無人可以接這項採礦指令,Aucun résident sélectionné disponible ne peut exploiter ce gisement
+Selected group or its mining order changed. Open the menu again.,Selected group or its mining order changed. Open the menu again.,所选居民或采矿条件已变化，请重新打开菜单。,所選居民或採礦條件已變化，請重新打開選單。,Le groupe sélectionné ou l’ordre a changé. Rouvrez le menu.
 No selected idle resident can take this chop order,No selected idle resident can take this chop order,所选居民目前无人可以接这项砍伐指令,所選居民目前無人可以接這項砍伐指令,Aucun résident sélectionné disponible ne peut abattre cet arbre
 Selected group or its chop order changed. Open the menu again.,Selected group or its chop order changed. Open the menu again.,所选居民或砍伐条件已变化，请重新打开菜单。,所選居民或砍伐條件已變化，請重新打開選單。,Le groupe sélectionné ou l’ordre a changé. Rouvrez le menu.
 Clear timber priority,Clear timber priority,清除砍树优先标记,清除砍樹優先標記,Effacer la priorité de coupe

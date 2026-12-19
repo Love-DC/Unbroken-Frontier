@@ -7282,21 +7282,25 @@ func command_selected_mine(ore_tile: Vector2i) -> bool:
 	var plan: Dictionary = _plan_adjacent(from_tile, ore_tile, MANUAL_APPROACH_PROBES, MOVE_PATH_BUDGET)
 	if not bool(plan.get("ok", false)):
 		return false
+	return _commit_mine_order(_selected, ore_tile, plan)
+
+
+func _commit_mine_order(actor: Object, ore_tile: Vector2i, plan: Dictionary) -> bool:
 	var approach: Vector2i = plan.get("goal", ore_tile)
-	var colonist_id: String = str((_selected as Object).get("stable_id"))
-	_detach_auto(_selected, "manual mining")
+	var colonist_id: String = str(actor.get("stable_id"))
+	_detach_auto(actor, "manual mining")
 	# Manual work reserves the target exactly like automatic work does, so a
 	# second colonist cannot be dispatched onto the same ore tile.
 	if not _claim_manual(colonist_id, "mine:%d,%d" % [ore_tile.x, ore_tile.y]):
 		_note(colonist_id, "target already ordered by another colonist")
 		return false
-	if not bool((_selected as Object).call("command_work_path", plan.get("path", []),
+	if not bool(actor.call("command_work_path", plan.get("path", []),
 			ExplorationScript.tile_center_world(approach), approach, "mine", ore_tile, "", "",
 			MOVE_PATH_BUDGET, "manual")):
 		_release_manual(colonist_id)
 		return false
 	_manual_mine_ticket += 1
-	_selected.set_meta("manual_mine_ticket", _manual_mine_ticket)
+	actor.set_meta("manual_mine_ticket", _manual_mine_ticket)
 	_record_player_action("mine")
 	return true
 
@@ -8041,7 +8045,7 @@ func _commit_tree_chop_offer(offer: Dictionary, actor: Object) -> Dictionary:
 
 ## A group order chooses one worker, not a second kind of forestry task.
 ## Inspect at most four nearby idle candidates only when the context is opened.
-func _available_group_chopper(id: String, actor: Object) -> bool:
+func _available_group_worker(id: String, actor: Object) -> bool:
 	return colony != null and scheduler != null and _can_world_select(actor) \
 			and not bool(actor.get("incapacitated")) and not _is_busy(id) \
 			and not _manual_claims.has(id) and not _auto_assignments.has(id) \
@@ -8049,18 +8053,23 @@ func _available_group_chopper(id: String, actor: Object) -> bool:
 			and tile_state(actor.call("world_tile")) == ExplorationScript.VISIBLE
 
 
-func _group_tree_chop_offer(tile: Vector2i) -> Dictionary:
-	var selection := selected_colonist_ids()
-	if selection.size() < 2:
-		return {}
+func _group_workers_by_distance(selection: Array[String], tile: Vector2i) -> Array[Dictionary]:
 	var candidates: Array[Dictionary] = []
 	for id: String in selection:
 		var actor := _colonist_by_id(id)
-		if _available_group_chopper(id, actor) and not bool(colony.call("should_seek_food", id)):
+		if _available_group_worker(id, actor) and not bool(colony.call("should_seek_food", id)):
 			var here: Vector2i = actor.call("world_tile")
 			candidates.append({"id": id, "distance": here.distance_squared_to(tile)})
 	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return a.id < b.id if a.distance == b.distance else a.distance < b.distance)
+	return candidates
+
+
+func _group_tree_chop_offer(tile: Vector2i) -> Dictionary:
+	var selection := selected_colonist_ids()
+	if selection.size() < 2:
+		return {}
+	var candidates := _group_workers_by_distance(selection, tile)
 	for index in mini(4, candidates.size()):
 		var id: String = candidates[index].id
 		var offer := _tree_chop_offer_for(id, _colonist_by_id(id), tile)
@@ -8076,12 +8085,56 @@ func _execute_group_tree_chop() -> Dictionary:
 	if expected.is_empty() or selection.size() < 2 or selection != expected.selection:
 		return {"ok": false, "error": tr("Selected group or its chop order changed. Open the menu again.")}
 	var actor := _colonist_by_id(expected.id)
-	if not _available_group_chopper(expected.id, actor):
+	if not _available_group_worker(expected.id, actor):
 		return {"ok": false, "error": tr("Selected group or its chop order changed. Open the menu again.")}
 	var live := _tree_chop_offer_for(expected.id, actor, expected.tile)
 	if live.has("error") or int(live.tree_id) != int(expected.tree_id):
 		return {"ok": false, "error": tr("Selected group or its chop order changed. Open the menu again.")}
 	return _commit_tree_chop_offer(live, actor)
+
+
+func _group_mine_ore_identity(tile: Vector2i) -> int:
+	if scheduler == null or tile_state(tile) != ExplorationScript.VISIBLE:
+		return 0
+	if not str(scheduler.call("owner_of", "mine:%d,%d" % [tile.x, tile.y])).is_empty():
+		return 0
+	var ore := surface_ore_info(tile)
+	return int(ore.get("ore_id", 0)) if int(ore.get("remaining", 0)) > 0 else 0
+
+
+func _group_mine_offer(tile: Vector2i) -> Dictionary:
+	var selection := selected_colonist_ids()
+	var ore_id := _group_mine_ore_identity(tile)
+	if selection.size() < 2 or ore_id == 0:
+		return {}
+	var candidates := _group_workers_by_distance(selection, tile)
+	for index in mini(4, candidates.size()):
+		var id: String = candidates[index].id
+		var actor := _colonist_by_id(id)
+		var from: Vector2i = actor.call("world_tile")
+		var plan := _plan_adjacent(from, tile, MANUAL_APPROACH_PROBES, MOVE_PATH_BUDGET)
+		if bool(plan.get("ok", false)):
+			return {"selection": selection, "id": id, "tile": tile, "ore_id": ore_id}
+	return {}
+
+
+func _execute_group_mine() -> Dictionary:
+	var expected: Dictionary = _context_target.get("offered_group_mine", {})
+	_context_target = {}
+	var failure := {"ok": false, "error": tr("Selected group or its mining order changed. Open the menu again.")}
+	if expected.is_empty() or selected_colonist_ids() != expected.selection:
+		return failure
+	var id: String = expected.id
+	var tile: Vector2i = expected.tile
+	var actor := _colonist_by_id(id)
+	if not _available_group_worker(id, actor) or bool(colony.call("should_seek_food", id)) \
+			or _group_mine_ore_identity(tile) != int(expected.ore_id):
+		return failure
+	var from: Vector2i = actor.call("world_tile")
+	var plan := _plan_adjacent(from, tile, MANUAL_APPROACH_PROBES, MOVE_PATH_BUDGET)
+	if not bool(plan.get("ok", false)) or not _commit_mine_order(actor, tile, plan):
+		return failure
+	return {"ok": true}
 
 
 ## Only an explicit current chop for exactly the resident being inspected.
@@ -8826,7 +8879,14 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				notes.append("no colonist selected" if actor_id == "" else "out of sight")
 		return {"target": target.duplicate(true), "actions": actions, "notes": notes}
 	if is_mineable_ore(tile):
-		if actor_id == "":
+		if selected_colonist_ids().size() > 1:
+			var mine_group := _group_mine_offer(tile)
+			if mine_group.is_empty():
+				notes.append(tr("No selected idle resident can take this mining order"))
+			else:
+				actions.append({"id": "group_mine", "offer": mine_group,
+					"label": tr("From this group, assign %s to mine this deposit") % _resident_display_name(mine_group.id)})
+		elif actor_id == "":
 			notes.append("no colonist selected")
 		elif not _can_reach_mine(tile):
 			notes.append("no route to the target")
@@ -9841,6 +9901,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_chop_actor"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "queue_next_chop":
 			_context_target["offered_next_chop"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "group_mine":
+			_context_target["offered_group_mine"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "group_chop_tree":
 			_context_target["offered_group_tree_chop"] = action.get("offer", {})
 		elif str(action.get("id", "")) in ["research", "research_optional"]:
@@ -10187,6 +10249,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_tree_chop()
 	if action_id == "queue_next_chop":
 		return _execute_next_chop()
+	if action_id == "group_mine":
+		return _execute_group_mine()
 	if action_id == "group_chop_tree":
 		return _execute_group_tree_chop()
 	if action_id == "rest_here":
