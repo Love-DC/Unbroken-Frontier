@@ -7,6 +7,7 @@ const Plants := preload("res://scripts/rules/plant_extension.gd")
 const Recipes := preload("res://scripts/rules/recipe_extension.gd")
 const Buildings := preload("res://scripts/rules/building_extension.gd")
 const Fauna := preload("res://scripts/rules/fauna_extension.gd")
+const Items := preload("res://scripts/world/item_types.gd")
 const Active := preload("res://scripts/rules/active_content.gd")
 const ResidentView := preload("res://scripts/mods/fog_of_war.gd")
 const FINITE_WORLD := "uf.finite_world"
@@ -18,7 +19,7 @@ const INSTALLED := {
 	WOOD_BATCH: {"provider": "content", "version": 1},
 }
 const FIELDS := ["schema", "id", "version", "provider", "default_enabled",
-	"requires", "plants", "recipes", "visibility", "work_time_factor", "animals", "buildings"]
+	"requires", "plants", "recipes", "visibility", "work_time_factor", "animals", "buildings", "items"]
 
 
 static func bind_world(rules: Dictionary, fog: Object, streamer: Object, radius: int) -> void:
@@ -134,13 +135,40 @@ static func _resolve(manifests: Dictionary, selection: Dictionary) -> Dictionary
 					+ plan.error + (" (first: %s)" % origin if not origin.is_empty() else ""))
 		content.fauna = plan.rows
 	var items := {}
+	var item_sources := {}
 	for animal: Dictionary in content.get("fauna", []):
 		var drop: Dictionary = animal.get("drop", {})
 		if drop.is_empty():
 			continue
 		items[drop.item] = drop.name
+		item_sources[drop.item] = str(animal.pack_id) + ".json (animal drop)"
 		if drop.has("nutrition"):
 			food_profiles[drop.item] = {"restore": drop.nutrition}
+	for id in order:
+		var rows: Array = manifests[id].get("items", [])
+		for index in rows.size():
+			var row: Variant = rows[index]
+			var source := "%s.json items[%d]" % [id, index]
+			if not row is Dictionary or not row.has_all(["id", "name"]) \
+					or row.size() != 2 + int(row.has("nutrition")):
+				return _error(source + " expects id, name and optional nutrition")
+			if not row.id is String or not row.id.begins_with("game.") or not Catalog.valid_id(row.id) \
+					or Items.is_builtin(row.id) or crops.has(row.id):
+				return _error(source + " expects a new game.* item id")
+			if items.has(row.id):
+				return _error("%s duplicate item %s (first: %s)" % [source, row.id, item_sources[row.id]])
+			if not row.name is String or row.name.is_empty() or row.name != row.name.strip_edges() \
+					or row.name.length() > 48 or row.name != row.name.strip_escapes() \
+					or "\u2028" in row.name or "\u2029" in row.name:
+				return _error(source + " expects a single-line display name (1..48 characters)")
+			if row.has("nutrition"):
+				var restore: Variant = row.nutrition
+				if not (restore is int or restore is float) or not is_finite(restore) \
+						or restore < 1.0 or restore > 100.0:
+					return _error(source + " nutrition must be 1..100")
+				food_profiles[row.id] = {"restore": float(restore)}
+			items[row.id] = row.name
+			item_sources[row.id] = source
 	if not items.is_empty():
 		content.registered_items = items
 	if not food_profiles.is_empty():
@@ -193,7 +221,9 @@ static func _validate(id: String, data: Variant) -> String:
 	for dep in data.get("requires", {}):
 		if not _version(data.requires[dep]):
 			return "Invalid dependency version"
-	for field in ["plants", "recipes", "buildings"]:
+	if data.has("items") and data.provider != "content":
+		return "Only content modules can declare items"
+	for field in ["plants", "recipes", "buildings", "items"]:
 		if not data.get(field, []) is Array:
 			return "%s must be an array" % field
 	var factor: Variant = data.get("work_time_factor", 1.0)
