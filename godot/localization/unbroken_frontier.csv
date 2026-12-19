@@ -288,6 +288,7 @@ Not mature enough to fell for logs.,Not mature enough to fell for logs.,这棵�
 Iron vein,Iron vein,铁矿脉,鐵礦脈,Veine de fer
 Copper vein,Copper vein,铜矿脉,銅礦脈,Veine de cuivre
 No recipe or building uses copper ore in this world.,No recipe or building uses copper ore in this world.,当前世界没有使用铜矿石的配方或建筑。,目前世界沒有使用銅礦石的配方或建築。,Aucune recette ni aucun bâtiment n’utilise le minerai de cuivre dans ce monde.
+Satiation restored per unit: %s,Satiation restored per unit: %s,每份恢复 %s 点饱食,每份恢復 %s 點飽食,Satiété restaurée par unité : %s
 Production uses include: %s,Production uses include: %s,可用于生产：%s,可用於生產：%s,Utilisations en production : %s
 Construction uses include: %s,Construction uses include: %s,可用于建造：%s,可用於建造：%s,Utilisations en construction : %s
 %s   %d left,%s   %d left,%s   剩余 %d,%s   剩餘 %d,%s   %d restants
@@ -811,6 +812,7 @@ Eating %s,Eating %s,正在吃%s,正在吃%s,Mange : %s
 Ate %s,Ate %s,已吃掉%s,已吃掉%s,A mangé : %s
 "Plan %s (%d × %s)","Plan %s (%d × %s)","规划%s（%d × %s）","規劃%s（%d × %s）","Planifier %s (%d × %s)"
 Assign next batch of %s to %s,Assign next batch of %s to %s,下一批%s交给%s,下一批%s交給%s,Confier la prochaine préparation de %s à %s
+The batch or its carried materials changed. Open the menu again.,The batch or its carried materials changed. Open the menu again.,订单批次或随身原料已变化。请重新打开菜单。,訂單批次或隨身原料已變更。請重新開啟選單。,Le lot ou ses matériaux transportés ont changé. Rouvrez le menu.
 Copper Circuit Isolator,Copper Circuit Isolator,铜制隔离开关,銅製隔離開關,Sectionneur en cuivre
 Connect this circuit,Connect this circuit,接通这条线路,接通這條線路,Raccorder ce circuit
 Disconnect this circuit,Disconnect this circuit,断开这条线路,斷開這條線路,Couper ce circuit
