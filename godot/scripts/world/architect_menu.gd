@@ -60,6 +60,7 @@ const TYPE_LABELS: Dictionary = {
 	"wood_storage": "Wood Storage",
 	"wood_storehouse": "Wood Storehouse",
 	"wood_workshop": "Wood Workshop",
+	"copper_sawbench": "Copper Sawbench",
 	"basic_generator": "Basic Generator",
 	"power_conduit": "Power Conduit",
 	"copper_isolator": "Copper Circuit Isolator",
