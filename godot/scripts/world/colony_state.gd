@@ -558,10 +558,10 @@ func building_interact_tile(building_id: String) -> Vector2i:
 	return BuildingTypesScript.interact_tile(str(record.get("type", "")), building_origin(building_id))
 
 
-## Existing completed furniture may stay in place while its tile is floored.
-func _completed_furniture_allows_floor(record: Dictionary) -> bool:
-	return str(record.get("state", "")) == STATE_COMPLETE and str(record.get("type", "")) in [
-		BuildingTypesScript.TYPE_WOOD_BED, BuildingTypesScript.TYPE_WOOD_CHAIR]
+## These nonblocking furniture types already share the finished-floor layer.
+## Either plan may be placed first; neither owns the other layer's lifecycle.
+func floor_can_share_furniture_type(type_id: String) -> bool:
+	return type_id in [BuildingTypesScript.TYPE_WOOD_BED, BuildingTypesScript.TYPE_WOOD_CHAIR]
 
 
 ## Placement gate. Kept separate from place_building() so a UI can preview
@@ -667,10 +667,11 @@ func _can_place_with_entries(type_id: String, origin: Vector2i, external_entries
 			continue
 		var occupied_by: String = str(_occupied.get(tile, ""))
 		var floor_id: String = str(_floors.get(tile, ""))
-		if floor_id != "" and (type_id == BuildingTypesScript.TYPE_WOOD_FLOOR or not is_complete(floor_id)):
+		if floor_id != "" and (type_id == BuildingTypesScript.TYPE_WOOD_FLOOR \
+				or (not is_complete(floor_id) and not floor_can_share_furniture_type(type_id))):
 			return {"ok": false, "error": tr("Tile already has a floor or unfinished floor")}
 		if occupied_by != "" and not (type_id == BuildingTypesScript.TYPE_WOOD_FLOOR \
-				and _completed_furniture_allows_floor(get_building(occupied_by))):
+				and floor_can_share_furniture_type(str(get_building(occupied_by).get("type", "")))):
 			return {"ok": false, "error": tr("footprint overlaps building '%s' at (%d,%d)") % [occupied_by, tile.x, tile.y]}
 	# Blocking construction must not cover the outside tile another building
 	# uses to work, even if that building is still a blueprint.
@@ -2604,7 +2605,7 @@ func deserialize(data: Variant) -> bool:
 
 	for key in decoded_floors.keys():
 		if decoded_occupancy.has(key) and str(decoded[decoded_floors[key]].get("state", "")) != STATE_COMPLETE \
-				and not _completed_furniture_allows_floor(decoded[decoded_occupancy[key]]):
+				and not floor_can_share_furniture_type(str(decoded[decoded_occupancy[key]].get("type", ""))):
 			return _reject("unfinished floor overlaps a building at " + str(key))
 
 	# A counter that is not ahead of the ids already in use would hand out a
