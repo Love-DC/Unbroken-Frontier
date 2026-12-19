@@ -2766,7 +2766,8 @@ func _ground_meal_stacks(tile: Vector2i, item: String = FoodConfigScript.MEAL_IT
 
 func _ground_meal_order_offer(tile: Vector2i, id: String, include_plan: bool = false,
 		item: String = FoodConfigScript.MEAL_ITEM_ID) -> Dictionary:
-	if _load_failed or colony == null or scheduler == null or id.is_empty() \
+	if not ItemTypesScript.is_valid_id(item) or FoodConfigScript.restore_for(item) <= 0.0 \
+			or not _painted_item_types(tile).has(item) or _load_failed or colony == null or scheduler == null or id.is_empty() \
 			or selected_colonist_ids() != [id] or _selected == null or tile_state(tile) != ExplorationScript.VISIBLE \
 			or not bool(colony.call("is_alive", id)) or _is_busy(id) \
 			or bool(_selected.get("incapacitated")) or _auto_assignments.has(id) or _manual_claims.has(id) \
@@ -2790,25 +2791,39 @@ func _ground_meal_order_offer(tile: Vector2i, id: String, include_plan: bool = f
 			FoodConfigScript.FOOD_APPROACH_PROBES, FoodConfigScript.FOOD_PATH_BUDGET)
 	if not bool(plan.get("ok", false)):
 		return {}
-	var offer := {"actor": id, "tile": tile, "stacks": stacks}
+	var offer := {"actor": id, "tile": tile, "item": item, "stacks": stacks}
 	if include_plan:
 		offer["plan"] = plan
 	return offer
 
 
-func _execute_ground_meal_order(raw_berry: bool = false) -> Dictionary:
-	var item := FoodConfigScript.FOOD_ITEM_ID if raw_berry else FoodConfigScript.MEAL_ITEM_ID
-	var offered: Dictionary = _context_target.get("offered_ground_berry" if raw_berry else "offered_ground_meal", {})
+func _ground_food_action(item: String) -> String:
+	match item:
+		FoodConfigScript.MEAL_ITEM_ID:
+			return "eat_ground_meal"
+		FoodConfigScript.FOOD_ITEM_ID:
+			return "eat_ground_berry"
+	return "eat_registered_from_ground:" + item
+
+
+func _is_ground_food_action(action: String) -> bool:
+	return action in ["eat_ground_meal", "eat_ground_berry"] or action.begins_with("eat_registered_from_ground:")
+
+
+func _execute_ground_meal_order(action: String) -> Dictionary:
+	var options: Dictionary = _context_target.get("offered_ground_foods", {})
+	var offered: Dictionary = options.get(action, {})
 	_context_target = {}
 	if not offered.is_empty():
+		var item := str(offered.item)
 		var id := str(offered.actor)
 		var tile: Vector2i = offered.tile
 		var live := _ground_meal_order_offer(tile, id, true, item)
 		var plan: Dictionary = live.get("plan", {})
 		live.erase("plan")
-		if live == offered and _assign_food(_selected, id, {"key": _food_target_key(tile),
-				"tile": tile, "plan": plan, "food_item": item}):
-			_food_targets[id]["ordered_ground_berry" if raw_berry else "ordered_ground_meal"] = live.stacks
+		if _ground_food_action(item) == action and live == offered and _assign_food(_selected, id,
+				{"key": _food_target_key(tile), "tile": tile, "plan": plan, "food_item": item}):
+			_food_targets[id]["ordered_ground_food"] = live.stacks
 			return {"ok": true, "error": ""}
 	var error := tr("The resident or meal on the ground changed. Open the menu again.")
 	show_toast(error)
@@ -2823,14 +2838,14 @@ func _ground_food_reserved_for_item(tile: Vector2i, item: String) -> bool:
 
 
 func _ground_meal_reserved_for_order(tile: Vector2i) -> bool:
-	return _ground_ordered_food_reserved(tile, "ordered_ground_meal")
+	return _ground_ordered_food_reserved(tile, FoodConfigScript.MEAL_ITEM_ID)
 
 
-func _ground_ordered_food_reserved(tile: Vector2i, kind: String) -> bool:
-	if scheduler == null:
+func _ground_ordered_food_reserved(tile: Vector2i, item: String) -> bool:
+	if not _ground_food_reserved_for_item(tile, item):
 		return false
 	var owner: String = scheduler.owner_of(_food_target_key(tile))
-	return _food_targets.get(owner, {}).has(kind)
+	return _food_targets.get(owner, {}).has("ordered_ground_food")
 
 
 func _assign_food(colonist: Object, colonist_id: String, sample: Dictionary) -> bool:
@@ -3003,11 +3018,11 @@ func _apply_eat_cycle(colonist: Node, tile: Vector2i) -> void:
 		_fail_work_target(colonist, "berry stack reserved for sowing", false)
 		return
 	var captured: Dictionary = _streamer.call("capture_ground_items_at", tile, food_id)
-	var ordered_key := "ordered_ground_berry" if food_id == FoodConfigScript.FOOD_ITEM_ID else "ordered_ground_meal"
-	if target.has(ordered_key) and (scheduler == null or scheduler.owner_of(expected_key) != id \
+	const ORDERED_KEY := "ordered_ground_food"
+	if target.has(ORDERED_KEY) and (scheduler == null or scheduler.owner_of(expected_key) != id \
 			or not bool(colony.call("is_alive", id)) \
 			or float(colony.call("food_value", id)) >= FoodConfigScript.MAX_FOOD \
-			or captured.get("stacks", []) != target[ordered_key]):
+			or captured.get("stacks", []) != target[ORDERED_KEY]):
 		_fail_work_target(colonist, tr("The resident or meal on the ground changed. Open the menu again."), false)
 		return
 	if not bool(captured.get("ok", false)):
@@ -7828,16 +7843,21 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		else:
 			actions.append({"id": "mine", "label": "Mine", "tile": tile})
 	var painted_types := _painted_item_types(tile)
-	if painted_types.has(FoodConfigScript.MEAL_ITEM_ID):
-		var eat_ground := _ground_meal_order_offer(tile, actor_id)
-		if not eat_ground.is_empty():
-			actions.append({"id": "eat_ground_meal", "offer": eat_ground,
-				"label": tr("Eat one cooked meal from the ground")})
-	if painted_types.has(FoodConfigScript.FOOD_ITEM_ID):
-		var eat_berry := _ground_meal_order_offer(tile, actor_id, false, FoodConfigScript.FOOD_ITEM_ID)
-		if not eat_berry.is_empty():
-			actions.append({"id": "eat_ground_berry", "offer": eat_berry,
-				"label": tr("Eat one raw berry from the ground")})
+	for item: String in FoodConfigScript.pantry_order() if not painted_types.is_empty() else []:
+		if not painted_types.has(item):
+			continue
+		var offer := _ground_meal_order_offer(tile, actor_id, false, item)
+		if offer.is_empty():
+			continue
+		var label: String
+		match item:
+			FoodConfigScript.MEAL_ITEM_ID:
+				label = tr("Eat one cooked meal from the ground")
+			FoodConfigScript.FOOD_ITEM_ID:
+				label = tr("Eat one raw berry from the ground")
+			_:
+				label = tr("Eat one %s from the ground") % PlayerTextScript.item_name(item)
+		actions.append({"id": _ground_food_action(item), "offer": offer, "label": label})
 	if not painted_types.is_empty() and has_ground_items(tile):
 		if actor_id == "":
 			notes.append("no colonist selected")
@@ -8405,7 +8425,7 @@ func _cooking_pickup_valid(tile: Vector2i, id: String, item: String, count: int,
 			return false
 	if item == FoodConfigScript.FOOD_ITEM_ID:
 		var seed := _named_ground_seed_owner(tile)
-		if _ground_ordered_food_reserved(tile, "ordered_ground_berry") or (not seed.is_empty() and seed != id):
+		if _ground_ordered_food_reserved(tile, FoodConfigScript.FOOD_ITEM_ID) or (not seed.is_empty() and seed != id):
 			return false
 	if material:
 		for worker: String in _auto_assignments:
@@ -8567,10 +8587,10 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_cancel_named_sow"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "stop_selected_tactical_move":
 			_context_target["offered_selected_tactical_stop"] = action.get("orders", {})
-		elif str(action.get("id", "")) == "eat_ground_meal":
-			_context_target["offered_ground_meal"] = action.get("offer", {})
-		elif str(action.get("id", "")) == "eat_ground_berry":
-			_context_target["offered_ground_berry"] = action.get("offer", {})
+		elif _is_ground_food_action(str(action.get("id", ""))):
+			var foods: Dictionary = _context_target.get("offered_ground_foods", {})
+			foods[action.id] = action.get("offer", {})
+			_context_target["offered_ground_foods"] = foods
 		elif str(action.get("id", "")) == "eat_own_food":
 			_context_target["offered_eat_own_food"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "rest_here":
@@ -8793,10 +8813,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return {"ok": changed == 1, "error": ""}
 	if action_id == "pick_one_berry_meal":
 		return _execute_named_berry_meal()
-	if action_id == "eat_ground_meal":
-		return _execute_ground_meal_order()
-	if action_id == "eat_ground_berry":
-		return _execute_ground_meal_order(true)
+	if _is_ground_food_action(action_id):
+		return _execute_ground_meal_order(action_id)
 	if action_id == "eat_own_food":
 		return _execute_carried_food_order()
 	if action_id == "drop_own_carried_stack":
@@ -11666,8 +11684,12 @@ func pickup_from_tile(colonist_id: String, world_tile: Vector2i, max_count: int 
 	if available <= 0:
 		return {"ok": false, "taken": 0, "type_id": type_id, "remaining": 0, "cargo_id": "",
 			"error": "requested ground stack is gone", "source_missing": true}
+	if type_id not in [FoodConfigScript.FOOD_ITEM_ID, FoodConfigScript.MEAL_ITEM_ID] \
+			and _ground_ordered_food_reserved(world_tile, type_id):
+		return {"ok": false, "taken": 0, "type_id": type_id, "remaining": available, "cargo_id": "",
+			"error": "food reserved by a player eating order", "source_missing": true}
 	if type_id == FoodConfigScript.FOOD_ITEM_ID:
-		if _ground_ordered_food_reserved(world_tile, "ordered_ground_berry"):
+		if _ground_ordered_food_reserved(world_tile, FoodConfigScript.FOOD_ITEM_ID):
 			return {"ok": false, "taken": 0, "type_id": type_id, "remaining": available, "cargo_id": "",
 				"error": "berry reserved by a player eating order", "source_missing": true}
 		var seed_owner := _named_ground_seed_owner(world_tile)
