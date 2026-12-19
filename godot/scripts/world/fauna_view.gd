@@ -215,25 +215,6 @@ func _live_atlas(animal: Dictionary) -> int:
 		int(animal.get("sex", 0)) == FaunaTypesScript.SEX_MALE, false)
 
 
-## Chunk apply already knows the matching ChunkData. Build a temporary lookup
-## rather than search the entire herd for each visible tile. Match animal_at's
-## lowest stable ID tie-break, including its first-row behavior for equal IDs.
-func _index_apply_herd(data: Object) -> Dictionary[Vector2i, Dictionary]:
-	var indexed: Dictionary[Vector2i, Dictionary] = {}
-	var records: Variant = data.get("fauna_animals")
-	if not records is Array:
-		return indexed
-	for individual: Dictionary in records:
-		var pos: Array = individual.get("pos", [])
-		if pos.size() != 2:
-			continue
-		var tile := Vector2i(int(pos[0]), int(pos[1]))
-		var previous: Variant = indexed.get(tile)
-		if previous == null or str(individual.get("id", "")) < str(previous.get("id", "")):
-			indexed[tile] = individual
-	return indexed
-
-
 func _paint(world_tile: Vector2i, atlas: int) -> void:
 	# Tile positions are already exact dictionary keys; hidden tiles need
 	# neither a coordinate string nor a second lookup to attempt removal.
@@ -259,7 +240,7 @@ func apply_chunk(data: Object) -> int:
 	else:
 		_pending_fauna_projection.erase(key)
 	var before: int = _set_ops + _erased_ops
-	var indexed := _index_apply_herd(data)
+	var indexed := FaunaEcologyScript.index_herd(data)
 	for ly in size:
 		for lx in size:
 			var world_tile := Vector2i(origin.x + lx, origin.y + ly)

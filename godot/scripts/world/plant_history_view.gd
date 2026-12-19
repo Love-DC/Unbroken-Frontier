@@ -56,9 +56,8 @@ var _applied_event_sequences: Dictionary = {}
 var _event_sequence_max_by_chunk: Dictionary = {}
 var _event_cursor_by_chunk: Dictionary = {}
 var _latest_applied_event_time: Dictionary = {}
-## Generated baselines are immutable. Caching them keeps an outside-view
-## neighbour query from generating all 1024 cells on every provider call.
-var _baseline_cache: Dictionary = {}
+## Only sampled tiles outside the replay window, never live neighbours.
+var _baseline_cache: Dictionary[Vector2i, Dictionary] = {}
 ## Hard upper bound per ecology tick for replaying the eight neighbours. This
 ## is separate from the target chunk's own two-slice budget: a historical
 ## provider call may advance exactly one neighbour slice, and a tick never
@@ -209,21 +208,28 @@ func _next_spread_boundary() -> float:
 
 ## Historical provider entry point, callable as `provider.call(world_tile, at_time)`.
 ## Chunks inside the view are replayed in lockstep; chunks outside it are
-## answered from their generated baseline grown to `at_time`, which is still
+## answered from their unmodified generated baseline, which is still
 ## independent of load order and never reads a future live chunk.
 func cell_at(world_tile: Vector2i, at_time: float) -> Dictionary:
+	var coord := CoordsScript.world_to_chunk(world_tile)
+	var local := world_tile - CoordsScript.chunk_to_world_origin(coord)
+	return cell_at_index(world_tile, at_time, coord, CoordsScript.chunk_key(coord),
+		local.y * CoordsScript.CHUNK_SIZE + local.x)
+
+
+## Fauna already resolved the tile while checking the live projection.
+## Reuse only its address. Every query still replays the journal in order.
+func cell_at_index(world_tile: Vector2i, at_time: float, coord: Vector2i, key: String, idx: int) -> Dictionary:
 	if not is_finite(at_time) or at_time < 0.0:
 		return _empty_cell()
-	var coord: Vector2i = CoordsScript.world_to_chunk(world_tile)
 	if _world_bounds != null and not _world_bounds.contains_chunk(coord):
 		var outside := _empty_cell()
 		outside["available"] = false
 		outside["reason"] = "world_boundary"
 		return outside
-	var key: String = CoordsScript.chunk_key(coord)
 	if not _chunks.has(key):
-		return _baseline_cell_at(world_tile, at_time)
-	if not _advancing and at_time > _clock + 0.0001:
+		return _baseline_cell_at(world_tile)
+	if not _advancing and _next_spread_boundary() <= at_time + 0.0001:
 		advance_to(at_time, MAX_SLICES_PER_TICK)
 	var data: Object = _chunks.get(key) as Object
 	if data == null:
@@ -235,8 +241,6 @@ func cell_at(world_tile: Vector2i, at_time: float) -> Dictionary:
 		return _empty_cell()
 	var include_equal: bool = not _advancing
 	_apply_events_up_to(key, data, at_time, include_equal)
-	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
-	var idx: int = local.y * CoordsScript.CHUNK_SIZE + local.x
 	return _cell_of_at_time(data, idx, at_time)
 
 
@@ -499,26 +503,21 @@ func _apply_events_up_to(key: String, data: Object, time: float, include_equal: 
 	_archive_cursor_by_chunk[key] = archive_cursor
 
 
-func _baseline_cell_at(world_tile: Vector2i, _at_time: float) -> Dictionary:
-	var coord: Vector2i = CoordsScript.world_to_chunk(world_tile)
-	var key: String = CoordsScript.chunk_key(coord)
-	var baseline_v: Variant = _baseline_cache.get(key, null)
-	if baseline_v == null:
-		baseline_v = ChunkGeneratorScript.generate(coord, _seed, {}, _generate_corruption)
-		_baseline_cache[key] = baseline_v
-	var baseline: Object = baseline_v as Object
-	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
-	var idx: int = local.y * CoordsScript.CHUNK_SIZE + local.x
-	var species: int = int(baseline.plant_type[idx])
-	var corrupted: bool = int(baseline.corruption[idx]) != 0
-	if species == TypesScript.NONE or corrupted:
-		return {"species": TypesScript.NONE, "biomass": 0.0, "corrupted": corrupted}
-	# A chunk outside this view has not entered simulation; return its generated
-	# baseline without adding invisible growth from world time zero.
-	return {"species": species, "biomass": float(baseline.plant_biomass[idx]), "corrupted": false}
+func _baseline_cell_at(world_tile: Vector2i) -> Dictionary:
+	if not _baseline_cache.has(world_tile):
+		# An external seed source needs one plant, not a generated chunk
+		# with ores, trees and 1023 unrelated cells. Match the Float32
+		# storage boundary in ChunkData before testing maturity.
+		var cell := ChunkGeneratorScript.plant_at_world(world_tile, _seed, _generate_corruption)
+		cell.biomass = PackedFloat32Array([cell.biomass])[0]
+		# Keep long-lived views bounded even if their donors keep changing.
+		if _baseline_cache.size() >= CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE:
+			_baseline_cache.clear()
+		_baseline_cache[world_tile] = cell
+	return _baseline_cache[world_tile].duplicate()
 
 
-func _cell_of_at_time(chunk: Object, idx: int, at_time: float) -> Dictionary:
+func _cell_of_at_time(chunk: ChunkDataScript, idx: int, at_time: float) -> Dictionary:
 	var species: int = int(chunk.plant_type[idx])
 	var corrupted: bool = int(chunk.corruption[idx]) != 0
 	if species == TypesScript.NONE or corrupted:
@@ -526,9 +525,11 @@ func _cell_of_at_time(chunk: Object, idx: int, at_time: float) -> Dictionary:
 	var biomass: float = float(chunk.plant_biomass[idx])
 	if (int(chunk.plant_flags[idx]) & TypesScript.FLAG_ROOTS) != 0:
 		var elapsed: float = at_time - float(chunk.plant_updated[idx])
-		if elapsed > 0.0 and biomass < TypesScript.max_biomass(species):
-			biomass = minf(TypesScript.max_biomass(species),
-				biomass + TypesScript.regrow_rate(species) * elapsed)
+		if elapsed > 0.0:
+			var definition := TypesScript.config(species)
+			var maximum := float(definition.get("max_biomass", 0.0))
+			if biomass < maximum:
+				biomass = minf(maximum, biomass + float(definition.get("regrow_rate", 0.0)) * elapsed)
 	return {"species": species, "biomass": biomass, "corrupted": false}
 
 

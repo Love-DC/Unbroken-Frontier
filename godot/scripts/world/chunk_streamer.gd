@@ -848,14 +848,17 @@ func _surface_ore_from_chunk(data: Object, local: Vector2i) -> Dictionary:
 ## Fog has already checked bounds and live visibility. Sample the same
 ## current active chunk once for all observed fields, without reusing this
 ## snapshot across tiles or frames. Empty means unavailable, not empty terrain.
-func read_visible_fog_cell(world_tile: Vector2i) -> Array:
+func read_visible_fog_cell(world_tile: Vector2i, herds: Dictionary) -> Array:
 	var chunk: Vector2i = CoordsScript.world_to_chunk(world_tile)
 	var data: Object = _active.get(CoordsScript.chunk_key(chunk), null) as Object
 	if data == null:
 		return []
-	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
+	var local := world_tile - CoordsScript.chunk_to_world_origin(chunk)
+	if not herds.has(data):
+		herds[data] = FaunaEcologyScript.index_herd(data)
+	var animal: Dictionary = herds[data].get(world_tile, {})
 	return [data.get_tile(local), _surface_ore_from_chunk(data, local),
-		_plant_memory_from_chunk(data, local), _fauna_memory_from_chunk(data, world_tile)]
+		_plant_memory_from_chunk(data, local), _fauna_memory_code(animal)]
 
 
 ## Read-only ground item stacks for the HUD/verification path. `available=false`
@@ -1908,24 +1911,8 @@ func _plant_cell_of(chunk: Object, idx: int) -> Dictionary:
 	}
 
 
-## The single cell that ChunkGenerator + PlantEcology.fill_chunk would produce,
-## computed directly instead of generating all 1024 cells of a chunk nobody has
-## touched yet. Kept in lockstep with fill_chunk(): same corruption test, same
-## species pick, same biomass roll.
 func _baseline_plant_cell(world_tile: Vector2i) -> Dictionary:
-	var world_seed: int = CoordsScript.SEED
-	if _generate_corruption and PlantEcologyScript.corruption_at(world_tile.x, world_tile.y, world_seed):
-		return {"species": PlantTypesScript.NONE, "biomass": 0.0, "corrupted": true}
-	var terrain: int = GeneratorScript.tile_id_at_world(world_tile.x, world_tile.y, world_seed)
-	var species: int = PlantEcologyScript.baseline_species_at(world_tile.x, world_tile.y, terrain, world_seed)
-	if species == PlantTypesScript.NONE:
-		return {"species": PlantTypesScript.NONE, "biomass": 0.0, "corrupted": false}
-	var maximum: float = PlantTypesScript.max_biomass(species)
-	return {
-		"species": species,
-		"biomass": maximum * (0.8 + 0.2 * PlantEcologyScript.roll(world_seed, world_tile.x, world_tile.y, 3)),
-		"corrupted": false,
-	}
+	return GeneratorScript.plant_at_world(world_tile, CoordsScript.SEED, _generate_corruption)
 
 
 ## Time-aware neighbour lookup used by historical dispersal slices. The view is
@@ -2098,12 +2085,13 @@ func _fauna_plant_at_at_time(world_tile: Vector2i, at_time: float,
 		scan_history_gate: Variant = null) -> Dictionary:
 	var chunk: Vector2i = CoordsScript.world_to_chunk(world_tile)
 	var data_v: Variant
+	var key := resident_owner_key
 	if not resident_owner_key.is_empty() and chunk == resident_owner_coord:
 		# A synchronous fauna advance cannot unload its resident owner. Reuse the
 		# record lookup, never a cell result: each timed read still sees earlier bites.
 		data_v = owner_data
 	else:
-		var key: String = CoordsScript.chunk_key(chunk)
+		key = CoordsScript.chunk_key(chunk)
 		data_v = _active.get(key, null)
 		if data_v == null:
 			data_v = _cached.get(key, null)
@@ -2120,9 +2108,9 @@ func _fauna_plant_at_at_time(world_tile: Vector2i, at_time: float,
 		else CoordsScript.chunk_key(owner_data.coord)
 	var entry_v: Variant = _fauna_history_by_chunk.get(owner_key, null)
 	if entry_v is Dictionary:
-		var view: Object = (entry_v as Dictionary).get("view", null) as Object
+		var view := (entry_v as Dictionary).get("view", null) as PlantHistoryViewScript
 		if view != null:
-			return view.call("cell_at", world_tile, at_time) as Dictionary
+			return view.cell_at_index(world_tile, at_time, chunk, key, idx)
 	return {}
 
 
@@ -2773,11 +2761,10 @@ func fauna_memory_code(world_tile: Vector2i) -> int:
 	var ctx: Dictionary = _active_chunk_context(world_tile)
 	if ctx.is_empty():
 		return -1
-	return _fauna_memory_from_chunk(ctx["data"], world_tile)
+	return _fauna_memory_code(FaunaEcologyScript.animal_at(ctx["data"], world_tile))
 
 
-func _fauna_memory_from_chunk(data: Object, world_tile: Vector2i) -> int:
-	var animal: Dictionary = FaunaEcologyScript.animal_at(data, world_tile)
+func _fauna_memory_code(animal: Dictionary) -> int:
 	if animal.is_empty():
 		return 0
 	var species: int = int(animal.get("species", 0))
