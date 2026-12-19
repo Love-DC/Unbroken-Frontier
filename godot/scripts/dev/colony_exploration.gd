@@ -165,6 +165,10 @@ var last_navigation_result: Dictionary = {}
 ## gameplay reads it, and 1.0 is a byte-for-byte no-op.
 var simulation_scale: float = 1.0
 
+## Isolated comparison witness only; no menu, save field or gameplay preset.
+## Unlike simulation_scale, it does not accelerate time, work, or ecology.
+var _hunger_pacing_probe_scale: float = 1.0
+
 ## UX-02B: player-selected speed is independent of the capture multiplier.
 ## Both factors feed the same authoritative SimulationClock delta.
 const PLAYER_SIMULATION_SPEED_PRESETS: Array[float] = [1.0, 2.0, 3.0]
@@ -1241,6 +1245,7 @@ func _prepare_work_settings(settings: Object) -> bool:
 ## the policy: dropping them on load/switch/new world is what keeps a loaded
 ## slot from inheriting claims nobody holds.
 func _reset_runtime_work_state() -> void:
+	_hunger_pacing_probe_scale = 1.0
 	_stockpile_window_offset = 0
 	_zoned_berry_after.clear()
 	_session_control_groups.clear()
@@ -1823,7 +1828,7 @@ func _tick_food_state(sim_delta: float) -> void:
 		if change < 0.0 and not bool(colony.call("is_alive", actor_id)):
 			_set_colonist_dead(actor_id)
 			show_toast(tr("A colonist died of starvation"))
-	colony.call("advance_food", sim_delta, _living_ids())
+	colony.call("advance_food", sim_delta * _hunger_pacing_probe_scale, _living_ids())
 	for colonist in _colonists:
 		var c: Object = colonist as Object
 		if c == null or not is_instance_valid(c):
