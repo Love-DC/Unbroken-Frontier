@@ -3364,6 +3364,131 @@ func _begin_dining_trip(actor: Node, id: String, item: String) -> bool:
 	return false
 
 
+## Both selected residents already have food. One explicit table action is
+## offered only for two idle diners; it never supplants a current job or adds food.
+func _shared_table_offer(table_id: String) -> Dictionary:
+	var ids := selected_colonist_ids()
+	if _load_failed or colony == null or scheduler == null or ids.size() != 2:
+		return {}
+	var table: Dictionary = colony.call("get_building", table_id)
+	if str(table.get("type", "")) != BuildingTypesScript.TYPE_WOOD_TABLE \
+			or str(table.get("state", "")) != ColonyStateScript.STATE_COMPLETE:
+		return {}
+	var origin: Vector2i = colony.call("building_origin", table_id)
+	if tile_state(origin) != ExplorationScript.VISIBLE:
+		return {}
+	var diners: Array[Dictionary] = []
+	for id: String in ids:
+		var actor := _colonist_by_id(id)
+		if not is_instance_valid(actor) or bool(actor.get("incapacitated")) \
+				or not bool(colony.call("is_alive", id)) or _is_busy(id) \
+				or _auto_assignments.has(id) or _manual_claims.has(id) \
+				or float(colony.call("food_value", id)) >= FoodConfigScript.MAX_FOOD:
+			return {}
+		var here: Vector2i = actor.call("world_tile")
+		var cargo: Dictionary = colony.call("cargo_of", id)
+		var item := str(cargo.get("item_type_id", ""))
+		var identity := str(colony.call("cargo_id_of", id))
+		if tile_state(here) != ExplorationScript.VISIBLE or here.distance_squared_to(origin) > 144 \
+				or FoodConfigScript.restore_for(item) <= 0.0 or int(cargo.get("count", 0)) <= 0 or identity.is_empty():
+			return {}
+		diners.append({"id": id, "tile": here, "item": item, "cargo": identity})
+	var seats: Array[Dictionary] = []
+	for offset: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		var tile := origin + offset
+		if tile_state(tile) != ExplorationScript.VISIBLE or not bool(colony.call("is_dining_seat", tile)):
+			continue
+		var seat: Dictionary = colony.call("building_at_tile", tile)
+		var id := str(seat.get("id", ""))
+		var key := "eat:chair:" + id
+		if id.is_empty() or not str(scheduler.call("owner_of", key)).is_empty():
+			continue
+		var occupant := _colonist_on_tile(tile, true)
+		var occupied_by := str(occupant.get("stable_id")) if occupant != null else ""
+		if not occupied_by.is_empty() and not ids.has(occupied_by):
+			continue
+		seats.append({"id": id, "key": key, "tile": tile, "occupant": occupied_by})
+	return {"table": table_id, "origin": origin, "diners": diners, "seats": seats,
+		"owner": colony.get_instance_id()} if seats.size() >= 2 else {}
+
+
+func _plan_shared_table_diner(diner: Dictionary, seats: Array) -> Array[Dictionary]:
+	var routes: Array[Dictionary] = []
+	for seat: Dictionary in seats:
+		if not str(seat.occupant).is_empty() and seat.occupant != diner.id:
+			continue
+		var plan := _plan_direct(diner.tile, seat.tile, FoodConfigScript.FOOD_PATH_BUDGET)
+		if bool(plan.get("ok", false)):
+			routes.append({"diner": diner, "seat": seat, "plan": plan})
+	return routes
+
+
+func _execute_shared_table_meal() -> Dictionary:
+	var offer: Dictionary = _context_target.get("offered_shared_table", {})
+	_context_target = {}
+	var changed := tr("The table, residents or carried food changed. Open the menu again.")
+	if offer.is_empty() or _shared_table_offer(str(offer.table)) != offer:
+		return {"ok": false, "error": changed}
+	var a := _plan_shared_table_diner(offer.diners[0], offer.seats)
+	var b := _plan_shared_table_diner(offer.diners[1], offer.seats)
+	var chosen: Array[Dictionary] = []
+	var best := INF
+	for first: Dictionary in a:
+		for second: Dictionary in b:
+			var cost := float(first.plan.cost) + float(second.plan.cost)
+			if first.seat.id != second.seat.id and cost < best:
+				chosen = [first, second]
+				best = cost
+	if chosen.is_empty():
+		return {"ok": false, "error": tr("Both residents need separate reachable seats at this table")}
+	# Paths and all exact stack/seat identities were checked before either
+	# actor changes. From here no scene frame or other dispatcher can interleave.
+	var earlier: Object = null
+	for i in 2:
+		var route: Dictionary = chosen[i]
+		var id := str(route.diner.id)
+		var worker := _colonist_by_id(id)
+		if not _assign_food(worker, id, {"key": route.seat.key, "tile": route.seat.tile,
+				"plan": route.plan, "food_item": route.diner.item, "carried": true,
+				"cargo_identity": route.diner.cargo}):
+			if earlier != null:
+				earlier.call("stop")
+				_release_auto(earlier)
+			return {"ok": false, "error": changed}
+		earlier = worker
+		_food_targets[id]["dining"] = true
+		_food_targets[id]["shared_table"] = offer.table
+		_food_targets[id]["shared_chair"] = route.seat.id
+		_food_targets[id]["shared_mate"] = chosen[1 - i].diner.id
+	return {"ok": true, "error": ""}
+
+
+## A diner who arrived first waits for the other member of this exact booking.
+## If the other command was cancelled, the remaining diner may still eat.
+func _ready_to_share_table(actor: Node, id: String, tile: Vector2i, target: Dictionary) -> bool:
+	var table_id := str(target.get("shared_table", ""))
+	if table_id.is_empty():
+		return true
+	var table: Dictionary = colony.call("get_building", table_id)
+	var origin: Vector2i = colony.call("building_origin", table_id)
+	var delta := tile - origin
+	var chair: Dictionary = colony.call("building_at_tile", tile)
+	if str(table.get("type", "")) != BuildingTypesScript.TYPE_WOOD_TABLE \
+			or str(table.get("state", "")) != ColonyStateScript.STATE_COMPLETE \
+			or absi(delta.x) + absi(delta.y) != 1 or not bool(colony.call("is_dining_seat", tile)) \
+			or str(chair.get("id", "")) != str(target.get("shared_chair", "")) \
+			or str(scheduler.call("owner_of", str(target.get("key", "")))) != id:
+		_fail_work_target(actor, "Shared dining seat changed. Carried food kept.", false)
+		return false
+	var mate_id := str(target.get("shared_mate", ""))
+	var mate := _colonist_by_id(mate_id)
+	var mate_order: Dictionary = _food_targets.get(mate_id, {})
+	if not is_instance_valid(mate) or bool(mate.get("incapacitated")) or not bool(mate.get("has_work_target")) \
+			or str(mate_order.get("shared_table", "")) != table_id or str(mate_order.get("shared_mate", "")) != id:
+		return true
+	return mate.call("world_tile") == mate_order.get("tile") and not bool(mate.get("has_move_target"))
+
+
 ## An interrupted trip leaves the meal in cargo. A demolished chair does not
 ## destroy food or prevent the colonist from eating on the spot.
 func _apply_carried_food_cycle(actor: Node, id: String, tile: Vector2i, target: Dictionary) -> void:
@@ -3375,6 +3500,8 @@ func _apply_carried_food_cycle(actor: Node, id: String, tile: Vector2i, target: 
 		return
 	if actor.call("world_tile") != tile or str(cargo.get("item_type_id", "")) != item or FoodConfigScript.restore_for(item) <= 0.0:
 		_fail_work_target(actor, "food state invalid", false)
+		return
+	if not _ready_to_share_table(actor, id, tile, target):
 		return
 	var removed: Dictionary = colony.call("remove_cargo", id, 1)
 	if not bool(removed.get("ok", false)):
@@ -9347,6 +9474,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			if not shelter_here.is_empty():
 				actions.append({"id": "shelter_inside_door", "offer": shelter_here,
 					"label": tr("Shelter inside this doorway")})
+			var shared_table := _shared_table_offer(building_id)
+			if not shared_table.is_empty():
+				actions.append({"id": "share_carried_table_meal", "offer": shared_table,
+					"label": tr("Have both selected residents eat at this table")})
 			var table_nudge := _table_nudge_offer(building_id)
 			if not table_nudge.is_empty():
 				actions.append({"id": "nudge_wood_table", "offer": table_nudge,
@@ -9895,6 +10026,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_remove_stockpile_cell"] = true
 		elif str(action.get("id", "")) in ["shelter_inside_door", "release_shelter"]:
 			_context_target["offered_shelter_order"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "share_carried_table_meal":
+			_context_target["offered_shared_table"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "nudge_wood_table":
 			_context_target["offered_table_nudge"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "demolish_floor_beneath_furniture":
@@ -10326,6 +10459,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return placed
 	if action_id in ["shelter_inside_door", "release_shelter"]:
 		return _execute_shelter_order(action_id == "release_shelter")
+	if action_id == "share_carried_table_meal":
+		return _execute_shared_table_meal()
 	if action_id == "nudge_wood_table":
 		var offered_table: Dictionary = _context_target.get("offered_table_nudge", {})
 		_context_target = {}

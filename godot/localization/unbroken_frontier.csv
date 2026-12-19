@@ -940,3 +940,7 @@ End indoor shelter order,End indoor shelter order,解除室内避险,解除室�
 Shelter or resident changed. Open the menu again.,Shelter or resident changed. Open the menu again.,房间或居民状态已变。请重新打开菜单。,房間或居民狀態已變。請重新開啟選單。,L’abri ou le résident a changé. Rouvrez le menu.
 Indoor shelter order ended,Indoor shelter order ended,已解除室内避险,已解除室內避險,Mise à l’abri terminée
 Resident will shelter indoors instead of taking automatic work,Resident will shelter indoors instead of taking automatic work,居民将留在屋内避险并暂停自动工作,居民將留在屋內避險並暫停自動工作,Le résident restera à l’abri sans prendre de travail automatique
+Have both selected residents eat at this table,Have both selected residents eat at this table,让选中的两名居民在这张桌子共餐,讓選中的兩名居民在這張桌子共餐,Faire manger les deux résidents à cette table
+"The table, residents or carried food changed. Open the menu again.","The table, residents or carried food changed. Open the menu again.",餐桌、居民或随身食物有变化。请重新打开菜单。,餐桌、居民或隨身食物有變化。請重新開啟選單。,La table ou les provisions ont changé. Rouvrez le menu.
+Both residents need separate reachable seats at this table,Both residents need separate reachable seats at this table,两名居民都需要这张桌旁各有一个可达的座位,兩名居民都需要這張桌旁各有一個可達的座位,Chaque résident doit pouvoir atteindre un siège différent.
+Shared dining seat changed. Carried food kept.,Shared dining seat changed. Carried food kept.,餐椅情况发生变化。随身食物已保留。,餐椅情況發生變化。隨身食物已保留。,Le siège a changé. La nourriture a été conservée.
