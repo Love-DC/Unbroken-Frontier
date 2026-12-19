@@ -161,6 +161,7 @@ var _bed_room_comfort: Dictionary = {}
 signal footprint_changed(cells: Array, occupied: bool)
 ## Empty id invalidates all render batches after a successful load.
 signal building_changed(id: String, origin: Vector2i)
+signal power_setting_changed
 
 
 func _init() -> void:
@@ -255,6 +256,7 @@ func set_industrial_power_disabled(id: String, disabled: bool) -> bool:
 	else:
 		record.erase("power_disabled")
 	modified = true
+	power_setting_changed.emit()
 	return true
 
 
