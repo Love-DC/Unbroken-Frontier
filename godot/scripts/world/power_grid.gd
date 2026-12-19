@@ -101,6 +101,9 @@ static func evaluate_records(records: Array) -> Dictionary:
 		if record.get("state", "complete") == "blueprint":
 			continue
 
+		# An open isolator breaks this cell, not a separate path around it.
+		if BuildingTypesScript.is_power_isolator(type_id) and record.get("power_disabled", false) == true:
+			continue
 		if not conduit and supply == 0 and demand == 0:
 			continue
 

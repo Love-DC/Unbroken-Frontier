@@ -801,6 +801,9 @@ Eating %s,Eating %s,正在吃%s,正在吃%s,Mange : %s
 Ate %s,Ate %s,已吃掉%s,已吃掉%s,A mangé : %s
 "Plan %s (%d × %s)","Plan %s (%d × %s)","规划%s（%d × %s）","規劃%s（%d × %s）","Planifier %s (%d × %s)"
 Assign next batch of %s to %s,Assign next batch of %s to %s,下一批%s交给%s,下一批%s交給%s,Confier la prochaine préparation de %s à %s
+Copper Circuit Isolator,Copper Circuit Isolator,铜制隔离开关,銅製隔離開關,Sectionneur en cuivre
+Connect this circuit,Connect this circuit,接通这条线路,接通這條線路,Raccorder ce circuit
+Disconnect this circuit,Disconnect this circuit,断开这条线路,斷開這條線路,Couper ce circuit
 Animal: %s (%s),Animal: %s (%s),动物：%s（%s）,動物：%s（%s）,Animal : %s (%s)
 Adult,Adult,成年,成年,Adulte
 Juvenile: too young to hunt,Juvenile: too young to hunt,"幼体：年龄不足，不能狩猎","幼體：年齡不足，不能狩獵",Jeune : trop jeune pour être chassé

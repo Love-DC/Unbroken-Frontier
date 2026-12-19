@@ -7748,6 +7748,12 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					"building_id": building_id, "actor_id": actor_id})
 			elif _selected_resident_outside_doorless_bed(building_id):
 				notes.append(tr("This resident is outside a room with no completed door"))
+		if building_id != "" and BuildingTypesScript.is_power_isolator(str(building.get("type", ""))) \
+				and is_building_complete(building_id) and _building_visible(building):
+			var open := bool(building.get("power_disabled", false))
+			actions.append({"id": "circuit_close" if open else "circuit_open",
+				"label": tr("Connect this circuit") if open else tr("Disconnect this circuit"),
+				"building_id": building_id})
 		if building_id != "" and BuildingTypesScript.can_switch_industrial_power(str(building.get("type", ""))) \
 				and is_building_complete(building_id):
 			var off := bool(building.get("power_disabled", false))
@@ -8427,6 +8433,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_wood_intake"] = offers
 		elif str(action.get("id", "")).begins_with("pantry_"):
 			_context_target["offered_pantry"] = str(action.get("building_id", ""))
+		elif str(action.get("id", "")) in ["circuit_close", "circuit_open"]:
+			_context_target["offered_isolator"] = action.duplicate()
 		elif str(action.get("id", "")).begins_with("industrial_power_"):
 			_context_target["offered_industrial_power_building"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")) == "discard_paused_batch":
@@ -8914,6 +8922,20 @@ func execute_context_action(action_id: String) -> Dictionary:
 				and _command_selected_rest_at_bed(bed)
 			if not ok:
 				error = "Bed options changed. Open the menu again."
+		"circuit_close", "circuit_open":
+			var offer: Dictionary = _context_target.get("offered_isolator", {})
+			var target_tile: Vector2i = _context_target.get("tile", Vector2i.ZERO)
+			var live := building_at(target_tile)
+			var id := str(live.get("id", ""))
+			var want_open := action_id == "circuit_open"
+			if colony != null and not id.is_empty() and str(offer.get("id", "")) == action_id \
+					and id == str(offer.get("building_id", "")) and id == str(chosen.get("building_id", "")) \
+					and is_building_complete(id) and _building_visible(live) \
+					and BuildingTypesScript.is_power_isolator(str(live.get("type", ""))) \
+					and bool(live.get("power_disabled", false)) != want_open:
+				ok = bool(colony.call("set_industrial_power_disabled", id, want_open))
+			if not ok:
+				error = tr("Device power options changed. Open the menu again.")
 		"industrial_power_on", "industrial_power_off":
 			var id := str(chosen.get("building_id", ""))
 			if id == str(_context_target.get("offered_industrial_power_building", "")) and colony != null:
