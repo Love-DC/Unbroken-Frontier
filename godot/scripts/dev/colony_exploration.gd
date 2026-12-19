@@ -4435,8 +4435,12 @@ func _meal_reserve_met(info: Dictionary) -> Dictionary:
 func _shared_production_reserve_block(workshop: String) -> String:
 	if not bool(colony.call("has_output_reserve", workshop)):
 		return _meal_reserve_block(workshop)
+	var target: int = colony.call("plank_reserve_target", workshop)
+	return _plank_reserve_stock_block(workshop, target)
+
+
+func _plank_reserve_stock_block(workshop: String, target: int) -> String:
 	var item := ItemTypesScript.ID_WOOD_PLANK
-	var target := ColonyStateScript.PLANK_RESERVE_TARGET
 	var count: int = colony.call("storage_total_all", item)
 	for id: String in _living_ids():
 		if count >= target:
@@ -4454,7 +4458,7 @@ func _shared_production_reserve_block(workshop: String) -> String:
 		if at < 0:
 			return tr("Plank reserve waits for the workshop area to load")
 		count += at
-	return tr("Four planks already available") if count >= target else ""
+	return tr("%d planks already available") % target if count >= target else ""
 
 
 func _plank_reserve_action(workshop: String, tile: Vector2i) -> String:
@@ -8016,6 +8020,13 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					actions.append({"id": plank_reserve, "building_id": building_id,
 						"label": tr("Maintain four planks at one wood workshop")})
 				elif plank_reserve == "plank_reserve_stop":
+					var current_target: int = colony.call("plank_reserve_target", building_id)
+					for value: int in ColonyStateScript.PLANK_RESERVE_TARGETS:
+						if value != current_target:
+							actions.append({"id": "plank_reserve_change", "building_id": building_id,
+								"old_target": current_target, "target_count": value,
+								"label": tr("Change plank reserve target to %d") % value})
+					notes.append(tr("Plank reserve target: %d") % current_target)
 					actions.append({"id": plank_reserve, "building_id": building_id,
 						"label": tr("Stop maintaining plank reserve")})
 					var reserve_note := _shared_production_reserve_block(building_id)
@@ -8539,6 +8550,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			var alternate_offers: Dictionary = _context_target.get("alternate_recipe_offers", {})
 			alternate_offers[str(action.id)] = str(action.get("building_id", ""))
 			_context_target["alternate_recipe_offers"] = alternate_offers
+		elif str(action.get("id", "")) == "plank_reserve_change":
+			_context_target["offered_plank_reserve_change"] = action.duplicate()
 		elif str(action.get("id", "")) in ["plank_reserve_start", "plank_reserve_stop"]:
 			_context_target["offered_plank_reserve"] = action.duplicate()
 		elif str(action.get("id", "")) == "production_toggle":
@@ -9051,6 +9064,17 @@ func execute_context_action(action_id: String) -> Dictionary:
 			var result: Dictionary = command_selected_industrial(str(chosen.get("building_id", "")))
 			ok = bool(result.get("ok", false))
 			error = str(result.get("error", ""))
+		"plank_reserve_change":
+			var shown: Dictionary = _context_target.get("offered_plank_reserve_change", {})
+			var site := str(shown.get("building_id", ""))
+			var goal := int(shown.get("target_count", 0))
+			var previous := int(shown.get("old_target", 0))
+			if not shown.is_empty() and chosen == shown and goal != previous \
+					and _plank_reserve_action(site, _context_target.get("tile", Vector2i.ZERO)) == "plank_reserve_stop" \
+					and int(colony.call("plank_reserve_target", site)) == previous:
+				ok = bool(colony.call("change_plank_reserve_target", site, goal))
+			if not ok:
+				error = tr("Production order changed. Open the menu again.")
 		"plank_reserve_start", "plank_reserve_stop":
 			var offer: Dictionary = _context_target.get("offered_plank_reserve", {})
 			var site := str(chosen.get("building_id", ""))
