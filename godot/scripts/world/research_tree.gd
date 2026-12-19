@@ -25,7 +25,7 @@ const _NODES: Dictionary = {
 		"seconds": 6.0,
 		"display": "Stock Planning",
 		"manual_only": true,
-		"reward": "Maintain four planks at one wood workshop",
+		"reward": "Maintain a stock of at least four planks",
 	},
 	"ground_penetrating_scanner": {
 		"prereq": ["deep_drilling"],

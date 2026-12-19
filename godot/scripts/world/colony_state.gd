@@ -1757,11 +1757,25 @@ func plank_reserve_target(id: String) -> int:
 	return int(reserve.get("target", 0))
 
 
+## The default recipe and the same declared building capability govern the
+## live actions and save decoder alike. An alternate bill is not a reserve.
+static func _plank_reserve_recipe(type_id: String) -> String:
+	if not BuildingTypesScript.can_hold_plank_reserve(type_id):
+		return ""
+	var recipe := BuildingTypesScript.production_recipe(type_id)
+	return recipe if RecipeTypesScript.output_item(recipe) == ItemTypesScript.ID_WOOD_PLANK else ""
+
+
+func _has_plank_reserve_recipe(id: String) -> bool:
+	var recipe := _plank_reserve_recipe(str(get_building(id).get("type", "")))
+	return not recipe.is_empty() and production_recipe_of(id) == recipe
+
+
 ## This changes the existing intent only: do not toggle, preempt, consume
 ## inventory or reset a production cycle, even when a target is lowered.
 func change_plank_reserve_target(id: String, target: int) -> bool:
 	if not PLANK_RESERVE_TARGETS.has(target) or not has_output_reserve(id) or not is_complete(id) \
-			or production_recipe_of(id) != RecipeTypesScript.RECIPE_PLANK:
+			or not _has_plank_reserve_recipe(id):
 		return false
 	var reserve: Dictionary = (_buildings[id] as Dictionary)["output_reserve"]
 	if reserve.get("item") != ItemTypesScript.ID_WOOD_PLANK:
@@ -1774,9 +1788,7 @@ func change_plank_reserve_target(id: String, target: int) -> bool:
 
 func can_start_plank_reserve(id: String) -> bool:
 	if not is_unlocked(ResearchTreeScript.TECH_STOCK_PLANNING) or not is_complete(id) \
-			or str(get_building(id).get("type", "")) != BuildingTypesScript.TYPE_WOOD_WORKSHOP \
-			or production_recipe_of(id) != RecipeTypesScript.RECIPE_PLANK \
-			or RecipeTypesScript.output_item(production_recipe_of(id)) != ItemTypesScript.ID_WOOD_PLANK \
+			or not _has_plank_reserve_recipe(id) \
 			or production_enabled(id) or production_remaining(id) != 0 or production_progress(id) != 0.0:
 		return false
 	for other: String in production_ids():
@@ -2701,7 +2713,7 @@ func deserialize(data: Variant) -> bool:
 		if record.has("output_reserve"):
 			var reserve: Variant = record["output_reserve"]
 			if not reserve is Dictionary or reserve.size() != 2 or record_state != STATE_COMPLETE \
-					or type_id != BuildingTypesScript.TYPE_WOOD_WORKSHOP or not reserve_owner.is_empty() \
+					or _plank_reserve_recipe(type_id).is_empty() or not reserve_owner.is_empty() \
 					or reserve.get("item") != ItemTypesScript.ID_WOOD_PLANK \
 					or not _is_integral_number(reserve.get("target")) or not PLANK_RESERVE_TARGETS.has(int(reserve.target)):
 				return _reject("invalid or duplicate output reserve")
