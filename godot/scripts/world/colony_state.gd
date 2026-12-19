@@ -1101,11 +1101,11 @@ func can_research(tech_id: String) -> bool:
 
 
 ## Only unfinished, prerequisite-ready nodes; stable order for the HUD.
-func available_research() -> Array:
+func available_research(include_manual: bool = false) -> Array:
 	var result: Array = []
-	for tech_id in ResearchTreeScript.all_ids():
-		if can_research(str(tech_id)):
-			result.append(str(tech_id))
+	for tech_id: String in ResearchTreeScript.all_ids():
+		if can_research(tech_id) and (include_manual or not ResearchTreeScript.is_manual_only(tech_id)):
+			result.append(tech_id)
 	return result
 
 
@@ -2186,8 +2186,10 @@ func serialize() -> Dictionary:
 		building_list.append(saved_record)
 	var progress: Dictionary = {}
 	var tech_ids: Array = ResearchTreeScript.all_ids()
-	for tech_id in tech_ids:
-		progress[str(tech_id)] = progress_of(str(tech_id))
+	for tech_id: String in tech_ids:
+		var seconds := progress_of(tech_id)
+		if not ResearchTreeScript.is_manual_only(tech_id) or seconds > 0.0:
+			progress[tech_id] = seconds
 	var held: Array = []
 	for holder in cargo_holder_ids():
 		var record: Dictionary = _cargo[holder] as Dictionary
@@ -2515,11 +2517,11 @@ func deserialize(data: Variant) -> bool:
 			return _reject("research.progress['%s'] is not a finite non-negative number" % tech_id)
 		decoded_progress[tech_id] = value
 
-	# serialize() always writes every known node, so a missing key is not "0 seconds",
-	# it is a truncated save. Defaulting it to 0.0 would silently drop research.
+	# Legacy research rows remain required. Unstarted opt-in projects are sparse
+	# so saves created before they existed still load.
 	for tech_id in ResearchTreeScript.all_ids():
 		var required_id: String = str(tech_id)
-		if not raw_progress.has(required_id):
+		if not raw_progress.has(required_id) and not ResearchTreeScript.is_manual_only(required_id):
 			return _reject("research.progress is missing '%s'" % required_id)
 
 	# Unlocking and progress must agree in both directions, and prerequisites must be

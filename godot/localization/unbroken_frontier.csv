@@ -809,3 +809,7 @@ Adult,Adult,成年,成年,Adulte
 Juvenile: too young to hunt,Juvenile: too young to hunt,"幼体：年龄不足，不能狩猎","幼體：年齡不足，不能狩獵",Jeune : trop jeune pour être chassé
 Adult: observation only,Adult: observation only,成年：仅供观察,成年：僅供觀察,Adulte : observation uniquement
 Juvenile: observation only,Juvenile: observation only,幼体：仅供观察,幼體：僅供觀察,Jeune : observation uniquement
+Stock Planning,Stock Planning,仓储计划,倉儲計劃,Planification des stocks
+Maintain four planks at one wood workshop,Maintain four planks at one wood workshop,让一间木作坊维持四块木板,讓一間木作坊維持四塊木板,Maintenir quatre planches dans un atelier
+Start optional research: %s — %s,Start optional research: %s — %s,开始可选研究：%s — %s,開始可選研究：%s — %s,Commencer la recherche facultative : %s — %s
+Research complete: %s. Unlocks: %s,Research complete: %s. Unlocks: %s,研究完成：%s。解锁：%s,研究完成：%s。解鎖：%s,Recherche terminée : %s. Débloque : %s

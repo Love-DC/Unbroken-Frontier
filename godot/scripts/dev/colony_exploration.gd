@@ -7098,7 +7098,7 @@ func _execute_plan_research_building(action_id: String) -> Dictionary:
 	return {"ok": false, "error": error}
 
 
-func _offered_context_research(building_id: String) -> Dictionary:
+func _offered_context_research(building_id: String, optional_tech: String = "") -> Dictionary:
 	var id := selected_colonist_id()
 	if _selected == null or id.is_empty() or selected_colonist_ids().size() != 1:
 		return {"error": tr("Select one colonist to research")}
@@ -7117,6 +7117,10 @@ func _offered_context_research(building_id: String) -> Dictionary:
 				and str(actor.get("work_kind")) == "research" and str(actor.get("work_building_id")) == building_id:
 			return {"error": tr("This research bench is in use")}
 	var available: Array = colony.call("available_research")
+	if not optional_tech.is_empty():
+		if not ResearchTreeScript.is_manual_only(optional_tech) or not bool(colony.call("can_research", optional_tech)):
+			return {}
+		available = [optional_tech]
 	if available.is_empty():
 		return {"error": tr("No research is available right now")}
 	var tech := ""
@@ -7787,6 +7791,14 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 						"building_id": building_id, "actor_id": offer.actor_id, "tech_id": offer.tech_id})
 				elif offer.has("error"):
 					notes.append(str(offer.error))
+				for optional: String in colony.call("available_research", true):
+					if not ResearchTreeScript.is_manual_only(optional):
+						continue
+					var extra := _offered_context_research(building_id, optional)
+					if extra.has("tech_id"):
+						actions.append({"id": "research_optional", "label": tr("Start optional research: %s — %s") % [
+							PlayerTextScript.tech_name(optional), tr(ResearchTreeScript.reward_label(optional))],
+							"building_id": building_id, "actor_id": extra.actor_id, "tech_id": optional})
 		if building_id != "" and colony != null \
 				and bool(colony.call("is_storage_building", building_id)):
 			if str(target.get("type", "")) == BuildingTypesScript.TYPE_WOOD_FOOD_BIN and is_building_complete(building_id):
@@ -8376,8 +8388,10 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_cancel_personal_berry_harvest"] = action.get("order", {})
 		elif str(action.get("id", "")) == "chop_tree":
 			_context_target["offered_chop_actor"] = str(action.get("actor_id", ""))
-		elif str(action.get("id", "")) == "research":
-			_context_target["offered_research"] = action.duplicate()
+		elif str(action.get("id", "")) in ["research", "research_optional"]:
+			var offers: Dictionary = _context_target.get("offered_research", {})
+			offers[str(action.get("id", ""))] = action.duplicate()
+			_context_target["offered_research"] = offers
 		elif str(action.get("id", "")) == "cancel_named_research":
 			_context_target["offered_cancel_named_research"] = action.get("order", {})
 		elif str(action.get("id", "")).begins_with("plan_research_building:"):
@@ -8876,9 +8890,10 @@ func execute_context_action(action_id: String) -> Dictionary:
 				var result: Dictionary = command_retrieve_from_storage(building_id, RETRIEVE_UNITS, item)
 				ok = bool(result.get("ok", false))
 				error = str(result.get("error", ""))
-		"research":
-			var offered: Dictionary = _context_target.get("offered_research", {})
-			var live := _offered_context_research(str(offered.get("building_id", "")))
+		"research", "research_optional":
+			var offered: Dictionary = _context_target.get("offered_research", {}).get(action_id, {})
+			var option := str(offered.get("tech_id", "")) if action_id == "research_optional" else ""
+			var live := _offered_context_research(str(offered.get("building_id", "")), option)
 			if live.is_empty() or not live.has("tech_id") or live.get("actor_id") != offered.get("actor_id") \
 					or live.get("building_id") != offered.get("building_id") or live.get("tech_id") != offered.get("tech_id"):
 				error = tr("Research options changed. Open the menu again.")
@@ -9703,6 +9718,10 @@ func _apply_research_cycle(colonist: Node, tile: Vector2i) -> void:
 				show_toast(tr("Research complete: %s. Build %s from the Architect menu.") % [
 					PlayerTextScript.tech_name(tech_id),
 					PlayerTextScript.building_name(BuildingTypesScript.TYPE_UNDERGROUND_SCANNER)])
+			_:
+				var reward := ResearchTreeScript.reward_label(tech_id)
+				if not reward.is_empty():
+					show_toast(tr("Research complete: %s. Unlocks: %s") % [PlayerTextScript.tech_name(tech_id), tr(reward)])
 
 
 ## --- MVP-03-A: Architect menu and blueprint placement -----------------------
