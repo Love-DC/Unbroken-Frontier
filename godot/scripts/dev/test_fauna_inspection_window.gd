@@ -1,0 +1,164 @@
+extends SceneTree
+
+## Left-click painted fauna, then refresh the same inspection after visibility loss.
+const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
+const World := preload("res://scripts/world/exploration_state.gd")
+const Fauna := preload("res://scripts/world/fauna_ecology.gd")
+const Types := preload("res://scripts/world/fauna_types.gd")
+const Launch := preload("res://scripts/rules/world_launch.gd")
+const MOD := "garden.orchard_grazer"
+var game: Node
+var hud: Node
+var total := 0
+var passed := 0
+
+
+func _initialize() -> void:
+	run.call_deferred()
+
+
+func frames(n: int) -> void:
+	for frame in n:
+		await process_frame
+
+
+func ck(ok: bool) -> bool:
+	total += 1
+	passed += int(ok)
+	print("FAUNA_INSPECTION %s gate=%d" % ["PASS" if ok else "FAIL", total])
+	return ok
+
+
+func finish() -> void:
+	print("UF_FAUNA_INSPECTION passed=%d total=%d" % [passed, total])
+	quit(0 if passed == 3 and total == 3 else 1)
+
+
+func exact_window() -> bool:
+	if OS.get_name() != "Windows":
+		return DisplayServer.get_name() == "X11" and Guard.exact_home("uf-fauna-inspection.") != ""
+	var home := OS.get_environment("APPDATA").replace("\\", "/").trim_suffix("/")
+	var requested := OS.get_environment("UF_CI_ISOLATED_PROFILE").replace("\\", "/").trim_suffix("/")
+	var app := ProjectSettings.globalize_path("user://").replace("\\", "/").trim_suffix("/")
+	return DisplayServer.get_name() == "Windows" and DisplayServer.window_get_size() == Vector2i(900, 600) \
+		and home.is_absolute_path() and home == home.simplify_path() \
+		and home.to_lower() == requested.to_lower() and home.get_file().begins_with("uf-fauna-inspection-") \
+		and app.to_lower() == home.path_join("Godot/app_userdata/Unbroken Frontier").to_lower()
+
+
+func mouse(pos: Vector2, which: MouseButton = MOUSE_BUTTON_LEFT, additive: bool = false) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = pos
+	motion.global_position = pos
+	root.push_input(motion, true)
+	await process_frame
+	for held in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.position = pos
+		event.global_position = pos
+		event.button_index = which
+		event.shift_pressed = additive
+		event.button_mask = (MOUSE_BUTTON_MASK_LEFT if which == MOUSE_BUTTON_LEFT else MOUSE_BUTTON_MASK_RIGHT) if held else 0
+		event.pressed = held
+		root.push_input(event, true)
+		await process_frame
+
+
+func screen_site(tile: Vector2i) -> Vector2:
+	var world := World.tile_center_world(tile)
+	game.call("debug_move_camera", world)
+	await frames(5)
+	var view := root.get_visible_rect()
+	var aim := view.get_center() + Vector2(view.size.x * 0.18, 0.0)
+	var camera: Vector2 = game.call("camera_position")
+	var zoom: float = game.call("camera_zoom")
+	game.call("debug_move_camera", camera + (root.get_canvas_transform() * world - aim) / zoom)
+	await frames(5)
+	return root.get_canvas_transform() * world
+
+
+
+func place_fixture(here: Vector2i, species: int, mature: bool) -> Dictionary:
+	for distance in range(3, 7):
+		for y in range(-distance, distance + 1):
+			for x in range(-distance, distance + 1):
+				if maxi(absi(x), absi(y)) != distance:
+					continue
+				var tile := here + Vector2i(x, y)
+				if not bool(game.call("is_tile_walkable", tile)) or int(game.call("tile_state", tile)) != World.VISIBLE \
+						or bool((game.call("fauna_info", tile) as Dictionary).get("present", false)) \
+						or not (game.call("building_at", tile) as Dictionary).is_empty() \
+						or is_instance_valid(game.call("_colonist_on_tile", tile)):
+					continue
+				var id := Fauna.animal_id(species, tile.x, tile.y, 0, 1)
+				var age := Types.mature_age(species) + 1.0 if mature else 5.0
+				if bool(game.call("debug_set_animal", tile, id, species, Types.SEX_FEMALE, age)):
+					return {"tile": tile}
+	return {}
+
+
+func painted(tile: Vector2i, kind: String) -> bool:
+	for _step in 400:
+		if str(game.call("rendered_fauna_kind", tile)) == kind:
+			return true
+		await process_frame
+	return false
+
+
+func run() -> void:
+	if not exact_window() or DirAccess.dir_exists_absolute("user://saves"):
+		quit(2)
+		return
+	if not Launch.stage_new(root, {MOD: true}).ok or change_scene_to_file("res://scenes/game/colony_world.tscn") != OK:
+		finish()
+		return
+	await scene_changed
+	game = current_scene
+	hud = game.get_node("HUD")
+	await frames(120)
+	game.call("set_simulation_paused", true)
+	hud.call("dismiss_guide")
+	TranslationServer.set_locale("en")
+	var ids: Array = game.call("_living_ids")
+	if ids.is_empty():
+		finish()
+		return
+	var resident := str(ids[0])
+	var actor: Node2D = game.call("_colonist_by_id", resident)
+	var here: Vector2i = actor.call("world_tile")
+	await screen_site(here)
+	await mouse(root.get_canvas_transform() * actor.global_position)
+	var young := place_fixture(here, 3, false)
+	var adult := place_fixture(here, 5, true)
+	if young.is_empty() or adult.is_empty():
+		finish()
+		return
+	var saw_young: bool = await painted(young.tile, "species_3_young")
+	var saw_adult: bool = await painted(adult.tile, "species_5_female")
+	if not saw_young or not saw_adult:
+		finish()
+		return
+	await mouse(await screen_site(young.tile))
+	var panel := str(hud.call("inspect_text"))
+	if not ck(panel.contains("Animal: Orchard grazer (Juvenile: too young to hunt)") \
+			and str(game.call("selected_colonist_id")) == resident):
+		finish()
+		return
+	await mouse(await screen_site(adult.tile))
+	panel = str(hud.call("inspect_text"))
+	if not ck(panel.contains("Animal: Field observer (Adult: observation only)") \
+			and str(game.call("selected_colonist_id")) == resident):
+		finish()
+		return
+	# Retain the physically present animal and the selected tile. Model the
+	# visibility transition only; the real HUD rebuilds its own open card.
+	var fog: Object = game.get("fog")
+	var memory: Object = fog.get("state")
+	memory.call("clear_visible")
+	hud.call("refresh_now")
+	panel = str(hud.call("inspect_text"))
+	var hidden := int(game.call("tile_state", adult.tile)) == World.EXPLORED
+	ck(hidden and not panel.contains("Field observer") and not panel.contains("observation only") \
+		and bool((game.call("fauna_info", adult.tile) as Dictionary).get("present", false)) \
+		and str(game.call("selected_colonist_id")) == resident)
+	finish()

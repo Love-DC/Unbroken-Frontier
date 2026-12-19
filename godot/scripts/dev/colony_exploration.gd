@@ -6774,6 +6774,8 @@ func inspect_target() -> Dictionary:
 			var animal := fauna_info(tile)
 			if animal.get("present", false):
 				target["animal_name"] = tr("wild herbivore") if int(animal.species) == FaunaTypesScript.HERBIVORE else animal.name
+				target["animal_mature"] = bool(animal.get("mature", false))
+				target["animal_observation_only"] = FaunaTypesScript.hunt_drop(int(animal.species)).is_empty()
 	if bool(target.get("visible", false)) and colony != null and kind != "monster":
 		target["room"] = colony.call("room_at", target.get("tile", tile))
 	return target
