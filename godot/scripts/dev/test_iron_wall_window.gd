@@ -41,25 +41,44 @@ func ck(value: bool, label: String) -> bool:
 func finish() -> void:
 	print("UF_IRON_WALL_STAGE %d" % stage)
 	print("UF_IRON_WALL passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 7 else 1)
+	quit(0 if passed == total and total == 8 else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
-	var target := tree.find_child(name, true, false) as Button
-	if target == null or not target.is_visible_in_tree() or target.disabled:
-		return false
-	var pos := target.get_global_rect().get_center()
-	for down in [true, false]:
-		var event := InputEventMouseButton.new()
-		event.position = pos
-		event.global_position = pos
-		event.button_index = MOUSE_BUTTON_LEFT
-		event.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
-		event.pressed = down
-		root.push_input(event, true)
+	# The presentation HUD refreshes on its own timer, independently of when
+	# the Architect controller opens. Never click until the actual button
+	# both exists and is the target of a real viewport hover at its center.
+	for _frame in 40:
+		var target := tree.find_child(name, true, false) as Button
+		if target == null or not target.is_visible_in_tree() or target.disabled:
+			await process_frame
+			continue
+		var pos := target.get_global_rect().get_center()
+		if not root.get_visible_rect().has_point(pos):
+			await process_frame
+			continue
+		var motion := InputEventMouseMotion.new()
+		motion.position = pos
+		motion.global_position = pos
+		root.push_input(motion, true)
 		await process_frame
-	return true
-
+		if not is_instance_valid(target) or not target.is_visible_in_tree() or target.disabled:
+			continue
+		var hovered := root.gui_get_hovered_control()
+		if target.get_global_rect().get_center() != pos or hovered == null \
+				or (hovered != target and not target.is_ancestor_of(hovered)):
+			continue
+		for down in [true, false]:
+			var event := InputEventMouseButton.new()
+			event.position = pos
+			event.global_position = pos
+			event.button_index = MOUSE_BUTTON_LEFT
+			event.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+			event.pressed = down
+			root.push_input(event, true)
+			await process_frame
+		return true
+	return false
 
 func key(code: Key) -> void:
 	for down in [true, false]:
@@ -202,7 +221,6 @@ func run() -> void:
 		finish()
 		return
 	await key(KEY_B)
-	await frames(6)
 	if not await click_node("Building_" + Buildings.TYPE_REINFORCED_WALL,hud):
 		finish()
 		return
@@ -280,4 +298,24 @@ func run() -> void:
 	ck(started and start != AT and worker.call("world_tile") == AT,
 		"the actual selected resident follows the restored route onto the former wall cell")
 	stage = 7
+	# Empty room with only reinforced boundaries isolates the regular roof
+	# shortcut from existing roofs, wooden walls, doors and clicked furniture.
+	var pocket := O + Vector2i(4,-3)
+	var pocket_ready := true
+	for offset: Vector2i in [Vector2i.UP,Vector2i.DOWN,Vector2i.LEFT,Vector2i.RIGHT]:
+		pocket_ready = not place_fixture(Buildings.TYPE_REINFORCED_WALL,pocket+offset).is_empty() and pocket_ready
+	var can_plan: bool = pocket_ready and bool(colony.call("room_at",pocket).get("enclosed",false)) \
+		and bool(colony.call("can_place",Buildings.TYPE_WOOD_ROOF,pocket).get("ok",false)) \
+		and int(game.call("tile_state",pocket)) == World.VISIBLE
+	var rows: Array = []
+	if can_plan:
+		rows = await open_site(pocket)
+	var roof_row := row_index(rows,"plan_roof_tile")
+	if roof_row >= 0:
+		await click_row(roof_row)
+	var roof: Dictionary = colony.call("roof_at_tile",pocket)
+	ck(can_plan and roof_row >= 0 and roof.get("state","") == "blueprint" \
+		and roof.get("type","") == Buildings.TYPE_WOOD_ROOF,
+		"right-click on an empty visible room bounded only by reinforced walls creates the ordinary roof plan")
+	stage = 8
 	finish()

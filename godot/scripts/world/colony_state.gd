@@ -239,13 +239,13 @@ func get_building(building_id: String) -> Dictionary:
 	return (_buildings[building_id] as Dictionary).duplicate()
 
 
-## Only completed scanner/drill loads can be disconnected by the player.
+## On a load this controls demand; on an isolator it opens the circuit.
 ## Omit the on-state so legacy saves need no migration.
 func set_industrial_power_disabled(id: String, disabled: bool) -> bool:
 	if not _buildings.has(id) or not is_complete(id):
 		return false
 	var record: Dictionary = _buildings[id]
-	if not BuildingTypesScript.can_switch_industrial_power(str(record["type"])):
+	if not BuildingTypesScript.can_toggle_power_setting(str(record["type"])):
 		return false
 	if bool(record.get("power_disabled", false)) == disabled:
 		return true
@@ -835,7 +835,7 @@ func _complete_record(building_id: String, type_id: String, origin: Vector2i) ->
 	var bill: Dictionary = BuildingTypesScript.build_materials(type_id)
 	for item_id in bill.keys():
 		delivered[str(item_id)] = int(bill[item_id])
-	return {
+	var record := {
 		"id": building_id,
 		"type": type_id,
 		"x": origin.x,
@@ -844,6 +844,9 @@ func _complete_record(building_id: String, type_id: String, origin: Vector2i) ->
 		"delivered": delivered,
 		"progress": BuildingTypesScript.build_seconds(type_id),
 	}
+	if BuildingTypesScript.is_power_isolator(type_id):
+		record["power_disabled"] = true
+	return record
 
 
 ## Storage is created with the building and keeps the same stable id for its
@@ -975,6 +978,8 @@ func advance_construction(building_id: String, seconds: float) -> Dictionary:
 		return {"ok": true, "completed": false, "progress": progress, "error": ""}
 	record["progress"] = required
 	record["state"] = STATE_COMPLETE
+	if BuildingTypesScript.is_power_isolator(type_id):
+		record["power_disabled"] = true
 	if _preferred_construction_site == building_id:
 		_preferred_construction_site = ""
 	modified = true
@@ -2425,7 +2430,7 @@ func deserialize(data: Variant) -> bool:
 		}
 		if record.has("power_disabled"):
 			if typeof(record["power_disabled"]) != TYPE_BOOL or record_state != STATE_COMPLETE \
-					or not BuildingTypesScript.can_switch_industrial_power(type_id):
+					or not BuildingTypesScript.can_toggle_power_setting(type_id):
 				return _reject("building '%s' has an invalid power switch state" % building_id)
 			if record["power_disabled"]:
 				decoded[building_id]["power_disabled"] = true

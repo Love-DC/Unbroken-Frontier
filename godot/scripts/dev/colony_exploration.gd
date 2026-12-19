@@ -96,6 +96,9 @@ var _camera: Camera2D = null
 var _camera_follow: bool = false
 ## True while the middle mouse button is held down for drag-panning.
 var _camera_dragging: bool = false
+var _camera_drag_origin: Vector2 = Vector2.ZERO
+var _camera_drag_crossed_threshold: bool = false
+const CAMERA_DRAG_CHORD_PX: float = 8.0
 var _colonists: Array = []
 ## UX-01 keeps the command actor and the inspected object apart. `_selected` is
 ## the colonist that receives direct orders; `_inspect_target` is only what the
@@ -6022,7 +6025,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		if mb.button_index == MOUSE_BUTTON_MIDDLE:
 			_camera_dragging = mb.pressed
 			if mb.pressed:
+				_camera_drag_origin = mb.position
+				_camera_drag_crossed_threshold = false
 				disable_camera_follow()
+			return
+		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed \
+				and _camera_dragging and _camera_drag_crossed_threshold:
+			# A map press while the middle-button camera gesture is active is
+			# not a new command to the old selection. HUD receives input first.
+			get_viewport().set_input_as_handled()
 			return
 		if architect != null and bool(architect.call("dragging")):
 			if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
@@ -6081,6 +6092,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		# `relative` is in screen pixels; divide by the zoom scale to get world
 		# units. Dragging right moves the world right, so the camera goes left.
 		var mm: InputEventMouseMotion = event as InputEventMouseMotion
+		if not _camera_drag_crossed_threshold and _camera_drag_origin.distance_squared_to(mm.position) >= CAMERA_DRAG_CHORD_PX * CAMERA_DRAG_CHORD_PX:
+			_camera_drag_crossed_threshold = true
 		pan_camera(-(mm.relative / _camera.zoom))
 
 
@@ -6774,6 +6787,8 @@ func inspect_target() -> Dictionary:
 			var animal := fauna_info(tile)
 			if animal.get("present", false):
 				target["animal_name"] = tr("wild herbivore") if int(animal.species) == FaunaTypesScript.HERBIVORE else animal.name
+				target["animal_mature"] = bool(animal.get("mature", false))
+				target["animal_observation_only"] = FaunaTypesScript.hunt_drop(int(animal.species)).is_empty()
 	if bool(target.get("visible", false)) and colony != null and kind != "monster":
 		target["room"] = colony.call("room_at", target.get("tile", tile))
 	return target
@@ -7733,6 +7748,12 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					"building_id": building_id, "actor_id": actor_id})
 			elif _selected_resident_outside_doorless_bed(building_id):
 				notes.append(tr("This resident is outside a room with no completed door"))
+		if building_id != "" and BuildingTypesScript.is_power_isolator(str(building.get("type", ""))) \
+				and is_building_complete(building_id) and _building_visible(building):
+			var open := bool(building.get("power_disabled", false))
+			actions.append({"id": "circuit_close" if open else "circuit_open",
+				"label": tr("Connect this circuit") if open else tr("Disconnect this circuit"),
+				"building_id": building_id})
 		if building_id != "" and BuildingTypesScript.can_switch_industrial_power(str(building.get("type", ""))) \
 				and is_building_complete(building_id):
 			var off := bool(building.get("power_disabled", false))
@@ -8226,8 +8247,8 @@ func _roof_repair_offer(target: Dictionary) -> Dictionary:
 				continue
 			var nearby: Dictionary = building_at(adjacent)
 			if not (colony.call("roof_at_tile", adjacent) as Dictionary).is_empty() \
-					or str(nearby.get("state", "")) == "complete" and str(nearby.get("type", "")) in [
-						BuildingTypesScript.TYPE_WOOD_WALL, BuildingTypesScript.TYPE_WOOD_DOOR]:
+					or (str(nearby.get("state", "")) == "complete" \
+					and BuildingTypesScript.is_room_boundary(str(nearby.get("type", "")))):
 				near_room = true
 				break
 		if not near_room:
@@ -8412,6 +8433,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_wood_intake"] = offers
 		elif str(action.get("id", "")).begins_with("pantry_"):
 			_context_target["offered_pantry"] = str(action.get("building_id", ""))
+		elif str(action.get("id", "")) in ["circuit_close", "circuit_open"]:
+			_context_target["offered_isolator"] = action.duplicate()
 		elif str(action.get("id", "")).begins_with("industrial_power_"):
 			_context_target["offered_industrial_power_building"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")) == "discard_paused_batch":
@@ -8899,6 +8922,20 @@ func execute_context_action(action_id: String) -> Dictionary:
 				and _command_selected_rest_at_bed(bed)
 			if not ok:
 				error = "Bed options changed. Open the menu again."
+		"circuit_close", "circuit_open":
+			var offer: Dictionary = _context_target.get("offered_isolator", {})
+			var target_tile: Vector2i = _context_target.get("tile", Vector2i.ZERO)
+			var live := building_at(target_tile)
+			var id := str(live.get("id", ""))
+			var want_open := action_id == "circuit_open"
+			if colony != null and not id.is_empty() and str(offer.get("id", "")) == action_id \
+					and id == str(offer.get("building_id", "")) and id == str(chosen.get("building_id", "")) \
+					and is_building_complete(id) and _building_visible(live) \
+					and BuildingTypesScript.is_power_isolator(str(live.get("type", ""))) \
+					and bool(live.get("power_disabled", false)) != want_open:
+				ok = bool(colony.call("set_industrial_power_disabled", id, want_open))
+			if not ok:
+				error = tr("Device power options changed. Open the menu again.")
 		"industrial_power_on", "industrial_power_off":
 			var id := str(chosen.get("building_id", ""))
 			if id == str(_context_target.get("offered_industrial_power_building", "")) and colony != null:
@@ -9061,9 +9098,21 @@ func _apply_wild_hunt_cycle(colonist: Node, tile: Vector2i) -> void:
 	if key.begins_with("hunt:") and str(colonist.get("work_source")) == "manual" \
 			and scheduler != null and str(scheduler.call("owner_of", key)) == id \
 			and colony != null and bool(colony.call("is_alive", id)) \
-			and _is_adjacent_to(colonist.call("world_tile"), tile) \
-			and tile_state(tile) == ExplorationScript.VISIBLE and _streamer != null:
-		result = _streamer.call("harvest_wild_game_at", tile, key.trim_prefix("hunt:"))
+			and _is_adjacent_to(colonist.call("world_tile"), tile) and _streamer != null:
+		var here: Vector2i = colonist.call("world_tile")
+		var animal := key.trim_prefix("hunt:")
+		# Preserve the ordered tile's existing approach, including permitted
+		# diagonals. A moved target must already be in cardinal reach; no
+		# rerouting through walls or world-wide search behind fog.
+		if tile_state(tile) == ExplorationScript.VISIBLE and fauna_info(tile).get("id", "") == animal:
+			result = _streamer.call("harvest_wild_game_at", tile, animal)
+		else:
+			for offset: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				var current := here + offset
+				if current != tile and tile_state(current) == ExplorationScript.VISIBLE \
+						and is_tile_walkable(current) and fauna_info(current).get("id", "") == animal:
+					result = _streamer.call("harvest_wild_game_at", current, animal)
+					break
 	_release_manual(id)
 	colonist.call("cancel_work")
 	var message := tr("Hunt target changed")

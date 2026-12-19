@@ -41,6 +41,7 @@ const TYPE_REINFORCED_STOREHOUSE: String = "reinforced_storehouse"
 ## MVP-02C-B power network and underground equipment.
 const TYPE_BASIC_GENERATOR: String = "basic_generator"
 const TYPE_POWER_CONDUIT: String = "power_conduit"
+const TYPE_COPPER_ISOLATOR: String = "copper_isolator"
 const TYPE_UNDERGROUND_SCANNER: String = "underground_scanner"
 const TYPE_DEEP_DRILLER: String = "deep_driller"
 
@@ -300,6 +301,20 @@ const _BASE: Dictionary = {
 		"prototype_free": true,
 		"interaction_marker": false,
 	},
+	"copper_isolator": {
+		"footprint": [1, 1],
+		"interact_offset": [0, 0],
+		"unlock": "ground_penetrating_scanner",
+		"stage": "industrial-materials",
+		"category": "structure",
+		"blocks_movement": false,
+		"materials": {"metal.copper": 1},
+		"build_seconds": 3.0,
+		"conduit": true,
+		"circuit_isolator": true,
+		"visual_template": TYPE_POWER_CONDUIT,
+		"interaction_marker": false,
+	},
 	"underground_scanner": {
 		"footprint": [2, 2],
 		"interact_offset": [0, 2],
@@ -431,6 +446,15 @@ static func power_supply(type_id: String) -> int:
 
 static func can_switch_industrial_power(type_id: String) -> bool:
 	return type_id in [TYPE_UNDERGROUND_SCANNER, TYPE_DEEP_DRILLER]
+
+
+## Opening an isolator removes its electrical cell; turning off a load does not.
+static func is_power_isolator(type_id: String) -> bool:
+	return is_power_conduit(type_id) and bool(_DEFINITIONS.get(type_id, {}).get("circuit_isolator", false))
+
+
+static func can_toggle_power_setting(type_id: String) -> bool:
+	return can_switch_industrial_power(type_id) or is_power_isolator(type_id)
 
 
 static func power_demand(type_id: String) -> int:
