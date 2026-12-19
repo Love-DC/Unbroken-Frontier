@@ -1583,10 +1583,31 @@ func production_enabled(building_id: String) -> bool:
 
 
 const PLANK_RESERVE_TARGET: int = 4
+const PLANK_RESERVE_TARGETS: Array[int] = [4, 8]
 
 
 func has_output_reserve(id: String) -> bool:
 	return (_buildings.get(id, {}) as Dictionary).has("output_reserve")
+
+
+func plank_reserve_target(id: String) -> int:
+	var reserve: Dictionary = (_buildings.get(id, {}) as Dictionary).get("output_reserve", {})
+	return int(reserve.get("target", 0))
+
+
+## This changes the existing intent only: do not toggle, preempt, consume
+## inventory or reset a production cycle, even when a target is lowered.
+func change_plank_reserve_target(id: String, target: int) -> bool:
+	if not PLANK_RESERVE_TARGETS.has(target) or not has_output_reserve(id) or not is_complete(id) \
+			or production_recipe_of(id) != RecipeTypesScript.RECIPE_PLANK:
+		return false
+	var reserve: Dictionary = (_buildings[id] as Dictionary)["output_reserve"]
+	if reserve.get("item") != ItemTypesScript.ID_WOOD_PLANK:
+		return false
+	if int(reserve.get("target", 0)) != target:
+		reserve["target"] = target
+		modified = true
+	return true
 
 
 func can_start_plank_reserve(id: String) -> bool:
@@ -2502,10 +2523,10 @@ func deserialize(data: Variant) -> bool:
 			if not reserve is Dictionary or reserve.size() != 2 or record_state != STATE_COMPLETE \
 					or type_id != BuildingTypesScript.TYPE_WOOD_WORKSHOP or not reserve_owner.is_empty() \
 					or reserve.get("item") != ItemTypesScript.ID_WOOD_PLANK \
-					or not _is_integral_number(reserve.get("target")) or int(reserve.target) != PLANK_RESERVE_TARGET:
+					or not _is_integral_number(reserve.get("target")) or not PLANK_RESERVE_TARGETS.has(int(reserve.target)):
 				return _reject("invalid or duplicate output reserve")
 			reserve_owner = building_id
-			decoded[building_id]["output_reserve"] = {"item": ItemTypesScript.ID_WOOD_PLANK, "target": PLANK_RESERVE_TARGET}
+			decoded[building_id]["output_reserve"] = {"item": ItemTypesScript.ID_WOOD_PLANK, "target": int(reserve.target)}
 		if record.has("meal_reserve"):
 			if typeof(record["meal_reserve"]) != TYPE_BOOL or record_state != STATE_COMPLETE \
 					or type_id != BuildingTypesScript.TYPE_WOOD_COOKSTOVE:
