@@ -34,7 +34,9 @@ func _initialize() -> void:
 		and copy.advance_construction(first, 3.0).get("completed", false)
 		and not copy.blueprint_auto_dispatch_paused(first)
 		and not copy.set_blueprint_auto_dispatch_paused(first, true))
-	_check(initial.remove_building(first) and
-		not initial.blueprint_auto_dispatch_paused(str(initial.place_blueprint(FLOOR, Vector2i.ZERO).get("id", ""))))
+	var removed := initial.remove_building(first)
+	var replacement := str(initial.place_blueprint(FLOOR, Vector2i.ZERO).get("id", ""))
+	_check(removed and not replacement.is_empty() and replacement != first
+		and not initial.blueprint_auto_dispatch_paused(replacement))
 	print("UF_BLUEPRINT_AUTO_DISPATCH passed=%d/6" % passed)
 	quit(0 if passed == 6 else 1)
