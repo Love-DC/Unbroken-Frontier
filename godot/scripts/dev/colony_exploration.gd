@@ -20,6 +20,7 @@ const ChunkGeneratorScript = preload("res://scripts/world/chunk_generator.gd")
 const ActorLocationPlan = preload("res://scripts/world/actor_location_adoption.gd")
 const ACTOR_RESTORE_GIVE_UP_MS := 8000
 const WorldSaveScript = preload("res://scripts/world/world_save.gd")
+const IndustrialOreKinds = preload("res://scripts/world/surface_ore.gd")
 const WorldLaunchScript = preload("res://scripts/rules/world_launch.gd")
 const Modules := preload("res://scripts/rules/official_mods.gd")
 const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
@@ -8252,6 +8253,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					notes.append(power_note)
 			if not off and actor_id != "":
 				actions.append({"id": "industrial_operate", "label": "Operate scanner" if str(building.get("type")) == "underground_scanner" else "Operate drill", "building_id": building_id})
+				if str(building.get("type")) == BuildingTypesScript.TYPE_UNDERGROUND_SCANNER \
+						and _building_visible(building) and selected_colonist_ids() == [actor_id]:
+					for ore_item in [ItemTypesScript.ID_IRON_ORE, ItemTypesScript.ID_COPPER_ORE]:
+						actions.append({"id": "industrial_scan_once:" + ore_item, "building_id": building_id,
+							"label": tr("Scan once for %s") % PlayerTextScript.item_name(ore_item)})
 			elif not off:
 				notes.append("no colonist selected")
 		if building_id != "" and str(building.get("type", "")) == BuildingTypesScript.TYPE_RESEARCH_BENCH:
@@ -9097,6 +9103,10 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_pantry"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")) in ["circuit_close", "circuit_open"]:
 			_context_target["offered_isolator"] = action.duplicate()
+		elif str(action.get("id", "")).begins_with("industrial_scan_once:"):
+			var targets: Dictionary = _context_target.get("offered_targeted_scan", {})
+			targets[str(action.id)] = str(action.get("building_id", ""))
+			_context_target["offered_targeted_scan"] = targets
 		elif str(action.get("id", "")).begins_with("industrial_power_"):
 			_context_target["offered_industrial_power_building"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")) == "discard_paused_batch":
@@ -9204,6 +9214,14 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return {"ok": false, "error": changed}
 	if action_id == "selected_authored_batch":
 		return _execute_named_authored_batch()
+	if action_id.begins_with("industrial_scan_once:"):
+		var snapshot := _context_target
+		_context_target = {}
+		var offered := str((snapshot.get("offered_targeted_scan", {}) as Dictionary).get(action_id, ""))
+		if offered.is_empty() or str(snapshot.get("actor_id", "")) != selected_colonist_id():
+			return {"ok": false, "error": tr("Scanner or selected resident changed. Open the menu again.")}
+		var item := action_id.trim_prefix("industrial_scan_once:")
+		return command_selected_industrial(offered, item)
 	if action_id == "blueprint_hauling_work":
 		var shown: Dictionary = _context_target.get("offered_blueprint_hauling_work", {})
 		_context_target = {}
@@ -10332,7 +10350,16 @@ func _industrial_powered(building_id: String) -> bool:
 	return IndustrialPowerScript.building_is_powered(_power_cache, building_id)
 
 
-func command_selected_industrial(building_id: String) -> Dictionary:
+func _targeted_scan_ore(item: String) -> int:
+	match item:
+		ItemTypesScript.ID_IRON_ORE:
+			return IndustrialOreKinds.ORE_IRON
+		ItemTypesScript.ID_COPPER_ORE:
+			return IndustrialOreKinds.ORE_COPPER
+	return IndustrialOreKinds.ORE_NONE
+
+
+func command_selected_industrial(building_id: String, targeted_scan: String = "") -> Dictionary:
 	if _selected == null or colony == null or not is_building_complete(building_id):
 		return {"ok": false, "error": "Select a colonist and a completed device"}
 	var record: Dictionary = colony.call("get_building", building_id)
@@ -10341,6 +10368,16 @@ func command_selected_industrial(building_id: String) -> Dictionary:
 		return {"ok": false, "error": "Not an industrial device"}
 	if bool(record.get("power_disabled", false)):
 		return {"ok": false, "error": "Device power switched off"}
+	if not targeted_scan.is_empty():
+		var chosen := selected_colonist_id()
+		if type_id != BuildingTypesScript.TYPE_UNDERGROUND_SCANNER or not _building_visible(record) \
+				or chosen.is_empty() or selected_colonist_ids() != [chosen] \
+				or not is_instance_valid(_selected) or bool(_selected.get("incapacitated")) \
+				or _targeted_scan_ore(targeted_scan) == IndustrialOreKinds.ORE_NONE:
+			return {"ok": false, "error": tr("Scanner or selected resident changed. Open the menu again.")}
+		var occupied_by := str(scheduler.call("owner_of", "industrial:" + building_id)) if scheduler != null else ""
+		if not occupied_by.is_empty() and occupied_by != chosen and _manual_claims.has(occupied_by):
+			return {"ok": false, "error": "Device already has an operator"}
 	var interact: Vector2i = colony.call("building_interact_tile", building_id)
 	var plan: Dictionary = _plan_direct((_selected as Object).call("world_tile"), interact, MOVE_PATH_BUDGET)
 	if not bool(plan.get("ok", false)):
@@ -10351,7 +10388,8 @@ func command_selected_industrial(building_id: String) -> Dictionary:
 		return {"ok": false, "error": "Device already has an operator"}
 	var kind: String = "scan" if type_id == "underground_scanner" else "drill"
 	if not bool((_selected as Object).call("command_work_path", plan.get("path", []),
-			ExplorationScript.tile_center_world(interact), interact, kind, interact, building_id, "", MOVE_PATH_BUDGET, "manual")):
+			ExplorationScript.tile_center_world(interact), interact, kind, interact, building_id, targeted_scan,
+			MOVE_PATH_BUDGET, "manual")):
 		_release_manual(actor_id)
 		return {"ok": false, "error": "Industrial work command rejected"}
 	return {"ok": true, "error": ""}
@@ -10368,11 +10406,21 @@ func _apply_industrial_cycle(worker: Node, tile: Vector2i) -> void:
 	if not _industrial_powered(id):
 		return
 	if str(worker.get("work_kind")) == "scan":
-		var row: Dictionary = colony.call("discover_underground", id, _session_extent(_session))
+		var target_item := str(worker.get("work_tech"))
+		var ore := _targeted_scan_ore(target_item)
+		var row: Dictionary = colony.call("discover_underground", id, _session_extent(_session), ore)
 		if not row.is_empty():
 			var cell: Dictionary = row["cells"][0]
 			_underground_view.queue_redraw()
 			show_toast(tr("Underground deposit discovered at (%d, %d)") % [int(cell["x"]), int(cell["y"])])
+		if ore != IndustrialOreKinds.ORE_NONE:
+			# The one-shot mode owns only its transient manual operation. No
+			# deposit or scanner counters are changed on a no-match cycle.
+			var worker_id := str(worker.get("stable_id"))
+			worker.call("cancel_work")
+			_release_manual(worker_id)
+			if row.is_empty():
+				show_toast(tr("No %s found this scan. Try a general scan.") % PlayerTextScript.item_name(target_item))
 		return
 	# The ledger calls the writer only for a discovered, nonempty target.
 	# Capture that boundary rather than searching again or guessing why a tile failed.
