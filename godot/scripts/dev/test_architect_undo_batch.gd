@@ -3,17 +3,64 @@ extends "res://scripts/dev/test_architect_batch_bill.gd"
 const FLOOR := "wood_floor"
 
 
+func _aim(from: Vector2i) -> void:
+	var world := World.tile_center_world(from)
+	game.call("debug_move_camera", world)
+	await frames(5)
+	var view := root.get_visible_rect()
+	var aim := view.get_center() + Vector2(view.size.x * 0.10, -35.0)
+	var center: Vector2 = game.call("camera_position")
+	var zoom: float = game.call("camera_zoom")
+	game.call("debug_move_camera", center + (root.get_canvas_transform() * world - aim) / zoom)
+	await frames(4)
+
+
+func _screen(tile: Vector2i) -> Vector2:
+	return root.get_canvas_transform() * World.tile_center_world(tile)
+
+
 func _stage_batch(mode: Object, from: Vector2i) -> bool:
-	if not bool(mode.call("begin_drag", from)):
-		return false
-	var result: Dictionary = mode.call("finish_drag", from + Vector2i(2, 0))
-	return int(result.get("placed", 0)) == 3
+	await _aim(from)
+	var first := _screen(from)
+	var last := _screen(from + Vector2i(2, 0))
+	var start_motion := InputEventMouseMotion.new()
+	start_motion.position = first
+	start_motion.global_position = first
+	Input.parse_input_event(start_motion)
+	await process_frame
+	var first_click := InputEventMouseButton.new()
+	first_click.position = first
+	first_click.global_position = first
+	first_click.button_index = MOUSE_BUTTON_LEFT
+	first_click.button_mask = MOUSE_BUTTON_MASK_LEFT
+	first_click.shift_pressed = true
+	first_click.pressed = true
+	Input.parse_input_event(first_click)
+	await process_frame
+	var move := InputEventMouseMotion.new()
+	move.position = last
+	move.global_position = last
+	move.relative = last - first
+	move.button_mask = MOUSE_BUTTON_MASK_LEFT
+	move.shift_pressed = true
+	Input.parse_input_event(move)
+	await process_frame
+	var end_click := InputEventMouseButton.new()
+	end_click.position = last
+	end_click.global_position = last
+	end_click.button_index = MOUSE_BUTTON_LEFT
+	end_click.shift_pressed = true
+	end_click.pressed = false
+	Input.parse_input_event(end_click)
+	await frames(4)
+	return (mode.get("last_batch_blueprint_ids") as Array).size() == 3
 
 
 func _undo_key() -> void:
 	for down in [true, false]:
 		var event := InputEventKey.new()
 		event.keycode = KEY_Z
+		event.physical_keycode = KEY_Z
 		event.ctrl_pressed = true
 		event.pressed = down
 		root.push_input(event, true)
@@ -72,7 +119,7 @@ func _verify() -> void:
 	var mode: Object = game.get("architect")
 	if not _observe(not kept.is_empty() and (game.call("choose_building", FLOOR) as Dictionary).get("ok", false)):
 		return
-	if not _stage_batch(mode, from):
+	if not await _stage_batch(mode, from):
 		return
 	var initial: Array = (mode.get("last_batch_blueprint_ids") as Array).duplicate()
 	if not _observe(initial.size() == 3 and not initial.has(kept)
@@ -83,7 +130,7 @@ func _verify() -> void:
 			and (game.call("architect_status") as Dictionary).state == "placing"):
 		return
 
-	if not _stage_batch(mode, from):
+	if not await _stage_batch(mode, from):
 		return
 	var prior: Array = game.call("blueprint_ids")
 	var paid_id := str((colony.call("floor_at_tile", from) as Dictionary).get("id", ""))
@@ -108,8 +155,8 @@ func _verify() -> void:
 	if not game.call("demolish_building", new_id):
 		return
 	var remain: Array = game.call("blueprint_ids")
-	var pos: Vector2 = game.get_viewport().get_canvas_transform() * World.tile_center_world(from)
-	await click(pos)
+	await _aim(from)
+	await click(_screen(from))
 	var single_placed: bool = (game.call("blueprint_ids") as Array).size() == remain.size() + 1
 	await _undo_key()
 	_observe(single_placed and game.call("blueprint_ids") == remain and remain.has(kept))
