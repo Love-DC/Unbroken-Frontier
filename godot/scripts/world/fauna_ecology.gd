@@ -789,6 +789,9 @@ static func _step_breeding(data: Object, animal: Dictionary, slice_time: float, 
 	var started: float = float(animal.get("breed_started", 0.0))
 	if slice_time - started < TypesScript.gestation(species) - 0.0001:
 		return
+	# Both parents share the cycle, but only the female chooses the birth site.
+	if int(animal.get("sex", -1)) != TypesScript.SEX_FEMALE:
+		return
 	# Cycle complete: it must still be legal right now, not only when it began.
 	if _local_food(data, pos, species, ctx, slice_time) < TypesScript.birth_food_min(species):
 		_end_cycle(data, animal, slice_time, stats, "food")
@@ -1230,7 +1233,8 @@ static func _birth_cell(data: Object, mother_pos: Vector2i, slice_index: int,
 		slice_time: float, seed: int, mother: Dictionary, ctx: Dictionary) -> Vector2i:
 	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
 	var local: Vector2i = Vector2i(mother_pos.x - origin.x, mother_pos.y - origin.y)
-	var radius: int = TypesScript.birth_radius(TypesScript.HERBIVORE)
+	var species: int = int(mother.get("species", TypesScript.NONE))
+	var radius: int = TypesScript.birth_radius(species)
 	var candidates: Array = []
 	for dy in range(-radius, radius + 1):
 		for dx in range(-radius, radius + 1):
@@ -1241,21 +1245,54 @@ static func _birth_cell(data: Object, mother_pos: Vector2i, slice_index: int,
 			candidates.append([distance, dy, dx, idx])
 	candidates.sort()
 	var start: int = hash4(seed, id_hash(mother), slice_index, 9) % maxi(1, candidates.size())
+	var reachable: Dictionary = {}
 	for i in candidates.size():
 		var entry: Array = candidates[(start + i) % candidates.size()] as Array
 		var idx: int = int(entry[3])
 		var cell := Vector2i(local.x + int(entry[2]), local.y + int(entry[1]))
 		var terrain: int = int(data.tiles[idx])
-		if not TypesScript.terrain_habitable(TypesScript.HERBIVORE, terrain):
+		if not TypesScript.terrain_habitable(species, terrain):
 			continue
-		var world_tile: Vector2i = Vector2i(origin.x + cell.x, origin.y + cell.y)
+		var world_tile: Vector2i = origin + cell
+		if int(entry[0]) <= 1:
+			if not _movement_edge_open(ctx, mother_pos, world_tile):
+				continue
+		else:
+			if reachable.is_empty():
+				reachable = _reachable_birth_tiles(mother_pos, origin, radius, ctx)
+			if not reachable.has(world_tile):
+				continue
 		var plant_state: Dictionary = _plant_at(data, ctx, world_tile, slice_time)
 		if plant_state.is_empty() or bool(plant_state.get("corrupted", false)):
 			continue
 		if _occupied(data, world_tile, str(mother.get("id", "")), slice_time):
 			continue
-		return Vector2i(origin.x + cell.x, origin.y + cell.y)
+		return world_tile
 	return Vector2i(-1000000, -1000000)
+
+
+## Only reached at the end of a cycle, and only if a non-adjacent candidate
+## needs checking. Stay inside the existing radius and owner chunk (25 cells
+## for today's species). The mother's own square may be blocked under her:
+## movement permits leaving such a square, but not giving birth on it.
+static func _reachable_birth_tiles(mother_pos: Vector2i, origin: Vector2i,
+		radius: int, ctx: Dictionary) -> Dictionary:
+	var seen: Dictionary = {mother_pos: true}
+	var pending: Array[Vector2i] = [mother_pos]
+	var cursor: int = 0
+	while cursor < pending.size():
+		var from: Vector2i = pending[cursor]
+		cursor += 1
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				var tile: Vector2i = from + Vector2i(dx, dy)
+				if seen.has(tile) or _chebyshev(mother_pos, tile) > radius \\
+						or cell_index(tile - origin) < 0:
+					continue
+				if _movement_edge_open(ctx, from, tile):
+					seen[tile] = true
+					pending.append(tile)
+	return seen
 
 
 ## --- reaping / repair -----------------------------------------------------
