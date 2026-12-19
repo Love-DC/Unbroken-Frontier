@@ -1613,7 +1613,8 @@ func _bed_preference_offer(bed_id: String) -> Dictionary:
 	var owner := str(colony.call("bed_preference_owner", bed_id))
 	if owner == resident:
 		return {"bed": bed_id, "resident": resident, "assigned": false}
-	if not owner.is_empty() or _occupied_bed_tiles(_selected).has(colony.call("building_origin", bed_id)):
+	if not owner.is_empty() or _occupied_bed_tiles(_selected).has(colony.call("building_origin", bed_id)) \
+			or _selected_resident_outside_doorless_bed(bed_id):
 		return {}
 	return {"bed": bed_id, "resident": resident, "assigned": true}
 
@@ -7516,7 +7517,7 @@ func _wild_hunt_offer(tile: Vector2i) -> Dictionary:
 			or str(_selected.get("work_kind")) in ["eat", "emergency_forage"]:
 		return {}
 	var animal := fauna_info(tile)
-	if not bool(animal.get("mature", false)) or int(animal.get("species", 0)) != FaunaTypesScript.HERBIVORE:
+	if not bool(animal.get("mature", false)) or FaunaTypesScript.hunt_drop(int(animal.get("species", 0))).is_empty():
 		return {}
 	var animal_id := str(animal.get("id", ""))
 	if animal_id.is_empty():
@@ -7957,7 +7958,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			if not preference.is_empty():
 				var active := str(preference.current) == str(preference.site)
 				actions.append({"id": "automatic_construction_priority", "offer": preference, "label":
-					tr("Clear automatic construction priority") if active else tr("Auto-build this site first")})
+					tr("Clear this site priority") if active else tr("Prioritize delivery and construction here")})
 			if not is_building_complete(building_id) and not actor_id.is_empty():
 				var cancel_build := _cancel_named_build_offer(building_id)
 				if not cancel_build.is_empty():
@@ -8145,7 +8146,7 @@ func _construction_preference_offer(target: Dictionary) -> Dictionary:
 	var tile := ExplorationScript.world_pos_to_tile(target.world_pos)
 	var site := str(target.get("id", ""))
 	if tile_state(tile) != ExplorationScript.VISIBLE or str(building_at(tile).get("id", "")) != site \
-			or str(colony.call("building_state", site)) != "blueprint" or not is_building_supplied(site):
+			or str(colony.call("building_state", site)) != "blueprint":
 		return {}
 	return {"site": site, "current": str(colony.call("preferred_construction_site"))}
 
@@ -8918,19 +8919,23 @@ func _is_adjacent_to(here: Vector2i, target: Vector2i) -> bool:
 func _apply_wild_hunt_cycle(colonist: Node, tile: Vector2i) -> void:
 	var id := str(colonist.get("stable_id"))
 	var key := str(_manual_claims.get(id, ""))
-	var landed := false
+	var result: Dictionary = {}
 	if key.begins_with("hunt:") and str(colonist.get("work_source")) == "manual" \
 			and scheduler != null and str(scheduler.call("owner_of", key)) == id \
 			and colony != null and bool(colony.call("is_alive", id)) \
 			and _is_adjacent_to(colonist.call("world_tile"), tile) \
 			and tile_state(tile) == ExplorationScript.VISIBLE and _streamer != null:
-		var result: Dictionary = _streamer.call("harvest_wild_game_at", tile, key.trim_prefix("hunt:"))
-		landed = bool(result.get("ok", false))
+		result = _streamer.call("harvest_wild_game_at", tile, key.trim_prefix("hunt:"))
 	_release_manual(id)
 	colonist.call("cancel_work")
-	if landed:
+	var message := tr("Hunt target changed")
+	if bool(result.get("ok", false)):
 		fog.call("refresh_visible")
-	var message := tr("Wild game harvested: raw meat is on the ground") if landed else tr("Hunt target changed")
+		if result.item_type_id == ItemTypesScript.ID_FOOD_RAW_MEAT:
+			message = tr("Wild game harvested: raw meat is on the ground")
+		else:
+			message = tr("Hunt complete: %d × %s on the ground") % [
+				int(result.count), PlayerTextScript.item_name(str(result.item_type_id))]
 	_note(id, message)
 	if selected_colonist_ids().has(id):
 		show_toast(message)

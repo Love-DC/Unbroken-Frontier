@@ -11,6 +11,7 @@ var game: Node
 var hud: Node
 var total := 0
 var passed := 0
+var stage := 0
 
 
 func _initialize() -> void:
@@ -31,6 +32,7 @@ func ck(value: bool, label: String) -> bool:
 
 
 func finish() -> void:
+	print("UF_SITE_MATERIAL_STAGE %d" % stage)
 	print("UF_SITE_MATERIAL_PRIORITY passed=%d total=%d" % [passed, total])
 	quit(0 if passed == total and total == 4 else 1)
 
@@ -200,10 +202,12 @@ func run() -> void:
 			"controlled load exists for a real carrier"):
 		finish()
 		return
+	stage = 1
 	var rows := await open_site(far.tile)
 	var row := row_index(rows, "automatic_construction_priority")
 	if row >= 0:
 		await click_row(row)
+	stage = 2
 	if not ck(str(colony.call("preferred_construction_site")) == str(far.site), "ordinary menu marks the farther blueprint"):
 		finish()
 		return
@@ -221,6 +225,7 @@ func run() -> void:
 	row = row_index(rows, "automatic_construction_priority")
 	if row >= 0:
 		await click_row(row)
+	stage = 3
 	var walk: Object = game.get("walkability")
 	var at: Vector2i = blocked.tile
 	var fence: Array[Vector2i] = []

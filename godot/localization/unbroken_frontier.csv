@@ -88,6 +88,7 @@ Mining ore,Mining ore,正在采矿,正在採礦,Extraction de minerai
 No building under the cursor,No building under the cursor,光标下没有建筑,游標下沒有建築,Aucun bâtiment sous le curseur
 No colonist selected - left click one first,No colonist selected - left click one first,未选中殖民者 - 先左键点击一位,未選中殖民者 - 先左鍵點擊一位,Aucun colon sélectionné - cliquez d’abord dessus
 No ore in sight? N: skip and explore,No ore in sight? N: skip and explore,看不到矿？按 N 跳过并继续探索,看不到礦？按 N 跳過並繼續探索,Aucun minerai visible ? N : ignorer et explorer
+Skip optional mining,Skip optional mining,跳过可选采矿,跳過可選採礦,Passer l’étape facultative de minage
 No research bench under the cursor,No research bench under the cursor,光标下没有研究台,游標下沒有研究台,Aucun établi sous le curseur
 Next research: %s (%d%%),Next research: %s (%d%%),下一项研究：%s（%d%%）,下一項研究：%s（%d%%）,Prochaine recherche : %s (%d %%)
 Next research: %s (%d%%). Unlocks: %s,Next research: %s (%d%%). Unlocks: %s,下一项研究：%s（%d%%）。解锁：%s,下一項研究：%s（%d%%）。解鎖：%s,Prochaine recherche : %s (%d %%). Débloque : %s
@@ -789,3 +790,6 @@ Wild game harvested: raw meat is on the ground,Wild game harvested: raw meat is 
 Hunting,Hunting,狩猎中,狩獵中,Chasse en cours
 Meat meal,Meat meal,肉料理,肉料理,Repas de viande
 "%s: %d × %s to %d × %s","%s: %d × %s to %d × %s","%s：%d × %s → %d × %s","%s：%d × %s → %d × %s","%s : %d × %s → %d × %s"
+"Hunt complete: %d × %s on the ground","Hunt complete: %d × %s on the ground","猎获完成：%d × %s 已落在地上","獵獲完成：%d × %s 已落在地上","Chasse terminée : %d × %s au sol"
+Clear this site priority,Clear this site priority,取消此蓝图优先,取消此藍圖優先,Retirer la priorité de ce chantier
+Prioritize delivery and construction here,Prioritize delivery and construction here,优先为此蓝图送料和施工,優先為此藍圖送料和施工,Prioriser la livraison et la construction ici
