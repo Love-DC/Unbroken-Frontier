@@ -11,6 +11,7 @@ var game: Node
 var hud: Node
 var total := 0
 var passed := 0
+var stage := 0
 
 
 func _initialize() -> void:
@@ -31,6 +32,7 @@ func ck(value: bool, label: String) -> bool:
 
 
 func finish() -> void:
+	print("UF_NAMED_PLANK_STAGE %d" % stage)
 	print("UF_NAMED_PLANK_STOCKPILE passed=%d total=%d" % [passed, total])
 	quit(0 if passed == total and total == 4 else 1)
 
@@ -148,6 +150,7 @@ func run() -> void:
 	if not exact_window() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
+	stage = 1
 	if change_scene_to_file(MENU) != OK:
 		finish()
 		return
@@ -167,6 +170,7 @@ func run() -> void:
 	if game == null or not game.has_method("session_slot"):
 		finish()
 		return
+	stage = 2
 	hud = game.get_node("HUD")
 	await frames(125)
 	game.call("set_simulation_paused", true)
@@ -182,6 +186,7 @@ func run() -> void:
 	var here: Vector2i = worker.call("world_tile")
 	var colony: Object = game.call("colony_object")
 
+	stage = 3
 	var box := build_fixture(here, colony, [Vector2i(2, 0), Vector2i(0, 2), Vector2i(-2, 0), Vector2i(0, -2)], Buildings.TYPE_WOOD_WORKSHOP)
 	if bool((game.call("architect_status") as Dictionary).get("active", false)):
 		game.call("toggle_architect")
@@ -201,6 +206,7 @@ func run() -> void:
 		actor.call("stop")
 	game.call("debug_set_food", id, 100.0)
 	game.call("debug_set_energy", id, 100.0)
+	stage = 4
 	var source := here
 	for delta: Vector2i in [Vector2i(-3, -1), Vector2i(-2, -2), Vector2i(3, -2), Vector2i(0, -3), Vector2i(2, 2)]:
 		var tile := here + delta
@@ -212,6 +218,7 @@ func run() -> void:
 			or not await choose_actor(worker, id):
 		finish()
 		return
+	stage = 5
 	var rows := await open_site(box.tile)
 	if not ck(row_index(rows, "start_selected_single_plank") == -1 and
 			int(game.call("ground_item_count", source, Items.ID_WOOD_LOG)) == 1,
@@ -222,6 +229,7 @@ func run() -> void:
 	if int(game.call("mark_stockpile_rect", source, source, false)) != 1:
 		finish()
 		return
+	stage = 6
 	var scheduler: Object = game.get("scheduler")
 	var key_id := str(game.call("_ground_pickup_key", source))
 	if not bool(scheduler.call("claim", key_id, other_id)):
@@ -244,6 +252,7 @@ func run() -> void:
 			"clicked order reserves source and workshop without consuming the log"):
 		finish()
 		return
+	stage = 7
 	var seen_cargo := false
 	var output := 0
 	var center: Vector2i = colony.call("building_interact_tile", workshop)
