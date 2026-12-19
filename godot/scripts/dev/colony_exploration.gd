@@ -4219,7 +4219,7 @@ func _stockpile_holds_source(tile: Vector2i) -> bool:
 
 
 func _stockpile_item_allowed(item: String) -> bool:
-	return item in [ItemTypesScript.ID_WOOD_LOG, FoodConfigScript.FOOD_ITEM_ID]
+	return item in [ItemTypesScript.ID_WOOD_LOG, FoodConfigScript.FOOD_ITEM_ID, ItemTypesScript.ID_FOOD_RAW_MEAT]
 
 
 ## The ground itself determines a cell's role. An empty cell accepts either
@@ -4275,7 +4275,7 @@ func _append_stockpile_candidates(out: Array, ids: Array, reserved_tiles: Dictio
 		var intake := _stockpile_intake(tile)
 		if intake.is_empty() or int(intake.room) <= 0:
 			continue
-		for item: String in [ItemTypesScript.ID_WOOD_LOG, FoodConfigScript.FOOD_ITEM_ID]:
+		for item: String in [ItemTypesScript.ID_WOOD_LOG, FoodConfigScript.FOOD_ITEM_ID, ItemTypesScript.ID_FOOD_RAW_MEAT]:
 			if intake.item not in ["", item]:
 				continue
 			_append_stockpile_item_offer(out, ids, reserved_tiles.get(item, []), reserved_carriers,
@@ -7457,6 +7457,59 @@ func _execute_mark_nearby_ripe_berries() -> Dictionary:
 
 ## Pure query: builds action descriptors without claiming a target, moving a
 ## colonist, changing a reservation or touching ChunkData/ColonyState.
+## First manual hunt: use a real visible animal and the same approach,
+## replacement and reservation behavior as other named field work.
+func _wild_hunt_offer(tile: Vector2i) -> Dictionary:
+	var resident := selected_colonist_id()
+	if resident.is_empty() or selected_colonist_ids().size() != 1 \
+			or _selected == null or colony == null or scheduler == null \
+			or tile_state(tile) != ExplorationScript.VISIBLE:
+		return {}
+	if not bool(colony.call("is_alive", resident)) or bool(_selected.get("incapacitated")) \
+			or bool(colony.call("should_seek_food", resident)) or _combat_orders.has(resident) \
+			or str(_selected.get("work_kind")) in ["eat", "emergency_forage"]:
+		return {}
+	var animal := fauna_info(tile)
+	if not bool(animal.get("mature", false)) or int(animal.get("species", 0)) != FaunaTypesScript.HERBIVORE:
+		return {}
+	var animal_id := str(animal.get("id", ""))
+	if animal_id.is_empty():
+		return {}
+	var key := "hunt:" + animal_id
+	if not str(scheduler.call("owner_of", key)).is_empty():
+		return {}
+	var origin: Vector2i = _selected.call("world_tile")
+	var plan := _plan_adjacent(origin, tile, WORK_APPROACH_PROBES, WORK_PATH_BUDGET)
+	if not bool(plan.get("ok", false)):
+		return {}
+	return {"actor": resident, "animal": animal_id, "tile": tile, "key": key, "plan": plan}
+
+
+func _execute_wild_hunt() -> Dictionary:
+	var shown: Dictionary = _context_target.get("offered_hunt_wildlife", {})
+	_context_target = {}
+	if shown.is_empty():
+		return {"ok": false, "error": tr("Hunt target changed")}
+	var latest := _wild_hunt_offer(shown.tile)
+	if latest.is_empty() or latest.actor != shown.actor or latest.animal != shown.animal:
+		return {"ok": false, "error": tr("Hunt target changed")}
+	var plan: Dictionary = latest.plan
+	var goal: Vector2i = plan.goal
+	var actor: Object = _selected
+	var path: Array = plan.path
+	if path.is_empty() and actor.call("world_tile") == goal:
+		path = [goal]
+	if not bool(actor.call("command_work_path", path, ExplorationScript.tile_center_world(goal),
+			goal, "hunt", latest.tile, "", "", WORK_PATH_BUDGET, "manual")):
+		return {"ok": false, "error": tr("Hunt target changed")}
+	_detach_auto(actor, "manual hunt")
+	if not _claim_manual(latest.actor, latest.key):
+		actor.call("stop")
+		return {"ok": false, "error": tr("Hunt target changed")}
+	_clear_walk_waypoints(latest.actor, false)
+	return {"ok": true, "error": ""}
+
+
 func context_actions_for_target(target: Dictionary) -> Dictionary:
 	var actions: Array = []
 	var notes: Array = []
@@ -7473,6 +7526,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		return {"target": target.duplicate(true), "actions": actions, "notes": notes}
 
 	var actor_id: String = selected_colonist_id()
+	if kind not in ["colonist", "building", "monster"]:
+		var hunt := _wild_hunt_offer(tile)
+		if not hunt.is_empty():
+			actions.append({"id": "hunt_wildlife", "offer": hunt, "label": tr("Hunt this wild animal")})
 	if kind == "tile" and _can_convert_stockpile_to_farm(tile):
 		actions.append({"id": "stockpile_to_farm", "label": tr("Convert empty storage square to berry field")})
 	if kind == "colonist":
@@ -8038,7 +8095,9 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 	_context_target = hit
 	var payload := context_actions_for_target(hit)
 	for action: Dictionary in (payload.get("actions", []) as Array):
-		if str(action.get("id", "")) == "mark_ground_berry_stockpile":
+		if str(action.get("id", "")) == "hunt_wildlife":
+			_context_target["offered_hunt_wildlife"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "mark_ground_berry_stockpile":
 			_context_target["offered_mark_ground_berry_stockpile"] = true
 		elif str(action.get("id", "")) == "remove_stockpile_cell":
 			_context_target["offered_remove_stockpile_cell"] = true
@@ -8232,6 +8291,8 @@ func _right_click_at_screen(screen_pos: Vector2, shift: bool = false) -> void:
 func execute_context_action(action_id: String) -> Dictionary:
 	if _context_target.is_empty():
 		return {"ok": false, "error": "no context target"}
+	if action_id == "hunt_wildlife":
+		return _execute_wild_hunt()
 	if action_id == "bed_preference":
 		return _execute_bed_preference()
 	if action_id == "discard_paused_batch":
@@ -8659,6 +8720,9 @@ func execute_context_action(action_id: String) -> Dictionary:
 func _on_work_cycle_finished(colonist: Node, tile: Vector2i) -> void:
 	if colonist == null or not is_instance_valid(colonist):
 		return
+	if str(colonist.get("work_kind")) == "hunt":
+		_apply_wild_hunt_cycle(colonist, tile)
+		return
 	if str(colonist.get("work_kind")) == "sow_fetch":
 		if str(colonist.get("work_source")) == "manual":
 			_apply_manual_farm_seed_fetch(colonist, tile)
@@ -8766,6 +8830,27 @@ func _fail_work_target(colonist: Object, reason: String, charge: bool = true) ->
 func _is_adjacent_to(here: Vector2i, target: Vector2i) -> bool:
 	var delta: Vector2i = here - target
 	return maxi(absi(delta.x), absi(delta.y)) == 1
+
+
+func _apply_wild_hunt_cycle(colonist: Node, tile: Vector2i) -> void:
+	var id := str(colonist.get("stable_id"))
+	var key := str(_manual_claims.get(id, ""))
+	var landed := false
+	if key.begins_with("hunt:") and str(colonist.get("work_source")) == "manual" \
+			and scheduler != null and str(scheduler.call("owner_of", key)) == id \
+			and colony != null and bool(colony.call("is_alive", id)) \
+			and _is_adjacent_to(colonist.call("world_tile"), tile) \
+			and tile_state(tile) == ExplorationScript.VISIBLE and _streamer != null:
+		var result: Dictionary = _streamer.call("harvest_wild_game_at", tile, key.trim_prefix("hunt:"))
+		landed = bool(result.get("ok", false))
+	_release_manual(id)
+	colonist.call("cancel_work")
+	if landed:
+		fog.call("refresh_visible")
+	var message := tr("Wild game harvested: raw meat is on the ground") if landed else tr("Hunt target changed")
+	_note(id, message)
+	if selected_colonist_ids().has(id):
+		show_toast(message)
 
 
 func _apply_mining_cycle(colonist: Node, tile: Vector2i) -> void:
@@ -13338,8 +13423,11 @@ func _apply_haul_cycle(colonist: Node, tile: Vector2i) -> void:
 			_fail_work_target(colonist, "stockpile drop refused", false)
 			return
 		colonist.call("cancel_work")
-		_release_auto(colonist, "wood delivered to stockpile" if carried_item == ItemTypesScript.ID_WOOD_LOG
-			else "berries delivered to stockpile")
+		var delivered_note := "wood delivered to stockpile" if carried_item == ItemTypesScript.ID_WOOD_LOG \
+			else "berries delivered to stockpile"
+		if carried_item == ItemTypesScript.ID_FOOD_RAW_MEAT:
+			delivered_note = tr("Raw meat delivered to stockpile")
+		_release_auto(colonist, delivered_note)
 		return
 	var building_id: String = str(colonist.get("work_building_id"))
 	if building_id == "":
