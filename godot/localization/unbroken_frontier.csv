@@ -819,3 +819,6 @@ Stop maintaining plank reserve,Stop maintaining plank reserve,停止维持木板
 Resume plank reserve,Resume plank reserve,恢复维持木板储备,恢復維持木板儲備,Reprendre la réserve de planches
 Drop %d × %s at their feet,Drop %d × %s at their feet,在脚下放下 %d × %s,在腳下放下 %d × %s,Déposer %d × %s à ses pieds
 Carried stack changed. Open the menu again.,Carried stack changed. Open the menu again.,携带物品已变化，请重新打开菜单。,攜帶物品已變化，請重新開啟選單。,La pile portée a changé. Rouvrez le menu.
+Batch placement,Batch placement,批量放置,批量放置,Placement en série
+Batch placement ready,Batch placement ready,批量已就绪，拖动放置,批量已就緒，拖動放置,Placement en série prêt
+"Click, then drag once to place a batch.","Click, then drag once to place a batch.",点击后拖动一次即可批量放置。,點擊後拖動一次即可批量放置。,"Cliquez, puis faites glisser une fois pour placer un lot."

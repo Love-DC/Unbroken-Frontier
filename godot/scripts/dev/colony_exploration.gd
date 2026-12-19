@@ -1246,6 +1246,8 @@ func _prepare_work_settings(settings: Object) -> bool:
 ## the policy: dropping them on load/switch/new world is what keeps a loaded
 ## slot from inheriting claims nobody holds.
 func _reset_runtime_work_state() -> void:
+	if architect != null:
+		architect.call("disarm_mouse_batch")
 	_stockpile_window_offset = 0
 	_zoned_berry_after.clear()
 	_session_control_groups.clear()
@@ -6097,7 +6099,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		# selection or a move order.
 		if architect != null and bool(architect.call("placing")):
 			if mb.button_index == MOUSE_BUTTON_LEFT:
-				if mb.shift_pressed and bool(architect.call("supports_drag")):
+				if bool(architect.call("supports_drag")) \
+						and (mb.shift_pressed or bool(architect.call("mouse_batch_armed"))):
 					architect.call("begin_drag", ExplorationScript.world_pos_to_tile(screen_to_world(mb.position)))
 					return
 				var placement: Dictionary = place_blueprint_at_cursor()
@@ -9837,6 +9840,13 @@ func toggle_architect() -> void:
 	architect.call("toggle_menu")
 
 
+func toggle_architect_mouse_batch() -> bool:
+	if architect == null or _load_failed or _actor_location_plan != null \
+			or _actor_location_restore_failed or get_tree().paused or _world_map_open():
+		return false
+	return bool(architect.call("toggle_mouse_batch"))
+
+
 ## Everything the HUD and a test need to describe the current session without
 ## Consumes one Esc on behalf of the build session. The HUD calls this from its
 ## earlier _input pass so the template PauseMenuController (also listening for
@@ -9872,6 +9882,9 @@ func architect_status() -> Dictionary:
 		"status": str(architect.call("status_text")),
 		"last_error": str(architect.get("last_error")),
 		"last_placed_id": str(architect.get("last_placed_id")),
+		"supports_batch": bool(architect.call("supports_drag")),
+		"mouse_batch_armed": bool(architect.call("mouse_batch_armed")),
+		"batch_dragging": bool(architect.call("dragging")),
 		"can_undo_single": not _architect_single_undo_id().is_empty(),
 	}
 
