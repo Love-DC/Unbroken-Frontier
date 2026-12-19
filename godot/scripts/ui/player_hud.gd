@@ -1553,7 +1553,8 @@ func _refresh_architect_choices() -> void:
 	if not menu_open:
 		_architect_choice_signature = ""
 		return
-	var signature: String = str(status.get("category", "")) + "|" + str(ArchitectMenuScript.revision) + "|" + str(status.get("selected_index", 0)) + "|" + TranslationServer.get_locale()
+	var signature: String = str(status.get("category", "")) + "|" + str(ArchitectMenuScript.revision) + "|" + str(status.get("selected_index", 0)) + "|" + TranslationServer.get_locale() \
+		+ "|" + str(status.get("timber_marked_only", false))
 	if signature == _architect_choice_signature:
 		return
 	_architect_choice_signature = signature
@@ -1590,6 +1591,12 @@ func _refresh_architect_choices() -> void:
 				tr("Clear timber priority") if erase else tr("Prioritize timber"), Vector2(0, 30))
 			button.pressed.connect(func(): _controller.call("begin_timber_order", erase))
 			_architect_choices.add_child(button)
+		var strict_timber := bool(status.get("timber_marked_only", false))
+		var timber_mode := _management_button("TimberMarkedOnly",
+			tr("Automatic chopping: marked trees only") if strict_timber else tr("Automatic chopping: any mature tree"), Vector2(0, 30))
+		timber_mode.tooltip_text = tr("Choose whether automatic workers may cut unmarked trees. Manual orders still work.")
+		timber_mode.pressed.connect(func(): _controller.call("set_timber_marked_only", not strict_timber))
+		_architect_choices.add_child(timber_mode)
 		var instructions := Label.new()
 		instructions.text = tr("Colonists with Hauling enabled bring logs and berries to marked ground.")
 		instructions.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

@@ -949,3 +949,9 @@ Power: reserved for priority devices,Power: reserved for priority devices,电力
 "Save and return to main menu","Save and return to main menu","保存并返回主菜单","儲存並返回主選單","Enregistrer et revenir au menu principal"
 "Return to the main menu without saving?","Return to the main menu without saving?","不保存并返回主菜单？","不儲存並返回主選單？","Revenir au menu principal sans enregistrer ?"
 "Could not save. Your colony is still open.","Could not save. Your colony is still open.","保存失败，当前殖民地没有关闭。","儲存失敗，目前殖民地沒有關閉。","Échec de l’enregistrement. Votre colonie est toujours ouverte."
+Mark tree for automatic chopping,Mark tree for automatic chopping,标记这棵树用于自动伐木,標記這棵樹用於自動伐木,Marquer cet arbre pour l’abattage automatique
+Mark this young tree to cut when mature,Mark this young tree to cut when mature,标记幼树，成熟后再砍,標記幼樹，成熟後再砍,Marquer ce jeune arbre pour le couper à maturité
+Clear timber mark,Clear timber mark,取消伐木标记,取消伐木標記,Retirer la marque d’abattage
+Automatic chopping: marked trees only,Automatic chopping: marked trees only,自动伐木：仅砍标记的树,自動伐木：僅砍標記的樹,Abattage automatique : arbres marqués seulement
+Automatic chopping: any mature tree,Automatic chopping: any mature tree,自动伐木：可砍所有成熟树,自動伐木：可砍所有成熟樹,Abattage automatique : tout arbre mature
+Choose whether automatic workers may cut unmarked trees. Manual orders still work.,Choose whether automatic workers may cut unmarked trees. Manual orders still work.,切换自动工能否砍未标记的树。人工指令不受影响。,切換自動工能否砍未標記的樹。人工指令不受影響。,Choisir si les travailleurs coupent les arbres non marqués. Les ordres manuels restent possibles.

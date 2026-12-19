@@ -2294,7 +2294,7 @@ func _single_timber_priority_offer(tile: Vector2i) -> Dictionary:
 		return {}
 	var tree := tree_info(tile)
 	var tree_id := int(tree.get("tree_id", 0))
-	if tree_id <= 0 or not bool(tree.get("mature", false)) or bool(tree.get("corrupted", false)):
+	if tree_id <= 0 or int(tree.get("growth", 0)) <= 0 or bool(tree.get("corrupted", false)):
 		return {}
 	return {"tile": tile, "tree_id": tree_id, "erase": work_settings.timber_marks.has(tile)}
 
@@ -2316,13 +2316,39 @@ func mark_timber_rect(a: Vector2i, b: Vector2i, erase: bool) -> int:
 			if not rect.has_point(tile) or marks.has(tile) or _outside_world(tile):
 				continue
 			var tree := tree_info(tile)
-			if int(tree.get("tree_id", 0)) > 0 and bool(tree.get("mature", false)) and not bool(tree.get("corrupted", false)):
+			if int(tree.get("tree_id", 0)) > 0 and int(tree.get("growth", 0)) > 0 and not bool(tree.get("corrupted", false)):
 				marks[tile] = true
 				changed += 1
 	if changed > 0:
 		work_settings.modified = true
+		if erase and work_settings.timber_marked_only:
+			_stop_unmarked_automatic_timber()
 		_berry_overlay.queue_redraw()
 	return changed
+
+
+func set_timber_marked_only(enabled: bool) -> void:
+	if _load_failed or work_settings == null or work_settings.timber_marked_only == enabled:
+		return
+	work_settings.timber_marked_only = enabled
+	work_settings.modified = true
+	if enabled:
+		_stop_unmarked_automatic_timber()
+
+
+func _stop_unmarked_automatic_timber() -> void:
+	# A manual chop, including its queued followup, owns a different claim.
+	for id: String in _auto_assignments.keys():
+		var assignment: Dictionary = _auto_assignments[id]
+		if str(assignment.get("job", "")) != WorkSettings.JOB_CHOPPING:
+			continue
+		if work_settings.timber_marks.has(assignment.get("tile")):
+			continue
+		var actor := _colonist_by_id(id)
+		if not is_instance_valid(actor) or str(actor.get("work_source")) != "auto" or str(actor.get("work_kind")) != "chop":
+			continue
+		actor.call("stop")
+		_release_auto_by_id(id, str(assignment.get("key", "")))
 
 
 func _on_stockpile_building_changed(_id: String, _origin: Vector2i) -> void:
@@ -5546,16 +5572,22 @@ func _tree_candidates() -> Array:
 	# The streamer emits in sorted chunk-key order, which would starve positive
 	# coordinates once the cap is reached. Keep every discovered tree, then pick
 	# the nearest ones to a colonist before applying the dispatch cap.
-	var tiles: Array = _streamer.call("active_tree_tiles", 4096)
 	var near: Array = []
 	var marks: Dictionary = work_settings.timber_marks if work_settings != null else {}
 	var marked := not marks.is_empty()
+	var marked_only: bool = work_settings != null and work_settings.timber_marked_only
+	# Restricted mode visits the existing marks, not the entire active forest.
+	var tiles: Array = marks.keys() if marked_only else _streamer.call("active_tree_tiles", 4096)
 	for tile_v in tiles:
 		var tile: Vector2i = tile_v as Vector2i
 		# Only a tree the colony can actually see may be ordered: the work
 		# cycle itself enforces the same rule when it commits.
 		if int(fog.state.call("get_state", tile)) != ExplorationScript.VISIBLE:
 			continue
+		if marked_only:
+			var tree := tree_info(tile)
+			if not bool(tree.get("mature", false)) or bool(tree.get("corrupted", false)):
+				continue
 		var key: String = "chop:%d,%d" % [tile.x, tile.y]
 		if int(_failed_targets.get(key, 0)) >= MAX_TARGET_FAILURES:
 			continue
@@ -9521,8 +9553,14 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 	if kind == "tree":
 		var timber := _single_timber_priority_offer(tile)
 		if not timber.is_empty():
-			actions.append({"id": "single_timber_priority", "offer": timber,
-				"label": tr("Clear timber priority") if timber.erase else tr("Mark tree for priority (automatic chopping)")})
+			var timber_label := tr("Mark tree for priority (automatic chopping)")
+			if work_settings.timber_marked_only:
+				timber_label = tr("Mark tree for automatic chopping")
+			if not bool(tree_info(tile).get("mature", false)):
+				timber_label = tr("Mark this young tree to cut when mature")
+			if bool(timber.erase):
+				timber_label = tr("Clear timber mark") if work_settings.timber_marked_only else tr("Clear timber priority")
+			actions.append({"id": "single_timber_priority", "offer": timber, "label": timber_label})
 		if selected_colonist_ids().size() > 1:
 			var group := _group_tree_chop_offer(tile)
 			if not group.is_empty():
@@ -11052,6 +11090,10 @@ func _apply_mining_cycle(colonist: Node, tile: Vector2i) -> void:
 ## tree and can still see it. The streamer's chop_tree() is atomic: the tree is
 ## cut only after the wood.log stack write succeeds.
 func _apply_chopping_cycle(colonist: Node, tile: Vector2i) -> void:
+	if work_settings != null and work_settings.timber_marked_only \
+			and str(colonist.get("work_source")) == "auto" and not work_settings.timber_marks.has(tile):
+		_fail_work_target(colonist, "unmarked automatic timber", false)
+		return
 	if _streamer == null or fog == null:
 		_fail_work_target(colonist, "world unavailable")
 		return
@@ -11800,6 +11842,7 @@ func architect_status() -> Dictionary:
 		"mouse_batch_armed": bool(architect.call("mouse_batch_armed")),
 		"batch_dragging": bool(architect.call("dragging")),
 		"can_undo_single": not _architect_single_undo_id().is_empty(),
+		"timber_marked_only": work_settings != null and work_settings.timber_marked_only,
 	}
 
 
