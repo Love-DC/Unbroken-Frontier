@@ -113,8 +113,26 @@ func run() -> void:
 	ck(resumed.ok and c.set_industrial_power_disabled(d,true) and w._industrial_powered(s)
 		and not w._industrial_powered(d) and w._power_for_building(s).component_demand==6,
 		"selectively disabling the other consumer keeps scanner powered")
-	ck(not c.set_industrial_power_disabled(str(gen.id),true) and not c.set_industrial_power_disabled("building:999",true),
-		"unsupported buildings and missing ids refuse switching")
+	ck(not c.set_industrial_power_disabled(str(resumed.id),true) and not c.set_industrial_power_disabled("building:999",true),
+		"ordinary wire and missing ids refuse switching")
+	var gen_pos := Vector2i(12,12)
+	var src := str(gen.id)
+	var gen_menu := await opts(w, gen_pos)
+	ck(has_action(gen_menu,"industrial_power_off") and not has_action(gen_menu,"industrial_operate")
+		and w.execute_context_action("industrial_power_off").ok and not w._industrial_powered(s)
+		and w._power_for_building(src).component_supply==0,"stop the actual visible generator and deprive scanner of power")
+	var cold_generator: Dictionary=c.serialize()
+	ck(copy.deserialize(JSON.parse_string(JSON.stringify(cold_generator))) and copy.serialize()==cold_generator
+		and bool(copy.get_building(src).power_disabled),"stopped generator uses the existing optional save flag")
+	var reserve: Dictionary=w.place_building("basic_generator",Vector2i(16,12))
+	ck(bool(reserve.ok) and w._industrial_powered(s) and w._power_for_building(s).component_supply==12,
+		"second source powers scanner through the stopped generator footprint")
+	if reserve.ok:
+		ck(w.demolish_building(str(reserve.id)) and not w._industrial_powered(s),
+			"no excess source remains when reserve is removed")
+	ck(has_action(await opts(w, gen_pos),"industrial_power_on")
+		and w.execute_context_action("industrial_power_on").ok and w._industrial_powered(s),
+		"restart the original generator and restore device power")
 	# An operator assigned before a deliberate OFF may resume the same task
 	# later, but cannot accrue discovery while the load is switched off.
 	var at: Vector2i=c.building_interact_tile(s)
@@ -142,8 +160,10 @@ func run() -> void:
 	malformed.buildings[2]["power_disabled"]="false"
 	ck(not copy.deserialize(malformed) and copy.serialize()==payload,"reject malformed flag before adoption")
 	malformed=payload.duplicate(true)
-	malformed.buildings[0]["power_disabled"]=true
-	ck(not copy.deserialize(malformed) and copy.serialize()==payload,"reject switch on a generator before adoption")
+	for record: Dictionary in malformed.buildings:
+		if str(record.type) == "power_conduit":
+			record["power_disabled"]=true
+	ck(not copy.deserialize(malformed) and copy.serialize()==payload,"reject switch on an ordinary wire before adoption")
 	ck(w.save_slot(SLOT) and FileAccess.file_exists(save),
 		"world save committed for independent process")
 	finish()
