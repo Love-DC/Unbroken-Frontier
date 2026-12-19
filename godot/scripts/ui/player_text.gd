@@ -419,7 +419,8 @@ static func site_detail(row: Dictionary) -> String:
 		parts.append(_t("%d/%d %s") % [int(have.get(key, 0)), int(bill[key]),
 			item_name(str(key))])
 	parts.append("%d%%" % int(round(float(row.get("construction", 0.0)) * 100.0)))
-	parts.append(site_status(str(row.get("status", ""))))
+	var builder := str(row.get("builder_en_route", ""))
+	parts.append(_t("%s is heading to build") % builder if not builder.is_empty() else site_status(str(row.get("status", ""))))
 	return "   ".join(parts)
 
 
