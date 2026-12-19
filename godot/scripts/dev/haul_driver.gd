@@ -79,8 +79,8 @@ func _run_full() -> void:
 	get_tree().quit(0 if bool(_report["ok"]) else 2)
 
 
-## A colonist that picks the pile up and is then interrupted must not leave the
-## logs anywhere: they are on its back, not on the ground and not in the site.
+## Interrupt a blueprint trip after pickup. The needed logs stay in cargo and
+## the surplus never leaves the ground.
 func _run_interrupt_checks() -> void:
 	_clear_slot(INTERRUPT_SLOT)
 	_check("int_world_started", bool(_controller.call("start_new_world", INTERRUPT_SLOT)),
@@ -101,15 +101,15 @@ func _run_interrupt_checks() -> void:
 		return int(_controller.call("carried_count_of", CARRIER)) > 0)
 	_check("int_pickup_happened", picked,
 		"carried=%d" % int(_controller.call("carried_count_of", CARRIER)))
-	_check("int_ground_emptied_on_pickup",
-		int(_controller.call("ground_item_count", INTERRUPT_PILE, ItemTypesScript.ID_WOOD_LOG)) == 0,
-		"pile is empty once carried")
+	_check("int_pickup_leaves_surplus_on_ground",
+		int(_controller.call("ground_item_count", INTERRUPT_PILE, ItemTypesScript.ID_WOOD_LOG))
+			== INTERRUPT_SEED - WALL_BILL)
 	_controller.call("colonist_node", 0).call("cancel_work")
 	await _wait_frames(4)
-	_check("int_interrupted_keeps_cargo",
-		int(_controller.call("carried_count_of", CARRIER)) == INTERRUPT_SEED,
+	_check("int_interrupted_keeps_reserved_cargo",
+		int(_controller.call("carried_count_of", CARRIER)) == WALL_BILL,
 		"carried=%d expected=%d" % [
-			int(_controller.call("carried_count_of", CARRIER)), INTERRUPT_SEED])
+			int(_controller.call("carried_count_of", CARRIER)), WALL_BILL])
 
 	# Whatever the dispatcher does next, the total has to stay the same.
 	await _wait_frames(90)
@@ -172,14 +172,11 @@ func _run_delivery_checks() -> void:
 	_check("haul_blueprint_still_a_blueprint",
 		str(_controller.call("building_state_of", site_id)) == "blueprint",
 		"shipping materials does not finish the build")
-	# One trip empties the pile: the carrier takes what it can hold, not just the
-	# bill, and the rest of the load stays on its back.
-	_check("haul_pile_fully_picked_up", totals["ground"] == 0,
-		"ground=%d" % totals["ground"])
-	# The leftover load is carried, not dropped: 10 logs, 2 delivered, 8 on the
-	# colonist. Nothing evaporated and nothing was duplicated.
-	_check("haul_partial_load_stays_carried", totals["carried"] == SEED_TOTAL - WALL_BILL,
-		"carried=%d expected=%d" % [totals["carried"], SEED_TOTAL - WALL_BILL])
+	# Only the blueprint's two logs move; the other eight stay available.
+	_check("haul_surplus_stays_on_ground", totals["ground"] == SEED_TOTAL - WALL_BILL,
+		"ground=%d expected=%d" % [totals["ground"], SEED_TOTAL - WALL_BILL])
+	_check("haul_carrier_is_empty_after_delivery", totals["carried"] == 0,
+		"carried=%d" % totals["carried"])
 	_check("haul_conserved", totals["total"] == SEED_TOTAL,
 		"ground=%d carried=%d delivered=%d total=%d expected=%d" % [
 			totals["ground"], totals["carried"], totals["delivered"], totals["total"], SEED_TOTAL])
@@ -193,8 +190,7 @@ func _run_delivery_checks() -> void:
 	await _shot("03_bill_supplied_site_still_blueprint")
 
 
-## Materials and the carried stack both live in ColonyState, so one save must
-## bring both back.
+## The delivered bill and the untouched ground surplus both survive a save.
 func _run_persistence_checks() -> void:
 	var site_id: String = str((_controller.call("blueprint_ids") as Array)[0])
 	var before: Dictionary = _totals(site_id, PILE)
@@ -208,6 +204,8 @@ func _run_persistence_checks() -> void:
 		"before=%d after=%d" % [before["delivered"], after["delivered"]])
 	_check("persist_cargo_restored", after["carried"] == before["carried"],
 		"before=%d after=%d" % [before["carried"], after["carried"]])
+	_check("persist_ground_surplus_restored", after["ground"] == before["ground"]
+		and after["ground"] == SEED_TOTAL - WALL_BILL)
 	_check("persist_conserved", after["total"] == SEED_TOTAL,
 		"total=%d expected=%d" % [after["total"], SEED_TOTAL])
 	_check("persist_site_still_supplied",

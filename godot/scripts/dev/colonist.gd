@@ -52,6 +52,8 @@ var auto_note: String = ""
 var display_name: String = "Colonist"
 var move_target: Vector2 = Vector2.ZERO
 var has_move_target: bool = false
+# Transient identity for player-facing commands that refer to a live walk.
+var move_order_serial: int = 0
 var selected: bool = false
 
 ## SDD-09 path following for direct move commands. Only `command_path()` sets
@@ -280,6 +282,7 @@ func command_move(world_pos: Vector2) -> void:
 	work_source = "manual"
 	move_target = world_pos
 	has_move_target = true
+	move_order_serial += 1
 
 
 ## Follow a finite world-tile path produced by the shared navigation service.
@@ -315,6 +318,7 @@ func command_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, budget:
 		move_target = ExplorationScript.tile_center_world(path_tiles[1])
 	else:
 		move_target = final_pos
+	move_order_serial += 1
 	return true
 
 
@@ -377,7 +381,8 @@ func command_work_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, ki
 			and kind != WORK_EAT and kind != WORK_RETRIEVE \
 			and kind != WORK_RETRIEVE_DROP and kind != WORK_PRODUCE \
 			and kind != WORK_PRODUCE_FETCH and kind != WORK_HAUL_FETCH \
-			and kind != "scan" and kind != "drill" and kind != "attack" and kind != "sow" and kind != "sow_fetch":
+			and kind != "scan" and kind != "drill" and kind != "attack" and kind != "sow" and kind != "sow_fetch" \
+			and kind != "store_carried_food" and kind != "repair_wall" and kind != "hunt":
 		path_failure = "unknown work kind '%s'" % kind
 		return false
 	cancel_work()
@@ -543,7 +548,7 @@ func simulate(delta: float) -> void:
 		# an empty room. The progress stays, so coming back continues where it
 		# stopped.
 		if (work_kind == WORK_RESEARCH or work_kind == WORK_BUILD
-				or work_kind == WORK_PRODUCE or work_kind in ["scan", "drill"]) \
+				or work_kind == WORK_PRODUCE or work_kind in ["scan", "drill", "repair_wall"]) \
 				and global_position.distance_to(work_anchor) > RESEARCH_STATION_RADIUS:
 			return
 		var cycle_seconds: float = work_period
@@ -668,9 +673,16 @@ func _step_is_traversable(here: Vector2i, waypoint: Vector2i) -> bool:
 ## `available` is checked separately from `walkable`: unknown dynamic data must
 ## not be silently treated as passable.
 func _tile_allows_step(tile: Vector2i) -> bool:
-	if work_kind == WORK_RESCUE and (navigation_client == null \
-			or not navigation_client.call("safe_forage_cell", tile, world_tile())):
-		return false
+	if work_kind == WORK_RESCUE:
+		if navigation_client == null:
+			return false
+		var safe: bool
+		if work_source == "manual":
+			safe = bool(navigation_client.call("safe_forage_cell", tile, world_tile(), true))
+		else:
+			safe = bool(navigation_client.call("safe_forage_cell", tile, world_tile()))
+		if not safe:
+			return false
 	if navigation_client == null:
 		return true
 	if navigation_client.has_method("tile_walkability"):
@@ -687,15 +699,15 @@ func _finish_path() -> void:
 
 func _replan_path() -> bool:
 	if navigation_client == null or not navigation_client.has_method("find_path"):
-		_abort_work("navigation service unavailable")
+		_abort_failed_replan("navigation service unavailable")
 		return false
 	var result: Dictionary = navigation_client.call("find_path", world_tile(), path_goal_tile, path_budget)
 	if not bool(result.get("ok", false)):
-		_abort_work("%s: %s" % [str(result.get("status", "unknown")), str(result.get("reason", ""))])
+		_abort_failed_replan("%s: %s" % [str(result.get("status", "unknown")), str(result.get("reason", ""))])
 		return false
 	var replanned: Array = result.get("path", [])
 	if replanned.is_empty():
-		_abort_work("replan returned an empty path")
+		_abort_failed_replan("replan returned an empty path")
 		return false
 	path_tiles.clear()
 	for tile in replanned:
@@ -712,6 +724,14 @@ func _replan_path() -> bool:
 	else:
 		move_target = path_goal_world
 	return true
+
+
+## Only a personal walk has no work order whose existing abort message can help.
+func _abort_failed_replan(reason: String) -> void:
+	var ordinary_walk := path_active and not has_work_target and work_source == "manual"
+	_abort_work(reason)
+	if ordinary_walk and is_instance_valid(navigation_client) and navigation_client.has_method("report_interrupted_selected_walk"):
+		navigation_client.call("report_interrupted_selected_walk", self)
 
 
 func world_tile() -> Vector2i:

@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "version": 1,
+  "default_enabled": false,
+  "provider": "content",
+  "id": "garden.flax",
+  "plants": [
+    {
+      "id": 7,
+      "name": "山地亚麻",
+      "color": "#3d97c4",
+      "weight": 0.25,
+      "max_biomass": 32,
+      "regrow_rate": 0.4
+    }
+  ]
+}

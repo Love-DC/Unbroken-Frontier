@@ -130,6 +130,10 @@ func _dispatch() -> void:
 			await _run_carrier_verify()
 		"status_one_log":
 			await _run_status_one_log()
+		"workshop_menu_fog":
+			await _run_pause_checks()
+		"workshop_staffing_hint":
+			await _run_workshop_staffing_hint()
 		"logistics_negative":
 			await _run_logistics_negative()
 		"multi_storage":
@@ -142,12 +146,22 @@ func _dispatch() -> void:
 			await _run_workshop_single_crate()
 		"workshop_overflow":
 			await _run_workshop_overflow()
+		"workshop_onward_fair":
+			await _run_workshop_onward_fair()
 		"workshop_tail_window":
 			await _run_workshop_tail_window()
 		"colonist_label":
 			await _run_colonist_label()
 		"storehouse":
 			await _run_storehouse_consumer_checks()
+		"industrial_restock":
+			await _run_industrial_restock()
+		"site_ground_bill":
+			await _run_construction_checks()
+		"industrial_haul_role":
+			await _run_haul_role()
+		"industrial_role_stock":
+			await _run_role_stock()
 		"industrial_materials":
 			await _run_industrial_materials()
 		"site_queue":
@@ -476,6 +490,14 @@ func _run_construction_checks() -> void:
 		return bool(_controller.call("is_building_complete", id)), 3600)
 	_check("build_completed_by_real_work", built,
 		"state=%s" % str(_controller.call("building_state_of", id)))
+	var logs := ItemTypesScript.ID_WOOD_LOG
+	var delivered: Dictionary = (_controller.call("colony_object") as Object).call("delivered_of", id)
+	var total := _totals(logs)
+	var used := int(delivered.get(logs, 0))
+	_check("build_haul_leaves_surplus_on_ground_and_preserves_empty_hands",
+		built and used > 0 and used < 12 and int(total.ground) == 12 - used
+		and int(total.carried) == 0 and int(total.stored) == 0,
+		"bill=%d ledger=%s" % [used, str(total)])
 	var target2: Dictionary = _context_for_building(id)
 	_check("build_context_menu_offers_the_switch",
 		_has_action(target2, "production_toggle"), JSON.stringify(target2.get("actions", [])))
@@ -618,6 +640,34 @@ func _run_pause_checks() -> void:
 	_check("context_menu_pauses_the_order",
 		bool(result.get("ok", false)) and not bool(colony.call("production_enabled", workshop)),
 		str(result))
+
+	var origin := _origin_tile(workshop)
+	var menu_point := _world_to_screen(origin)
+	payload = _controller.call("context_actions_at_screen", menu_point) as Dictionary
+	_check("visible_workshop_offers_finite_order", _has_action(payload, "production_1"))
+	var before_remaining := int(colony.call("production_remaining", workshop))
+	var before_ledger := _totals()
+	# Synchronously clear live LOS while keeping the actual opened menu snapshot.
+	# No game frame elapses between this and clicking the stale action.
+	var memory: Object = _controller.call("map_memory")
+	memory.call("clear_visible")
+	_check("open_workshop_menu_target_is_now_fogged", not bool(memory.call("is_visible", origin)))
+	result = _controller.call("execute_context_action", "production_1")
+	_check("stale_workshop_menu_refuses_without_details",
+		result == {"ok": false, "error": "Not currently visible"}, str(result))
+	_check("stale_order_does_not_alter_workshop_or_stock",
+		not bool(colony.call("production_enabled", workshop))
+		and int(colony.call("production_remaining", workshop)) == before_remaining
+		and _totals() == before_ledger)
+	var fog: Object = _controller.get("fog")
+	fog.call("refresh_visible")
+	payload = _controller.call("context_actions_at_screen", menu_point) as Dictionary
+	result = _controller.call("execute_context_action", "production_1")
+	_check("reopened_visible_menu_accepts_finite_order",
+		_has_action(payload, "production_1") and bool(result.get("ok", false))
+		and bool(colony.call("production_enabled", workshop))
+		and int(colony.call("production_remaining", workshop)) == 1, str(result))
+	_controller.call("command_set_production", workshop, false)
 
 
 ## Both commit halves, with the same fault-injection contract the storage slice
@@ -1101,6 +1151,175 @@ func _run_storehouse_consumer_checks(save_in_transit: bool = false) -> void:
 
 ## Real work simulation from explicitly seeded raw material to a completed
 ## consumer building and reloaded stock. Source facilities are fixtures.
+## A cook must not wait for a hauler to empty their cargo into an already full
+## pantry. The cook can get the same ingredient from stock. A carrier who is
+## actually assigned production keeps priority over a fresh ingredient trip.
+func _run_role_stock() -> void:
+	var guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
+	var saves := ProjectSettings.globalize_path("user://saves")
+	if guard.exact_home("uf-role-stock-").is_empty() or not guard.no_links(saves) \
+			or DirAccess.dir_exists_absolute(saves) or FileAccess.file_exists(saves):
+		_check("role_stock_isolation", false)
+		return
+	if not await _prepare_world("uf_role_stock"):
+		_check("role_stock_world", false)
+		return
+	_controller.call("debug_split_profiles")
+	var stove := _place_finished(BuildingTypesScript.TYPE_WOOD_COOKSTOVE, WORKSHOP_ORIGINS)
+	var bin := _place_finished(BuildingTypesScript.TYPE_WOOD_FOOD_BIN, STORAGE_ORIGINS)
+	_check("role_stock_two_real_finished_buildings", not stove.is_empty() and not bin.is_empty())
+	if stove.is_empty() or bin.is_empty():
+		return
+	var colony: Object = _controller.call("colony_object")
+	var berries := ItemTypesScript.ID_FOOD_BERRY
+	var meal := ItemTypesScript.ID_FOOD_MEAL
+	var cap := int(colony.call("storage_capacity", bin))
+	var stock: Dictionary = colony.call("add_storage", bin, berries, cap)
+	var carried: Dictionary = colony.call("add_cargo", CARRIER, berries, 1)
+	_set_priority(CARRIER, WorkSettingsScript.JOB_HAULING, 1)
+	var ordered: Dictionary = _controller.call("command_set_production", stove, true, 1)
+	var key := "produce:%s" % stove
+	_controller.call("debug_dispatch_now")
+	_check("role_stock_does_not_assign_order_when_production_disabled_for_both",
+		str(_controller.call("debug_claim_owner", key)).is_empty() and int(_totals(meal).total) == 0
+		and int(colony.call("production_remaining", stove)) == 1)
+	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
+	var good: Array = _controller.call("_production_candidates", [CARRIER, SECOND])
+	_check("role_stock_enabled_carrier_keeps_priority",
+		good.size() == 1 and good[0].get("work_kind") == "produce" and good[0].get("carrier") == CARRIER)
+	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 0)
+	_set_priority(SECOND, WorkSettingsScript.JOB_PRODUCTION, 1)
+	_set_priority(SECOND, WorkSettingsScript.JOB_HAULING, 1)
+	var seeded := cap > 1 and bool(stock.get("ok", false)) and bool(carried.get("ok", false)) \
+		and bool(ordered.get("ok", false)) and int(_totals(berries).total) == cap + 1 \
+		and int(_controller.call("get_work_priority", CARRIER, WorkSettingsScript.JOB_PRODUCTION)) == 0 \
+		and int(_controller.call("get_work_priority", SECOND, WorkSettingsScript.JOB_PRODUCTION)) == 1
+	_check("role_stock_hauler_has_berry_but_only_second_can_cook", seeded)
+	if not seeded:
+		return
+	var offers: Array = _controller.call("_production_candidates", [CARRIER, SECOND])
+	var offer: Dictionary = offers[0] if offers.size() == 1 else {}
+	_check("role_stock_cook_fetches_stored_input_instead_of_pinning_disabled_hauler",
+		offer.get("work_kind") == "produce_fetch" and offer.get("storage") == bin
+		and offer.get("carrier") == "", str(offer))
+	_controller.call("debug_dispatch_now")
+	_check("role_stock_enabled_cook_claims_original_order", str(_controller.call("debug_claim_owner", key)) == SECOND)
+	# Observe the normal fetch, then put one extra berry in the hauler's hands
+	# so a real two-unit delivery competes with the already active cook.
+	var took_input := await _wait_until(func() -> bool:
+		return int(colony.call("storage_remaining", bin)) == 1 \
+			and int((colony.call("cargo_of", SECOND) as Dictionary).get("count", 0)) == 1, 300)
+	var removed_extra: Dictionary = colony.call("remove_storage", bin, berries, 1)
+	var held_extra: Dictionary = colony.call("add_cargo", CARRIER, berries, 1)
+	var two_space := took_input and bool(removed_extra.get("ok", false)) and bool(held_extra.get("ok", false)) \
+		and int(colony.call("storage_remaining", bin)) == 2 \
+		and int((colony.call("cargo_of", CARRIER) as Dictionary).get("count", 0)) == 2
+	var delivered_part := await _wait_until(func() -> bool:
+		return int(colony.call("storage_total", bin, berries)) == cap - 1 \
+			and int((colony.call("cargo_of", CARRIER) as Dictionary).get("count", 0)) == 1, 300)
+	_check("role_stock_automatic_bulk_deposit_uses_extra_space_but_leaves_one",
+		two_space and delivered_part and int(colony.call("storage_remaining", bin)) == 1
+		and int(_controller.call("_automatic_storage_space", bin, berries)) == 0
+		and int(_totals(berries).total) + int(_totals(meal).total) == cap + 1)
+	var finished := await _wait_until(func() -> bool:
+		return int(_totals(meal).total) == 1 and not bool(colony.call("production_enabled", stove)), 900)
+	_check("role_stock_original_order_uses_one_berry_for_one_meal", finished and int(_totals(berries).total) == cap
+		and int(colony.call("production_remaining", stove)) == 0 and str(_controller.call("debug_claim_owner", key)).is_empty(),
+		"berries=%d meal=%d" % [int(_totals(berries).total), int(_totals(meal).total)])
+	var in_bin := await _wait_until(func() -> bool:
+		return int(colony.call("storage_total", bin, meal)) == 1, 900)
+	_check("role_stock_meal_reaches_pantry_without_losing_raw_food", in_bin
+		and int(colony.call("storage_total", bin, berries)) == cap - 1
+		and int(_totals(berries).total) == cap and int(_totals(meal).total) == 1,
+		"berries=%d meal_in_bin=%d meal_total=%d" % [int(colony.call("storage_total", bin, berries)),
+			int(colony.call("storage_total", bin, meal)), int(_totals(meal).total)])
+	if not in_bin:
+		return
+
+	# End-to-end ownership is established above. Now probe each release
+	# condition in the same live world without advancing between mutations.
+	colony.call("remove_storage", bin, meal, 1)
+	_check("role_stock_without_order_or_meal_uses_full_capacity",
+		int(_controller.call("_automatic_storage_space", bin, berries)) == 1)
+	var out: Vector2i = colony.call("building_interact_tile", stove)
+	var ground: Dictionary = _controller.call("debug_add_ground_items", out, meal, 1)
+	_check("role_stock_waiting_meal_holds_a_slot_without_changing_manual_capacity",
+		bool(ground.get("ok", false))
+		and int(_controller.call("_automatic_storage_space", bin, berries)) == 0
+		and int((colony.call("can_accept_storage", bin, berries, 1) as Dictionary).get("accepted", 0)) == 1)
+	var alternative := _place_finished(BuildingTypesScript.TYPE_WOOD_FOOD_BIN, STORAGE_ORIGINS)
+	_check("role_stock_another_food_bin_releases_the_automatic_slot", not alternative.is_empty()
+		and int(_controller.call("_automatic_storage_space", bin, berries)) == 1)
+	if not alternative.is_empty():
+		_controller.call("demolish_building", alternative)
+	_controller.call("debug_remove_ground_items", out, meal, 1)
+	_check("role_stock_lost_meal_releases_the_slot",
+		int(_controller.call("_automatic_storage_space", bin, berries)) == 1)
+
+	_set_priority(CARRIER, WorkSettingsScript.JOB_HAULING, 0)
+	_controller.call("command_set_production", stove, true, 1)
+	var fetched := await _wait_until(func() -> bool:
+		return int(colony.call("storage_remaining", bin)) == 2 \
+			and str(_controller.call("debug_claim_owner", key)) == SECOND, 300)
+	var reserved: bool = fetched and int(_controller.call("_automatic_storage_space", bin, berries)) == 1
+	var paused: Dictionary = _controller.call("command_set_production", stove, false)
+	_check("role_stock_cancelled_order_releases_slot_and_keeps_input", reserved and bool(paused.get("ok", false))
+		and int(_controller.call("_automatic_storage_space", bin, berries)) == 2
+		and int((colony.call("cargo_of", SECOND) as Dictionary).get("count", 0)) == 1)
+
+	# Ground food must not deadlock the only hauler: nobody can pick up
+	# a different item while holding berries, and cooking is now stopped.
+	_set_priority(SECOND, WorkSettingsScript.JOB_HAULING, 0)
+	_set_priority(CARRIER, WorkSettingsScript.JOB_HAULING, 1)
+	var top_up: Dictionary = colony.call("add_storage", bin, berries, 1)
+	var pending: Dictionary = _controller.call("debug_add_ground_items", out, meal, 1)
+	var before_last: int = int(_totals(berries).total)
+	var sole_loaded := bool(top_up.get("ok", false)) and bool(pending.get("ok", false)) \
+		and int(colony.call("storage_remaining", bin)) == 1 \
+		and int((colony.call("cargo_of", CARRIER) as Dictionary).get("count", 0)) == 1
+	var drained_cargo := await _wait_until(func() -> bool:
+		return int((colony.call("cargo_of", CARRIER) as Dictionary).get("count", 0)) == 0, 240)
+	_check("role_stock_ground_meal_does_not_lock_the_only_loaded_hauler",
+		sole_loaded and drained_cargo and int(colony.call("storage_total", bin, berries)) == cap
+		and int(_totals(berries).total) == before_last and int(_totals(meal).ground) == 1)
+
+
+func _run_haul_role() -> void:
+	var guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
+	if guard.exact_home("uf-haul-role-").is_empty():
+		_check("haul_role_isolation", false)
+		return
+	if not await _prepare_world("uf_haul_role"):
+		_check("haul_role_world", false)
+		return
+	_controller.call("debug_split_profiles")
+	var depot := _place_finished(BuildingTypesScript.TYPE_MINERAL_DEPOT, STORAGE_ORIGINS)
+	_check("haul_role_finished_depot", not depot.is_empty())
+	if depot.is_empty():
+		return
+	var colony: Object = _controller.call("colony_object")
+	var ore := ItemTypesScript.ID_IRON_ORE
+	var held: Dictionary = colony.call("add_cargo", CARRIER, ore, 1)
+	var pile: Dictionary = await _seed(_seed_tile_near(_origin_tile(depot)), 1, ore)
+	_check("haul_role_physical_ore", held.get("ok", false) and pile.get("ok", false)
+		and int(_totals(ore).total) == 2)
+	_set_priority(CARRIER, WorkSettingsScript.JOB_HAULING, 1)
+	var key := "haulstore:%s:pickup:%s" % [depot, ore]
+	var offers: Array = _controller.call("_haul_candidates", [CARRIER, SECOND])
+	_check("haul_role_active_carrier_prevents_duplicate_trip",
+		not offers.any(func(row: Dictionary) -> bool: return row.key == key))
+	_set_priority(CARRIER, WorkSettingsScript.JOB_HAULING, 0)
+	_set_priority(SECOND, WorkSettingsScript.JOB_HAULING, 1)
+	offers = _controller.call("_haul_candidates", [CARRIER, SECOND])
+	_check("haul_role_off_duty_cargo_does_not_hide_ground_pickup",
+		offers.any(func(row: Dictionary) -> bool: return row.key == key))
+	var delivered: bool = await _wait_until(func() -> bool:
+		return int(colony.call("storage_total", depot, ore)) == 1, 600)
+	_check("haul_role_enabled_worker_stores_ground_ore_without_spending_other_cargo",
+		delivered and int(_controller.call("carried_count_of", CARRIER)) == 1
+		and int(_totals(ore).total) == 2)
+
+
 func _run_industrial_materials() -> void:
 	var slot := "uf_industrial_materials"
 	var started: bool = await _prepare_world(slot)
@@ -1495,6 +1714,61 @@ func _run_carrier_verify() -> void:
 # -------------------------------------------------------- status / logistics
 
 ## One crate log only: the HUD must follow the carrier, not the empty crate.
+func _run_workshop_staffing_hint() -> void:
+	_check("staffing_fresh_world", await _prepare_world(STATUS_SLOT), "fresh world")
+	_controller.call("set_simulation_paused", true)
+	var workshop := _place_finished(BuildingTypesScript.TYPE_WOOD_WORKSHOP, WORKSHOP_ORIGINS)
+	var storage := _place_finished(BuildingTypesScript.TYPE_WOOD_STORAGE, STORAGE_ORIGINS)
+	_check("staffing_workshop_and_storage", workshop != "" and storage != "")
+	if workshop == "" or storage == "":
+		return
+	var colony: Object = _controller.call("colony_object")
+	var interact: Vector2i = colony.call("building_interact_tile", workshop)
+	_controller.call("debug_move_colonist_keep_work", 0, ExplorationScript.tile_center_world(interact))
+	var fog: Object = _controller.get("fog")
+	fog.call("refresh_visible")
+	var origin := _origin_tile(workshop)
+	_focus(origin)
+	await _wait_frames(2)
+	var hit: Dictionary = _controller.call("inspect_at_screen", _world_to_screen(origin))
+	_check("staffing_real_inspection_target", hit.get("id") == workshop and hit.get("visible", false))
+	_controller.call("command_set_production", workshop, true, 1)
+	var target: Dictionary = _controller.call("inspect_target")
+	var row: Dictionary = target.get("production", {})
+	_check("staffing_missing_input_keeps_its_own_hint", row.get("status") == "waiting for input"
+		and not target.get("production_staffing_needed", false))
+	var seeded: Dictionary = colony.call("add_storage", storage, ItemTypesScript.ID_WOOD_LOG, 1)
+	_check("staffing_input_present_for_finite_order", seeded.get("ok", false)
+		and int(colony.call("production_remaining", workshop)) == 1)
+	target = _controller.call("inspect_target")
+	row = target.get("production", {})
+	_check("staffing_status_without_workers", row.get("status") == "waiting for worker"
+		and target.get("production_staffing_needed", false))
+	var before_locale := TranslationServer.get_locale()
+	for expectation in [["en", "Enable production in Colonists / Work"], ["zh_CN", "在「殖民者 / 工作」开启生产"],
+			["zh_TW", "在「殖民者 / 工作」開啟生產"], ["fr", "Activez la production dans Colons / Travail"]]:
+		TranslationServer.set_locale(expectation[0])
+		_check("staffing_inspector_" + expectation[0], Text.inspection_lines(target).contains(expectation[1]))
+	TranslationServer.set_locale(before_locale)
+	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
+	target = _controller.call("inspect_target")
+	row = target.get("production", {})
+	_check("staffing_enabled_immediately_retracts_hint", row.get("status") == "waiting for worker"
+		and not target.get("production_staffing_needed", false)
+		and not Text.inspection_lines(target).contains(tr("Enable production in Colonists / Work")))
+	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 0)
+	_controller.call("command_set_production", workshop, false)
+	target = _controller.call("inspect_target")
+	row = target.get("production", {})
+	_check("staffing_paused_order_keeps_its_own_status", row.get("status") == "order off"
+		and not target.get("production_staffing_needed", false))
+	_controller.call("command_set_production", workshop, true, 1)
+	var memory: Object = _controller.call("map_memory")
+	memory.call("clear_visible")
+	_check("staffing_fogged_workshop_does_not_expose_order", (_controller.call("inspect_target") as Dictionary).is_empty())
+	fog.call("refresh_visible")
+
+
 func _run_status_one_log() -> void:
 	_check("status_world_started", await _prepare_world(STATUS_SLOT), "fresh world")
 	var workshop: String = _place_finished(BuildingTypesScript.TYPE_WOOD_WORKSHOP, WORKSHOP_ORIGINS)
@@ -3459,3 +3733,213 @@ func _clear_slot(slot: String) -> void:
 	var path: String = "%s/world.json" % dir
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(path)
+
+
+## Four finite orders share the same worker budget. Storage routes remain open,
+## but only the fourth workshop can be reached from its own crate.
+func _run_workshop_onward_fair() -> void:
+	var started := await _prepare_world("mvp05b_workshop_onward_fair")
+	_check("onward_world_started", started)
+	if not started:
+		return
+	var used: Array = []
+	var benches: Array[String] = []
+	var origins: Array[Vector2i] = []
+	var crates: Array[String] = []
+	var regions := [Rect2i(4, 4, 10, 7), Rect2i(14, 4, 10, 7),
+		Rect2i(4, 17, 10, 7), Rect2i(16, 21, 12, 7)]
+	for region: Rect2i in regions:
+		var bench := _place_bench(region, used)
+		if bench.is_empty():
+			break
+		benches.append(str(bench.id))
+		origins.append(bench.origin)
+		used.append(bench.origin)
+	_check("onward_four_workshops_placed", benches.size() == 4, str(benches))
+	if benches.size() != 4:
+		return
+	for origin in origins:
+		var crate := _place_crate_near(origin, used)
+		if crate.is_empty():
+			break
+		crates.append(str(crate.id))
+		used.append(crate.origin)
+	_check("onward_four_nearby_crates_placed", crates.size() == 4, str(crates))
+	if crates.size() != 4:
+		return
+
+	var colony: Object = _controller.call("colony_object")
+	var paths: Object = _controller.call("navigation_service")
+	var item := ItemTypesScript.ID_WOOD_LOG
+	var blocked: Array = []
+	var ownership_ok := true
+	var orders_ok := true
+	for i in benches.size():
+		ownership_ok = ownership_ok and _nearest_bench(crates[i], benches) == benches[i]
+		var stock: Dictionary = colony.call("add_storage", crates[i], item, 1)
+		var order: Dictionary = _controller.call("command_set_production", benches[i], true, 1)
+		orders_ok = orders_ok and stock.ok and order.ok and colony.call("production_remaining", benches[i]) == 1
+		if i < 3:
+			var tile := _interact_tile(benches[i])
+			blocked.append(tile)
+			_controller.call("debug_block_tile", tile)
+	_check("onward_ownership_and_one_log_each", ownership_ok and orders_ok)
+	var reachability_ok := true
+	var workers := _controller.get_node("Colonists")
+	for i in benches.size():
+		var start := _interact_tile(crates[i])
+		for worker_index in 2:
+			var worker_tile: Vector2i = workers.get_child(worker_index).call("world_tile")
+			var leg: Dictionary = paths.call("find_path", worker_tile, start, 1024)
+			reachability_ok = reachability_ok and leg.ok
+		var onward: Dictionary = paths.call("find_path", start, _interact_tile(benches[i]), 1024)
+		reachability_ok = reachability_ok and onward.ok == (i == 3)
+	_check("onward_only_fourth_second_leg_is_open", reachability_ok)
+	if not ownership_ok or not orders_ok or not reachability_ok:
+		_unblock_site(blocked)
+		return
+
+	# The normal start shares a work identity; isolate the first worker's budget.
+	_controller.call("debug_split_profiles")
+	var separate_profiles: bool = _controller.call("work_profile_of", CARRIER) != _controller.call("work_profile_of", SECOND)
+	_check("onward_worker_budgets_can_be_isolated", separate_profiles)
+	if not separate_profiles:
+		_unblock_site(blocked)
+		return
+	var first_three: Array[String] = []
+	for i in 3:
+		first_three.append("produce:%s" % benches[i])
+	var fourth := "produce:%s" % benches[3]
+	# debug_dispatch_now increments the counter; pass zero starts at the head.
+	_controller.set("_dispatch_passes", -1)
+	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
+	_controller.call("debug_dispatch_now")
+	var stats: Dictionary = _controller.call("work_dispatch_stats")
+	var first_calls: int = stats.path_calls
+	var first_claims: Dictionary = _controller.call("work_claims")
+	_check("onward_one_worker_first_pass_six_probes_no_claim", first_calls == 6 and first_claims.is_empty(),
+		"calls=%d claims=%s" % [first_calls, first_claims])
+	var first_blocked_claim := first_three.any(func(key): return first_claims.has(key))
+	var first_cargo: int = colony.call("cargo_total", item)
+	var chosen_in_pass := -1
+	var max_calls := first_calls
+	var blocked_claimed: bool = first_blocked_claim
+	_set_priority(SECOND, WorkSettingsScript.JOB_PRODUCTION, 1)
+	for pass_number in range(2, 5):
+		_controller.call("debug_dispatch_now")
+		stats = _controller.call("work_dispatch_stats")
+		max_calls = maxi(max_calls, stats.path_calls)
+		var claims: Dictionary = _controller.call("work_claims")
+		blocked_claimed = blocked_claimed or first_three.any(func(key): return claims.has(key))
+		if claims.has(fourth):
+			chosen_in_pass = pass_number
+			break
+	_check("onward_fourth_claimed_within_four_passes", chosen_in_pass > 0 and not blocked_claimed,
+		"pass=%d blocked_claim=%s" % [chosen_in_pass, blocked_claimed])
+	_check("onward_path_budgets_unchanged", stats.max_path_attempts == 6 and stats.path_budget == 12
+		and max_calls <= 12, "first=%d max_global=%d" % [first_calls, max_calls])
+	_check("onward_no_input_before_worker_moves", first_cargo == 0 and colony.call("storage_total_all", item) == 4)
+	if chosen_in_pass < 0 or blocked_claimed:
+		_unblock_site(blocked)
+		return
+
+	var produced_condition := func() -> bool:
+		return _ground_total(ItemTypesScript.ID_WOOD_PLANK) == 1 \
+			and not colony.call("production_enabled", benches[3])
+	var produced := await _wait_until(produced_condition, 5400)
+	_check("onward_fourth_produced_exactly_one", produced and colony.call("storage_total", crates[3], item) == 0
+		and colony.call("cargo_total", item) == 0)
+	var untouched := true
+	for i in 3:
+		untouched = untouched and colony.call("storage_total", crates[i], item) == 1 \
+			and _controller.call("debug_failures_for", first_three[i]) == 0 \
+			and _controller.call("debug_claim_owner", first_three[i]) == "" \
+			and colony.call("production_progress", benches[i]) == 0.0
+	_check("onward_three_blocked_orders_never_take_stock_or_fail", untouched)
+	_controller.call("debug_unblock_tile", blocked[0])
+	var reopened_condition := func() -> bool:
+		return _ground_total(ItemTypesScript.ID_WOOD_PLANK) == 2 \
+			and not colony.call("production_enabled", benches[0])
+	var reopened := await _wait_until(reopened_condition, 5400)
+	_check("onward_reopened_workshop_consumes_one_and_resumes", reopened
+		and colony.call("storage_total", crates[0], item) == 0
+		and colony.call("storage_total", crates[1], item) == 1
+		and colony.call("storage_total", crates[2], item) == 1)
+	_unblock_site(blocked)
+
+
+
+func _run_industrial_restock() -> void:
+	var guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
+	var home: String = guard.exact_home("uf-restock-")
+	var saves := ProjectSettings.globalize_path("user://saves")
+	if home.is_empty() or not guard.no_links(saves) or DirAccess.dir_exists_absolute(saves) or FileAccess.file_exists(saves):
+		_check("restock_requires_isolated_fresh_profile", false)
+		return
+	var started := await _prepare_world("uf_industrial_restock")
+	_check("restock_world", started)
+	if not started:
+		return
+	_controller.call("debug_split_profiles")
+	var smelter := _place_finished(BuildingTypesScript.TYPE_IRON_SMELTER, WORKSHOP_ORIGINS)
+	var depot := _place_finished(BuildingTypesScript.TYPE_MINERAL_DEPOT, STORAGE_ORIGINS)
+	_check("restock_finished_facilities", not smelter.is_empty() and not depot.is_empty())
+	if smelter.is_empty() or depot.is_empty():
+		return
+	var colony: Object = _controller.call("colony_object")
+	var ore := ItemTypesScript.ID_IRON_ORE
+	var ingot := ItemTypesScript.ID_IRON_INGOT
+	var first: Dictionary = colony.call("add_storage", depot, ore, 1)
+	var accepted: Dictionary = _controller.call("command_set_production", smelter, true, 1)
+	_check("restock_single_order_and_one_initial_ore", bool(first.get("ok", false))
+		and bool(accepted.get("ok", false)) and int(_totals(ore).total) == 1)
+	if not first.get("ok", false) or not accepted.get("ok", false):
+		return
+	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
+	_set_priority(SECOND, WorkSettingsScript.JOB_HAULING, 1)
+	var depot_tile: Vector2i = colony.call("building_interact_tile", depot)
+	var shop_tile: Vector2i = colony.call("building_interact_tile", smelter)
+	_controller.call("teleport_colonist", 0, ExplorationScript.tile_center_world(shop_tile))
+	var key := "produce:%s" % smelter
+	await _wait_frames(90)
+	var short: Dictionary = (_controller.call("production_report", smelter) as Array)[0]
+	_check("restock_shortage_keeps_order_without_a_doomed_claim",
+		short.status == "waiting for input" and int(short.input_stored) == 1
+		and bool(short.enabled) and int(short.remaining) == 1 and float(short.progress) == 0.0
+		and str(_controller.call("debug_claim_owner", key)).is_empty() and int(_totals(ore).total) == 1, str(short))
+	var raw: Dictionary = await _seed(_seed_tile_near(_origin_tile(depot)), 1, ore)
+	_check("restock_second_ore_is_ground_supply", bool(raw.get("ok", false)))
+	if not raw.get("ok", false):
+		return
+	var brought := false
+	var reserved := false
+	var carried := false
+	var stored_ingot := false
+	var held_single_order := true
+	for frame in 3600:
+		await get_tree().process_frame
+		if int(colony.call("storage_total", depot, ore)) == 2:
+			brought = true
+		var owner := str(_controller.call("debug_claim_owner", key))
+		var assignments: Dictionary = _controller.get("_auto_assignments")
+		var work: Dictionary = assignments.get(CARRIER, {})
+		if (owner == CARRIER and work.get("key") == key and work.get("storage") == depot
+				and work.get("item") == ore and work.get("tile") == depot_tile and int(work.get("reserved", 0)) == 2):
+			reserved = true
+		var cargo: Dictionary = colony.call("cargo_of", CARRIER)
+		if owner == CARRIER and cargo.get("item_type_id") == ore and int(cargo.get("count", 0)) == 2:
+			carried = true
+		if int(colony.call("production_remaining", smelter)) > 0 and not bool(colony.call("production_enabled", smelter)):
+			held_single_order = false
+		if int(colony.call("storage_total", depot, ingot)) == 1 and not bool(colony.call("production_enabled", smelter)):
+			stored_ingot = true
+			break
+	_check("restock_hauler_delivered_two_ore_in_depot", brought)
+	_check("restock_producer_claimed_same_enabled_order_and_reserved_two", held_single_order and reserved)
+	_check("restock_worker_carried_both_reserved_ore", carried)
+	var total_ore := int(_totals(ore).total)
+	var total_ingots := int(_totals(ingot).total)
+	_check("restock_one_ingot_stored_no_duplicate_or_claim", stored_ingot and total_ore == 0 and total_ingots == 1
+		and int(colony.call("production_remaining", smelter)) == 0
+		and str(_controller.call("debug_claim_owner", key)).is_empty(),
+		"ore=%d ingots=%d" % [total_ore, total_ingots])

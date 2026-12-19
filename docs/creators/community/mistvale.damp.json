@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "id": "mistvale.damp",
+  "version": 1,
+  "default_enabled": false,
+  "provider": "content",
+  "work_time_factor": 1.25
+}

@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "id": "mistvale.nursery",
+  "version": 2,
+  "default_enabled": false,
+  "provider": "content",
+  "requires": {
+    "mistvale.lanternberry": 2
+  },
+  "recipes": [
+    {
+      "id": "mistvale.ripen",
+      "name": "暖棚催果房",
+      "input": { "crop.lanternberry": 8 },
+      "output": { "food.berry": 4 },
+      "seconds": 16
+    }
+  ]
+}

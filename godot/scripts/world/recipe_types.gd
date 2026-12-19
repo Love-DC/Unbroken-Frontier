@@ -3,7 +3,7 @@ extends RefCounted
 
 ## MVP-05-B: the production recipe table (SDD-04 §5.2).
 ##
-## One entry, on purpose. This is the data half of "wood.log -> wood.plank": the
+## This is the data half of "wood.log -> wood.plank": the
 ## workshop type names a recipe id, and the controller asks this table what that
 ## recipe consumes, produces and costs. Keeping the numbers here means the
 ## building table stays about placement and the controller stays about work.
@@ -13,8 +13,10 @@ extends RefCounted
 ## no recipe selector, no queue and no power requirement, and nothing here is
 ## consumed by a building or a technology yet.
 ##
-## The table stores plain strings and numbers so it stays a constant expression;
-## no other system is preloaded from here and no simulation lives in this file.
+## The default recipes stay constant. The active world can add new workshops
+## with a single recipe each, sharing the same production and hauling logic.
+
+const ActiveContent := preload("res://scripts/rules/active_content.gd")
 
 ## The stable recipe id. Saved as-is inside a workshop's production record, so a
 ## renamed display label can never move a save.
@@ -22,11 +24,21 @@ const RECIPE_PLANK: String = "plank"
 
 const RECIPE_BERRY_MEAL: String = "berry_meal"
 const RECIPE_IRON_INGOT: String = "iron_ingot"
+const RECIPE_COPPER_INGOT: String = "copper_ingot"
 
-const _DEFINITIONS: Dictionary = {
+const _BASE: Dictionary = {
 	"berry_meal": {
 		"building": "wood_cookstove",
 		"input": {"food.berry": 1},
+		"output": {"food.meal": 1},
+		"seconds": 6.0,
+		"stage": "colony-cooking",
+	},
+	"meat_meal": {
+		"building": "wood_cookstove",
+		"station": "wood_cookstove",
+		"name": "Meat meal",
+		"input": {"food.raw_meat": 1},
 		"output": {"food.meal": 1},
 		"seconds": 6.0,
 		"stage": "colony-cooking",
@@ -35,6 +47,15 @@ const _DEFINITIONS: Dictionary = {
 		"building": "iron_smelter",
 		"input": {"ore.iron": 2},
 		"output": {"metal.iron": 1},
+		"seconds": 10.0,
+		"stage": "industrial-materials",
+	},
+	"copper_ingot": {
+		"building": "iron_smelter",
+		"station": "iron_smelter",
+		"name": "Smelt copper",
+		"input": {"ore.copper": 2},
+		"output": {"metal.copper": 1},
 		"seconds": 10.0,
 		"stage": "industrial-materials",
 	},
@@ -49,6 +70,19 @@ const _DEFINITIONS: Dictionary = {
 		"stage": "MVP-05-B",
 	},
 }
+
+
+static var _source: Array = []
+static var _DEFINITIONS: Dictionary = _BASE:
+	get:
+		if not is_same(_source, ActiveContent.recipes):
+			_source = ActiveContent.recipes
+			_DEFINITIONS = _BASE.duplicate()
+			for recipe in _source:
+				_DEFINITIONS[recipe.id] = recipe.merged({
+					"building": recipe.get("station", recipe.id), "stage": "mod",
+				})
+		return _DEFINITIONS
 
 
 static func is_known(recipe_id: String) -> bool:
@@ -66,12 +100,25 @@ static func all_ids() -> Array:
 ## Matches on the declared building type, so adding a second workshop variant
 ## later is a data change rather than a controller change.
 static func recipe_for_building(type_id: String) -> String:
-	if type_id == "":
-		return ""
-	for recipe_id in all_ids():
-		if building_of(str(recipe_id)) == type_id:
-			return str(recipe_id)
-	return ""
+	# BuildingTypes already indexes the one production record per building.
+	return BuildingTypes.production_recipe(type_id)
+
+
+## Optional choices leave the station's implicit/default recipe unchanged.
+static func is_alternate_for(recipe_id: String, type_id: String) -> bool:
+	return not type_id.is_empty() and _DEFINITIONS.get(recipe_id, {}).get("station", "") == type_id
+
+
+static func alternatives_for(type_id: String) -> Array:
+	var alternatives: Array = []
+	for id: String in all_ids():
+		if is_alternate_for(id, type_id):
+			alternatives.append(id)
+	return alternatives
+
+
+static func alternative_name(id: String) -> String:
+	return str(_DEFINITIONS.get(id, {}).get("name", ""))
 
 
 ## Building type that owns the recipe, or "" for an unknown id.
@@ -142,7 +189,8 @@ static func output_count(recipe_id: String) -> int:
 static func seconds_of(recipe_id: String) -> float:
 	if not _DEFINITIONS.has(recipe_id):
 		return 0.0
-	return maxf(0.0, float((_DEFINITIONS[recipe_id] as Dictionary).get("seconds", 0.0)))
+	var base := float((_DEFINITIONS[recipe_id] as Dictionary).get("seconds", 0.0))
+	return maxf(0.0, base * ActiveContent.work_time_factor)
 
 
 static func stage_of(recipe_id: String) -> String:

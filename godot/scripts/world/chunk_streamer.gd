@@ -29,6 +29,7 @@ extends Node
 const CoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const GeneratorScript = preload("res://scripts/world/chunk_generator.gd")
 const ChunkDataScript = preload("res://scripts/world/chunk_data.gd")
+const BoundsScript := preload("res://scripts/world/world_chunk_bounds.gd")
 const ChunkJobScript = preload("res://scripts/world/chunk_job.gd")
 const PlantEcologyScript = preload("res://scripts/world/plant_ecology.gd")
 const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
@@ -39,6 +40,7 @@ const TreeHistoryViewScript = preload("res://scripts/world/tree_history_view.gd"
 const FaunaEcologyScript = preload("res://scripts/world/fauna_ecology.gd")
 const FaunaTypesScript = preload("res://scripts/world/fauna_types.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
+const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
 
 const LOAD_RADIUS: int = 3
 const UNLOAD_RADIUS: int = 5
@@ -56,6 +58,8 @@ var _active: Dictionary = {}
 var _cached: Dictionary = {}
 var _cache_order: Array[String] = []
 var _pending: Dictionary = {}
+# Main-thread index; count all outstanding tasks, including previous epochs.
+var _pending_by_key: Dictionary = {}
 var _results: Dictionary = {}
 var _result_mutex: Mutex = Mutex.new()
 var _next_job_id: int = 1
@@ -66,6 +70,10 @@ var _next_job_id: int = 1
 ## both force-loaded and never unloaded. The set stays tiny on purpose (worker
 ## chunk + target chunk), so the world is not pinned as a whole.
 var _pinned: Dictionary = {}
+
+# Strings depend only on the camera chunk, not its pixel position or zoom.
+var _camera_key_center := Vector2i.ZERO
+var _camera_keys: Dictionary[Vector2i, String] = {}
 
 ## Unified FIFO queue of TileMap operations. Entries are either
 ## {"kind":"apply","key":String,"coord":Vector2i,"data":Object} or
@@ -206,7 +214,9 @@ var _applied_this_frame: int = 0
 var _polled_this_frame: int = 0
 var _max_frame_ops: int = 0
 var _budget_exceeded_count: int = 0
+const FRAME_OPS_HISTORY_LIMIT: int = 8192
 var _frame_ops_log: Array[int] = []
+var _frame_ops_head: int = 0
 var _queued_apply_this_frame: int = 0
 var _queued_erase_this_frame: int = 0
 var _requested_load_this_frame: int = 0
@@ -220,7 +230,16 @@ var _drain_enabled: bool = true
 ## Bumped on every provider rebind. Generation results that started before the
 ## rebind belong to the previous world and are discarded instead of applied.
 var _generation_epoch: int = 0
+var _outdated_generated_cached: int = 0
+# Metadata-only bypasses are bounded separately from actual paint operations.
+const MAX_OUTDATED_GENERATED_BYPASSES_PER_FRAME: int = 4
 var _stale_results_dropped: int = 0
+## Fixed for this stream. Rebinding a provider refreshes world data, not policy.
+var _generate_corruption: bool = true
+var _world_bounds: BoundsScript.Finite = null
+
+func _init(generate_corruption: bool = true) -> void:
+	_generate_corruption = generate_corruption
 
 func _ready() -> void:
 	if _view == null:
@@ -258,7 +277,8 @@ func set_simulation_chunks(cells: Array) -> void:
 	for cell in cells:
 		if cell is Vector2i:
 			var coord: Vector2i = cell as Vector2i
-			next[CoordsScript.chunk_key(coord)] = coord
+			if _allows_chunk(coord):
+				next[CoordsScript.chunk_key(coord)] = coord
 	_pinned = next
 
 
@@ -307,7 +327,11 @@ func _attach_plant_history_source(data: Object) -> void:
 ##      one, otherwise with a freshly generated chunk. The replacement happens
 ##      in place, so get_terrain_at() never returns -1 mid-transition;
 ##   4. re-queue those chunks for repaint through the normal per-frame budget.
-func rebind_disk_provider(provider: Object) -> Dictionary:
+## The optional policy is installed only after staging the previous world's
+## modifications and invalidating its queued workers, before any target generation.
+## A null extent selects the legacy unbounded policy.
+func rebind_disk_provider(provider: Object, generate_corruption: Variant = null,
+		world_bounds: BoundsScript.Finite = null) -> Dictionary:
 	var previous: Object = _disk_provider
 	var preserved: int = 0
 	if previous != null and previous.has_method("save_modified_chunk"):
@@ -327,29 +351,54 @@ func rebind_disk_provider(provider: Object) -> Dictionary:
 				previous.call("save_modified_chunk", active_data)
 				preserved += 1
 
+	# Reset old-slot visuals even when their pending erases no longer have active chunks.
+	for layer in [_view, _ore_view, _plant_view, _tree_view, _fauna_view]:
+		if layer != null and layer.has_method("reset_view"):
+			layer.call("reset_view")
+
 	var dropped_ops: int = _ops.size()
 	var dropped_cached: int = _cached.size()
 	_ops.clear()
 	_queued_keys.clear()
 	_cached.clear()
 	_cache_order.clear()
+	# The same seed and coordinates can have different species in the next
+	# slot. Drop derived baselines and replay views along with their owners.
+	_ecology_baseline_cache.clear()
+	_ecology_baseline_order.clear()
+	_ecology_history_by_chunk.clear()
+	_ecology_history = null
+	_tree_history_by_chunk.clear()
+	_tree_history = null
+	_fauna_history_by_chunk.clear()
 	_generation_epoch += 1
+	if generate_corruption is bool:
+		_generate_corruption = generate_corruption
 	_disk_provider = provider
+	_world_bounds = world_bounds
+	for pinned_key in _pinned.keys():
+		if not _allows_chunk(_pinned[pinned_key]):
+			_pinned.erase(pinned_key)
 
 	var restored: int = 0
 	var regenerated: int = 0
+	var dropped_outside: int = 0
 	for key in _active.keys():
 		var current: Object = _active[key]
 		if current == null:
 			continue
 		var coord: Vector2i = current.coord
+		if not _allows_chunk(coord):
+			_active.erase(key)
+			dropped_outside += 1
+			continue
 		var next_data: Object = null
 		if provider != null and provider.has_method("has_modified_chunk") and bool(provider.call("has_modified_chunk", key)):
 			next_data = provider.call("load_modified_chunk", key)
 			if next_data != null:
 				restored += 1
 		if next_data == null:
-			next_data = GeneratorScript.generate(coord)
+			next_data = GeneratorScript.generate(coord, CoordsScript.SEED, {}, _generate_corruption)
 			regenerated += 1
 		_active[key] = next_data
 		_queue_apply(key, coord, next_data)
@@ -358,6 +407,7 @@ func rebind_disk_provider(provider: Object) -> Dictionary:
 		"preserved_to_previous_session": preserved,
 		"dropped_ops": dropped_ops,
 		"dropped_cached": dropped_cached,
+		"dropped_outside_bounds": dropped_outside,
 		"restored_from_session": restored,
 		"regenerated": regenerated,
 	}
@@ -383,9 +433,7 @@ func _process(_delta: float) -> void:
 	_record_ore_view_ops()
 	_record_plant_view_ops()
 	_max_frame_ops = maxi(_max_frame_ops, _tile_ops_last_frame)
-	_frame_ops_log.append(_tile_ops_last_frame)
-	if _frame_ops_log.size() > 8192:
-		_frame_ops_log.pop_front()
+	_record_frame_ops(_tile_ops_last_frame)
 
 func _camera_chunk() -> Vector2i:
 	if _camera == null:
@@ -407,15 +455,29 @@ func _can_apply_chunk() -> bool:
 	return _tile_ops_last_frame + ops_per_chunk <= MAX_TILE_OPERATIONS_PER_FRAME
 
 
+func _camera_load_keys(center: Vector2i) -> Dictionary[Vector2i, String]:
+	if _camera_keys.is_empty() or _camera_key_center != center:
+		var keys: Dictionary[Vector2i, String] = {}
+		for dx in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
+			for dy in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
+				var coord := center + Vector2i(dx, dy)
+				keys[coord] = CoordsScript.chunk_key(coord)
+		_camera_key_center = center
+		_camera_keys = keys
+	return _camera_keys
+
+
 func _update_ranges(center: Vector2i) -> void:
-	for dx in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
-		for dy in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
-			_ensure_chunk(Vector2i(center.x + dx, center.y + dy))
+	# Keep every eligibility/retry check and the existing insertion order. The
+	# cache holds only static keys, never whether a chunk is active or legal.
+	var camera_keys := _camera_load_keys(center)
+	for coord: Vector2i in camera_keys:
+		_ensure_chunk(coord, camera_keys[coord])
 	# Pinned chunks are loaded even when the camera is elsewhere. Without this a
 	# colonist working off-screen would stand in an unloaded chunk, and mining
 	# (which needs the live ChunkData) could never commit.
 	for key in _pinned.keys():
-		_ensure_chunk(_pinned[key] as Vector2i)
+		_ensure_chunk(_pinned[key] as Vector2i, str(key))
 
 	for key in _active.keys():
 		if _pinned.has(key):
@@ -425,10 +487,15 @@ func _update_ranges(center: Vector2i) -> void:
 			_queue_erase(key)
 
 
+func _allows_chunk(coord: Vector2i) -> bool:
+	return _world_bounds == null or _world_bounds.contains_chunk(coord)
+
+
 ## Bring one chunk into (or closer to) the active set: cancel a pending erase,
 ## reuse the LRU cache, read the save session, or queue a background generation.
-func _ensure_chunk(c: Vector2i) -> void:
-	var key: String = CoordsScript.chunk_key(c)
+func _ensure_chunk(c: Vector2i, key: String) -> void:
+	if not _allows_chunk(c):
+		return
 	if _active.has(key) or _is_pending_key(key):
 		return
 	# The erase request is still sitting in the queue (not executed yet):
@@ -452,10 +519,7 @@ func _ensure_chunk(c: Vector2i) -> void:
 	_enqueue(c, key)
 
 func _is_pending_key(key: String) -> bool:
-	for info in _pending.values():
-		if str((info as Dictionary).get("key", "")) == key:
-			return true
-	return false
+	return _pending_by_key.has(key)
 
 func _enqueue(c: Vector2i, key: String) -> void:
 	if _pending.size() >= MAX_CHUNK_GENERATIONS_PER_FRAME * 16:
@@ -463,12 +527,13 @@ func _enqueue(c: Vector2i, key: String) -> void:
 	_requested_load_this_frame += 1
 	var job_id: int = _next_job_id
 	_next_job_id += 1
-	var job: Object = ChunkJobScript.new()
+	var job: Object = ChunkJobScript.new(_generate_corruption)
 	job.mutex = _result_mutex
 	job.results = _results
 	var callable := Callable(job, "run").bind(c, CoordsScript.SEED, job_id)
 	var task_id: int = WorkerThreadPool.add_task(callable)
 	_pending[task_id] = {"coord": c, "key": key, "job": job, "job_id": job_id, "started_ms": Time.get_ticks_msec(), "epoch": _generation_epoch}
+	_pending_by_key[key] = int(_pending_by_key.get(key, 0)) + 1
 
 func _poll_one_completed() -> void:
 	if _polled_this_frame >= MAX_CHUNK_GENERATIONS_PER_FRAME:
@@ -484,6 +549,12 @@ func _poll_one_completed() -> void:
 		_results.erase(job_id)
 		_result_mutex.unlock()
 		_pending.erase(int(task_id))
+		var key := str(info.get("key", ""))
+		var outstanding := int(_pending_by_key.get(key, 0)) - 1
+		if outstanding > 0:
+			_pending_by_key[key] = outstanding
+		else:
+			_pending_by_key.erase(key)
 		_polled_this_frame += 1
 		_last_gen_ms = float(Time.get_ticks_msec() - int(info.get("started_ms", Time.get_ticks_msec())))
 		_generated_count += 1
@@ -492,18 +563,23 @@ func _poll_one_completed() -> void:
 			_stale_results_dropped += 1
 			return
 		if result is Object:
-			_queue_apply(str(info.get("key", "")), info.get("coord", Vector2i.ZERO), result)
+			_queue_apply(str(info.get("key", "")), info.get("coord", Vector2i.ZERO),
+				result, int(info.get("epoch", -1)))
 		return
 
 ## --- Unified FIFO TileMap operation queue ---------------------------------
 
-func _queue_apply(key: String, c: Vector2i, data: Object) -> void:
+func _queue_apply(key: String, c: Vector2i, data: Object,
+		generated_epoch: int = -1) -> void:
 	if data == null or _queued_keys.has(key):
 		return
 	_queued_keys[key] = true
 	_requested_load_this_frame += 1
 	_queued_apply_this_frame += 1
-	_ops.append({"kind": "apply", "key": key, "coord": c, "data": data})
+	var op: Dictionary = {"kind": "apply", "key": key, "coord": c, "data": data}
+	if generated_epoch >= 0:
+		op["generated_epoch"] = generated_epoch
+	_ops.append(op)
 
 
 func _queue_erase(key: String) -> void:
@@ -538,17 +614,47 @@ func _cancel_erase(key: String) -> Object:
 	return null
 
 
-## Process at most one queued operation per frame under the shared budget.
+## Only pure worker results can bypass paint. Cached/rebound/dirty chunks
+## and any coordinates the player still needs follow the unmodified queue.
+func _cache_obsolete_generated_apply(op: Dictionary) -> bool:
+	if str(op.get("kind", "")) != "apply" or int(op.get("generated_epoch", -1)) != _generation_epoch:
+		return false
+	var key: String = str(op.get("key", ""))
+	var coord: Vector2i = op.get("coord", Vector2i.ZERO)
+	if key.is_empty() or _pinned.has(key) or _active.has(key) or _cached.has(key) \
+			or _in_radius(coord, _camera_chunk(), UNLOAD_RADIUS) or not _allows_chunk(coord):
+		return false
+	var data: Object = op.get("data", null) as Object
+	if data == null or _is_dirty(data):
+		return false
+	if _disk_provider != null and _disk_provider.has_method("has_modified_chunk") \
+			and bool(_disk_provider.call("has_modified_chunk", key)):
+		return false
+	# It was never active/painted, so an erase is not needed. A later return
+	# uses existing _ensure_chunk -> _take_cached -> FIFO and paints once.
+	_cache_chunk(key, data)
+	_outdated_generated_cached += 1
+	return true
+
+
+## Process at most one actual queued paint/erase operation per frame. A few
+## obsolete pure-generation records may be moved to cache, without using
+## terrain budget or overtaking an operation that still needs to be painted.
 func _drain_one_op() -> void:
-	if not _drain_enabled:
+	if not _drain_enabled or _ops.is_empty():
 		return
+	var remaining: int = MAX_TILE_OPERATIONS_PER_FRAME - _tile_ops_last_frame
+	if remaining <= 0:
+		return
+	for _bypass in MAX_OUTDATED_GENERATED_BYPASSES_PER_FRAME:
+		if _ops.is_empty() or not _cache_obsolete_generated_apply(_ops[0]):
+			break
+		var cached_op: Dictionary = _ops.pop_front()
+		_queued_keys.erase(str(cached_op.get("key", "")))
 	if _ops.is_empty():
 		return
 	var op: Dictionary = _ops[0]
 	var key: String = str(op.get("key", ""))
-	var remaining: int = MAX_TILE_OPERATIONS_PER_FRAME - _tile_ops_last_frame
-	if remaining <= 0:
-		return
 	var kind: String = str(op.get("kind", ""))
 	if kind == "apply":
 		if not _can_apply_chunk():
@@ -596,6 +702,8 @@ func _apply_chunk(data: Object, c: Vector2i, key: String) -> void:
 	if data == null:
 		return
 	_attach_plant_history_source(data)
+	# Terrain and overlays must see the same resident chunk on their first paint.
+	_active[key] = data
 	if _view != null and _view.has_method("apply_chunk"):
 		var ops: int = int(_view.call("apply_chunk", data))
 		var remaining: int = MAX_TILE_OPERATIONS_PER_FRAME - _tile_ops_last_frame
@@ -604,7 +712,6 @@ func _apply_chunk(data: Object, c: Vector2i, key: String) -> void:
 			push_warning("[ChunkStreamer] tile op budget exceeded: %d > %d" % [ops, remaining])
 		_tile_ops_last_frame += ops
 		_applied_this_frame += 1
-	_active[key] = data
 	_loaded_count += 1
 	# The resource overlay paints only cells that actually hold ore or a pile,
 	# so its ops are counted separately from the terrain budget above.
@@ -725,14 +832,30 @@ func get_surface_ore_at(world_tile: Vector2i) -> Dictionary:
 	var data_v: Variant = _active.get(CoordsScript.chunk_key(chunk), null)
 	if data_v == null:
 		return {"available": false}
-	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
+	return _surface_ore_from_chunk(data_v as Object, CoordsScript.world_to_local_tile(world_tile))
+
+
+func _surface_ore_from_chunk(data: Object, local: Vector2i) -> Dictionary:
 	return {
 		"available": true,
-		"ore_id": int((data_v as Object).call("get_surface_ore_id", local)),
-		"remaining": int((data_v as Object).call("get_surface_ore_remaining", local)),
-		"ground_id": int((data_v as Object).call("get_ground_ore_id", local)),
-		"ground_count": int((data_v as Object).call("get_ground_ore_count", local)),
+		"ore_id": int(data.call("get_surface_ore_id", local)),
+		"remaining": int(data.call("get_surface_ore_remaining", local)),
+		"ground_id": int(data.call("get_ground_ore_id", local)),
+		"ground_count": int(data.call("get_ground_ore_count", local)),
 	}
+
+
+## Fog has already checked bounds and live visibility. Sample the same
+## current active chunk once for all observed fields, without reusing this
+## snapshot across tiles or frames. Empty means unavailable, not empty terrain.
+func read_visible_fog_cell(world_tile: Vector2i) -> Array:
+	var chunk: Vector2i = CoordsScript.world_to_chunk(world_tile)
+	var data: Object = _active.get(CoordsScript.chunk_key(chunk), null) as Object
+	if data == null:
+		return []
+	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
+	return [data.get_tile(local), _surface_ore_from_chunk(data, local),
+		_plant_memory_from_chunk(data, local), _fauna_memory_from_chunk(data, world_tile)]
 
 
 ## Read-only ground item stacks for the HUD/verification path. `available=false`
@@ -748,7 +871,8 @@ func get_surface_ore_at(world_tile: Vector2i) -> Dictionary:
 ## never "nothing exists". `excluded_tiles` removes specific reserved piles
 ## without excluding every other pile of the same item type.
 func find_ground_stack(item_type_id: String, center: Vector2i,
-		max_chunk_radius: int = 3, excluded_tiles: Array = []) -> Dictionary:
+		max_chunk_radius: int = 3, excluded_tiles: Array = [],
+		accept: Callable = Callable()) -> Dictionary:
 	if not ItemTypesScript.is_valid_id(item_type_id):
 		return {}
 	var center_chunk: Vector2i = CoordsScript.world_to_chunk(center)
@@ -774,7 +898,7 @@ func find_ground_stack(item_type_id: String, center: Vector2i,
 				continue
 			var tile: Vector2i = origin + Vector2i(
 				cell % CoordsScript.CHUNK_SIZE, cell / CoordsScript.CHUNK_SIZE)
-			if excluded_tiles.has(tile):
+			if excluded_tiles.has(tile) or (accept.is_valid() and not bool(accept.call(tile))):
 				continue
 			var distance: int = maxi(absi(tile.x - center.x), absi(tile.y - center.y))
 			# Ties break on the tile, so two identical piles always resolve the
@@ -980,7 +1104,8 @@ func get_plant_at(world_tile: Vector2i) -> Dictionary:
 ## its item id supplied by the harvest plan, so a rejected stack write leaves
 ## the plant (and the world time) untouched. WILD still creates plant.material;
 ## BERRY_BUSH creates real food.berry stacks.
-func harvest_plant(world_tile: Vector2i, amount: float, now: float) -> Dictionary:
+func harvest_plant(world_tile: Vector2i, amount: float, now: float,
+		output_commit: Callable = Callable()) -> Dictionary:
 	var ctx: Dictionary = _active_chunk_context(world_tile)
 	if ctx.is_empty():
 		return {"ok": false, "reason": "chunk not active"}
@@ -989,7 +1114,7 @@ func harvest_plant(world_tile: Vector2i, amount: float, now: float) -> Dictionar
 	var commit: Callable = func(local: Vector2i, count: int, item_id: String) -> Dictionary:
 		return data.call("add_ground_items", local, item_id, count)
 	var result: Dictionary = PlantEcologyScript.harvest(
-		data, ctx["local"], amount, now, commit
+		data, ctx["local"], amount, now, output_commit if output_commit.is_valid() else commit
 	)
 	if bool(result.get("ok", false)):
 		_notify_new_plant_history_events(data, event_start)
@@ -1123,6 +1248,8 @@ func corrupt_area(world_tile: Vector2i, radius: int = 0, now: float = -1.0) -> D
 	var max_tile := Vector2i(world_tile.x + r, world_tile.y + r)
 	var first_chunk: Vector2i = CoordsScript.world_to_chunk(min_tile)
 	var last_chunk: Vector2i = CoordsScript.world_to_chunk(max_tile)
+	if not _allows_chunk(first_chunk) or not _allows_chunk(last_chunk):
+		return {"ok": false, "reason": "world_boundary"}
 
 	# Phase 1: resolve every affected chunk. Nothing is mutated yet.
 	var chunks: Array = []
@@ -1192,6 +1319,8 @@ func corrupt_area(world_tile: Vector2i, radius: int = 0, now: float = -1.0) -> D
 ## if we hold it, the saved record if the slot has one, and otherwise the
 ## deterministic generated chunk (which the caller must then persist).
 func _resolve_chunk_data(coord: Vector2i) -> Object:
+	if not _allows_chunk(coord):
+		return null
 	var key: String = CoordsScript.chunk_key(coord)
 	var active_v: Variant = _active.get(key, null)
 	if active_v != null:
@@ -1204,7 +1333,7 @@ func _resolve_chunk_data(coord: Vector2i) -> Object:
 		var saved: Object = _disk_provider.call("load_modified_chunk", key)
 		if saved != null:
 			return saved
-	return GeneratorScript.generate(coord)
+	return GeneratorScript.generate(coord, CoordsScript.SEED, {}, _generate_corruption)
 
 
 ## Hand a chunk that is not resident (not active, not cached) to the save
@@ -1218,6 +1347,18 @@ func _persist_ecology_chunk(data: Object) -> void:
 		return
 	if _disk_provider != null and _disk_provider.has_method("save_modified_chunk"):
 		_disk_provider.call("save_modified_chunk", data)
+
+
+var _simulation_key_order: Array = []
+
+## Membership rather than count alone: unload/apply can swap a key without
+## changing the active count. A new array also leaves in-flight readers alone.
+func _stable_simulation_keys() -> Array:
+	if _simulation_key_order.size() != _active.size() or not _active.has_all(_simulation_key_order):
+		var next: Array = _active.keys()
+		next.sort()
+		_simulation_key_order = next
+	return _simulation_key_order
 
 
 ## Advance the ecology of at most ECOLOGY_CHUNKS_PER_TICK active chunks to
@@ -1252,8 +1393,7 @@ func update_ecology(world_time: float) -> Dictionary:
 	if _active.is_empty() or not is_finite(world_time):
 		_ecology_last_stats = stats
 		return stats
-	var keys: Array = _active.keys()
-	keys.sort()
+	var keys: Array = _stable_simulation_keys()
 	var processed: int = 0
 	var scanned: int = 0
 	var history_budget: int = MAX_HISTORY_VIEW_SLICES_PER_TICK
@@ -1582,6 +1722,8 @@ func _tick_tree_chunk(data: Object, world_time: float, stats: Dictionary,
 ## written for that single cell.
 func tree_cell_anywhere(world_tile: Vector2i) -> Dictionary:
 	var coord: Vector2i = CoordsScript.world_to_chunk(world_tile)
+	if not _allows_chunk(coord):
+		return {"available": true, "tree_id": TreeTypesScript.TREE_NONE, "growth": 0, "mature": false, "corrupted": false}
 	var key: String = CoordsScript.chunk_key(coord)
 	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
 	var idx: int = local.y * CoordsScript.CHUNK_SIZE + local.x
@@ -1602,6 +1744,8 @@ func tree_cell_anywhere(world_tile: Vector2i) -> Dictionary:
 ## prepared for the chunk currently being ticked, so replayed slices see the
 ## neighbour at their own simulated time rather than at the replay's clock.
 func tree_cell_anywhere_at(world_tile: Vector2i, at_time: float) -> Dictionary:
+	if not _allows_chunk(CoordsScript.world_to_chunk(world_tile)):
+		return {"available": true, "tree_id": TreeTypesScript.TREE_NONE, "growth": 0, "mature": false, "corrupted": false}
 	if _tree_history == null:
 		return tree_cell_anywhere(world_tile)
 	return (_tree_history as Object).call("cell_at", world_tile, at_time) as Dictionary
@@ -1625,7 +1769,7 @@ func _tree_cell_of(chunk: Object, idx: int) -> Dictionary:
 ## clearing, same density roll.
 func _baseline_tree_cell(world_tile: Vector2i) -> Dictionary:
 	var world_seed: int = CoordsScript.SEED
-	if PlantEcologyScript.corruption_at(world_tile.x, world_tile.y, world_seed):
+	if _generate_corruption and PlantEcologyScript.corruption_at(world_tile.x, world_tile.y, world_seed):
 		return {"available": true, "tree_id": TreeTypesScript.TREE_NONE,
 			"growth": 0, "mature": false, "corrupted": true}
 	var terrain: int = GeneratorScript.tile_id_at_world(world_tile.x, world_tile.y, world_seed)
@@ -1671,7 +1815,7 @@ func _prepare_tree_history(data: Object) -> Object:
 			_tree_history = entry.get("view", null) as Object
 			return _tree_history
 		_tree_history_by_chunk.erase(key)
-	var view: Object = TreeHistoryViewScript.new(CoordsScript.SEED)
+	var view: Object = TreeHistoryViewScript.new(CoordsScript.SEED, _generate_corruption, _world_bounds)
 	for dy in range(-1, 2):
 		for dx in range(-1, 2):
 			view.call("add_chunk", _tree_origin_for(data.coord + Vector2i(dx, dy)))
@@ -1738,6 +1882,8 @@ func drain_trees_at(world_time: float, max_rounds: int = 4096) -> Dictionary:
 ## time-aware path is plant_cell_anywhere_at()/PlantHistoryView.
 func plant_cell_anywhere(world_tile: Vector2i) -> Dictionary:
 	var coord: Vector2i = CoordsScript.world_to_chunk(world_tile)
+	if not _allows_chunk(coord):
+		return {"species": PlantTypesScript.NONE, "biomass": 0.0, "corrupted": false}
 	var key: String = CoordsScript.chunk_key(coord)
 	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
 	var idx: int = local.y * CoordsScript.CHUNK_SIZE + local.x
@@ -1768,7 +1914,7 @@ func _plant_cell_of(chunk: Object, idx: int) -> Dictionary:
 ## species pick, same biomass roll.
 func _baseline_plant_cell(world_tile: Vector2i) -> Dictionary:
 	var world_seed: int = CoordsScript.SEED
-	if PlantEcologyScript.corruption_at(world_tile.x, world_tile.y, world_seed):
+	if _generate_corruption and PlantEcologyScript.corruption_at(world_tile.x, world_tile.y, world_seed):
 		return {"species": PlantTypesScript.NONE, "biomass": 0.0, "corrupted": true}
 	var terrain: int = GeneratorScript.tile_id_at_world(world_tile.x, world_tile.y, world_seed)
 	var species: int = PlantEcologyScript.baseline_species_at(world_tile.x, world_tile.y, terrain, world_seed)
@@ -1786,6 +1932,8 @@ func _baseline_plant_cell(world_tile: Vector2i) -> Dictionary:
 ## prepared for the chunk currently being ticked, so replayed slices see the
 ## neighbour at their own simulated time rather than at the replay's wall clock.
 func plant_cell_anywhere_at(world_tile: Vector2i, at_time: float) -> Dictionary:
+	if not _allows_chunk(CoordsScript.world_to_chunk(world_tile)):
+		return {"species": PlantTypesScript.NONE, "biomass": 0.0, "corrupted": false}
 	if _ecology_history == null:
 		return plant_cell_anywhere(world_tile)
 	return (_ecology_history as Object).call("cell_at", world_tile, at_time) as Dictionary
@@ -1833,6 +1981,8 @@ func _notify_new_plant_history_events(data: Object, start_index: int) -> void:
 ## Current saved chunk state for ecology checkpoints. Unloaded modified data is
 ## held in the ordinary bounded cache, so a checkpoint is not transient.
 func _plant_history_source_for(coord: Vector2i) -> Object:
+	if not _allows_chunk(coord):
+		return null
 	var key: String = CoordsScript.chunk_key(coord)
 	var data_v: Variant = _active.get(key, null)
 	if data_v == null:
@@ -1845,7 +1995,7 @@ func _plant_history_source_for(coord: Vector2i) -> Object:
 			_cache_chunk(key, data_v as Object)
 	if data_v != null:
 		return data_v as Object
-	var generated: Object = _cache_ecology_baseline(key, coord)
+	var generated := _get_ecology_baseline(key, coord)
 	var baseline: Object = ChunkDataScript.new(coord)
 	baseline.tiles = (generated.tiles as PackedByteArray).duplicate()
 	baseline.plant_type = (generated.plant_type as PackedByteArray).duplicate()
@@ -1875,7 +2025,7 @@ func _prepare_ecology_history(data: Object, target_cursor: float,
 	# Full temporal journals remain available for late wildlife observations.
 	# Replay deterministic origins with the existing bounded history budget;
 	# do not force neighbouring live cursors to a synthetic common checkpoint.
-	var view: Object = PlantHistoryViewScript.new(CoordsScript.SEED)
+	var view: Object = PlantHistoryViewScript.new(CoordsScript.SEED, _generate_corruption, _world_bounds)
 	for dy in range(-1, 2):
 		for dx in range(-1, 2):
 			view.call("add_chunk", _ecology_origin_for(data.coord + Vector2i(dx, dy)))
@@ -1929,30 +2079,45 @@ func _prepare_fauna_history(data: Object, target_cursor: float,
 	# A mixed neighbourhood (checkpointed, behind, or never observed) remains
 	# replayable from deterministic origins and complete event journals. Building
 	# the view does not alter any live plant or fauna cursor.
-	var view: Object = PlantHistoryViewScript.new(CoordsScript.SEED)
+	var view: Object = PlantHistoryViewScript.new(CoordsScript.SEED, _generate_corruption)
 	for dy in range(-1, 2):
 		for dx in range(-1, 2):
 			view.call("add_chunk", _ecology_origin_for(data.coord + Vector2i(dx, dy)))
 	_fauna_history_by_chunk[key] = {"view": view, "owner": data}
 	return view
 
+func _prepare_fauna_food_scan(owner_data: Object, owner_key: String, owner_coord: Vector2i) -> Callable:
+	# Lifetime is exactly one synchronous _find_food call, at one slice time.
+	# Earlier animals can graze and append history before a new scan starts.
+	return Callable(self, "_fauna_plant_at_at_time").bind(owner_data, owner_key, owner_coord, {})
+
+
 func _fauna_plant_at_at_time(world_tile: Vector2i, at_time: float,
-		owner_data: Object) -> Dictionary:
+		owner_data: Object, resident_owner_key: String = "",
+		resident_owner_coord: Vector2i = Vector2i.ZERO,
+		scan_history_gate: Variant = null) -> Dictionary:
 	var chunk: Vector2i = CoordsScript.world_to_chunk(world_tile)
-	var key: String = CoordsScript.chunk_key(chunk)
-	var data_v: Variant = _active.get(key, null)
-	if data_v == null:
-		data_v = _cached.get(key, null)
+	var data_v: Variant
+	if not resident_owner_key.is_empty() and chunk == resident_owner_coord:
+		# A synchronous fauna advance cannot unload its resident owner. Reuse the
+		# record lookup, never a cell result: each timed read still sees earlier bites.
+		data_v = owner_data
+	else:
+		var key: String = CoordsScript.chunk_key(chunk)
+		data_v = _active.get(key, null)
+		if data_v == null:
+			data_v = _cached.get(key, null)
 	if data_v == null:
 		return _fauna_plant_at(world_tile)
 	var live: Object = data_v as Object
-	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
+	var local: Vector2i = world_tile - CoordsScript.chunk_to_world_origin(chunk)
 	var idx: int = local.y * CoordsScript.CHUNK_SIZE + local.x
 	if idx < 0 or idx >= CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE:
 		return {}
-	if _fauna_live_plant_projection_is_current(live, idx, at_time):
+	if _fauna_live_plant_projection_is_current(live, idx, at_time, scan_history_gate):
 		return _fauna_live_plant_cell_at(live, idx, at_time)
-	var owner_key: String = CoordsScript.chunk_key(owner_data.coord)
+	var owner_key: String = resident_owner_key if not resident_owner_key.is_empty() \
+		else CoordsScript.chunk_key(owner_data.coord)
 	var entry_v: Variant = _fauna_history_by_chunk.get(owner_key, null)
 	if entry_v is Dictionary:
 		var view: Object = (entry_v as Dictionary).get("view", null) as Object
@@ -1965,16 +2130,13 @@ func _fauna_plant_at_at_time(world_tile: Vector2i, at_time: float,
 ## projection covers the requested time. A checkpoint does not make later live
 ## growth/spread valid for an earlier fauna slice.
 func _fauna_live_plant_projection_is_current(data: Object, idx: int,
-		at_time: float) -> bool:
+		at_time: float, scan_history_gate: Variant = null) -> bool:
 	if data == null or not is_finite(at_time) or at_time < 0.0 \
 			or idx < 0 or idx >= CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE:
 		return false
-	if data.has_method("has_unapplied_plant_history_events") \
-			and bool(data.call("has_unapplied_plant_history_events")):
-		return false
-	if data.has_method("has_applied_plant_history_event_after") \
-			and bool(data.call("has_applied_plant_history_event_after", at_time)):
-		return false
+	# Scalar rejection cannot certify a live cell, but can make the read-only
+	# pending/archive queries unnecessary. Historical cell_at still runs in
+	# the caller for every rejected live projection, in the same scan order.
 	var expected_cursor: float = floor(
 		at_time / PlantEcologyScript.SPREAD_INTERVAL) * PlantEcologyScript.SPREAD_INTERVAL
 	var live_cursor: float = maxf(0.0, float(data.get("plant_next_slice")))
@@ -1983,7 +2145,39 @@ func _fauna_live_plant_projection_is_current(data: Object, idx: int,
 			or float(data.plant_updated[idx]) > at_time + 0.0001:
 		return false
 	var checkpoint: float = float(data.get("plant_history_checkpoint_time"))
-	return checkpoint < 0.0 or at_time + 0.0001 >= checkpoint
+	if not (checkpoint < 0.0 or at_time + 0.0001 >= checkpoint):
+		return false
+	if scan_history_gate == null:
+		return _fauna_history_gate_allows_live(data, at_time)
+	var gates: Dictionary = scan_history_gate as Dictionary
+	var key: int = data.get_instance_id()
+	# 0/1: rejected/allowed. -1: actual archive pages (or an unfamiliar
+	# provider), for which the normal history gate still runs on every cell.
+	var known: int = int(gates.get(key, -2))
+	if known >= 0:
+		return known == 1
+	if known == -2:
+		var archive: Object = data.get("_plant_history_archive_source") as Object
+		if archive == null or (archive.has_method("event_count") and int(
+				archive.call("event_count", str(data.get("_plant_history_archive_key")))) == 0):
+			var allowed: bool = _fauna_history_gate_allows_live(data, at_time)
+			gates[key] = int(allowed)
+			return allowed
+		gates[key] = -1
+	return _fauna_history_gate_allows_live(data, at_time)
+
+
+# A scan can alter its replay shadows and archive LRU, but not the live
+# in-memory journal. Never reuse a cell result or a history view; cell_at still
+# advances and applies temporal events for each rejected candidate in order.
+func _fauna_history_gate_allows_live(data: Object, at_time: float) -> bool:
+	if data.has_method("has_unapplied_plant_history_events") \
+			and bool(data.call("has_unapplied_plant_history_events")):
+		return false
+	if data.has_method("has_applied_plant_history_event_after") \
+			and bool(data.call("has_applied_plant_history_event_after", at_time)):
+		return false
+	return true
 
 
 func _fauna_live_plant_cell_at(data: Object, idx: int, at_time: float) -> Dictionary:
@@ -2001,13 +2195,10 @@ func _fauna_live_plant_cell_at(data: Object, idx: int, at_time: float) -> Dictio
 
 
 func _ecology_origin_for(coord: Vector2i) -> Object:
+	if not _allows_chunk(coord):
+		return null
 	var key: String = CoordsScript.chunk_key(coord)
-	var baseline_v: Variant = _ecology_baseline_cache.get(key, null)
-	if baseline_v == null:
-		baseline_v = _cache_ecology_baseline(key, coord)
-	elif _ecology_baseline_cache.size() > 1:
-		_touch_ecology_baseline(key)
-	var baseline: Object = baseline_v as Object
+	var baseline := _get_ecology_baseline(key, coord)
 	# Build a t=0 origin from the deterministic generator. Later corruption
 	# and plant edits are replayed from the chunk's timestamped mutation journal;
 	# copying the current corruption array here would leak future events backward.
@@ -2034,11 +2225,23 @@ func _ecology_origin_for(coord: Vector2i) -> Object:
 	return origin
 
 
+## A deterministic origin and a projected history source use the same
+## read-only baseline. Do not generate it again if only the mutable projection
+## is missing; a hit also keeps the LRU order canonical.
+func _get_ecology_baseline(key: String, coord: Vector2i) -> Object:
+	var baseline: Object = _ecology_baseline_cache.get(key, null)
+	if baseline == null:
+		return _cache_ecology_baseline(key, coord)
+	if _ecology_baseline_cache.size() > 1:
+		_touch_ecology_baseline(key)
+	return baseline
+
+
 ## Store a freshly generated baseline and evict oldest-first once the bounded
 ## cache is full. The stored object is read-only: callers duplicate every array
 ## out of it, so regeneration is always identical to the generated original.
 func _cache_ecology_baseline(key: String, coord: Vector2i) -> Object:
-	var baseline: Object = GeneratorScript.generate(coord, CoordsScript.SEED)
+	var baseline: Object = GeneratorScript.generate(coord, CoordsScript.SEED, {}, _generate_corruption)
 	_ecology_baseline_cache[key] = baseline
 	_ecology_baseline_order.append(key)
 	while _ecology_baseline_order.size() > ECOLOGY_BASELINE_CACHE_LIMIT:
@@ -2064,24 +2267,21 @@ func debug_ecology_origin(coord: Vector2i) -> Object:
 
 
 ## Live plant observation for one world tile, encoded as the single integer
-## ExplorationState stores (species | mature<<4 | corrupted<<5). Returns -1 when
+## ExplorationState stores. Returns -1 when
 ## the chunk is not active: "not loaded" must not be recorded as "nothing there",
 ## otherwise a chunk streaming out would erase what the player just saw.
 func plant_memory_code(world_tile: Vector2i) -> int:
 	var ctx: Dictionary = _active_chunk_context(world_tile)
 	if ctx.is_empty():
 		return -1
-	var data: Object = ctx["data"]
-	var local: Vector2i = ctx["local"]
+	return _plant_memory_from_chunk(ctx["data"], ctx["local"])
+
+
+func _plant_memory_from_chunk(data: Object, local: Vector2i) -> int:
 	var species: int = int(data.call("get_plant_type", local))
 	var corrupted: bool = bool(data.call("is_corrupted", local))
 	var mature: bool = bool(data.call("is_plant_mature", local))
-	var code: int = species & 0x0F
-	if mature and species != PlantTypesScript.NONE:
-		code |= 0x10
-	if corrupted:
-		code |= 0x20
-	return code
+	return ExplorationScript.encode_plant(species, mature, corrupted)
 
 
 ## Drain the ecological catch-up for every active chunk at `world_time`.
@@ -2129,8 +2329,7 @@ func update_fauna(world_time: float) -> Dictionary:
 	if _active.is_empty() or not is_finite(world_time):
 		_fauna_last_stats = stats
 		return stats
-	var keys: Array = _active.keys()
-	keys.sort()
+	var keys: Array = _stable_simulation_keys()
 	var processed: int = 0
 	var scanned: int = 0
 	while processed < FAUNA_CHUNKS_PER_TICK and scanned < keys.size():
@@ -2236,6 +2435,10 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 					stats["history_budget_deferred"] = int(stats.get("history_budget_deferred", 0)) + 1
 					stats["backlog"] = int(stats.get("backlog", 0)) + 1
 					return
+	var owner_coord: Vector2i = data.coord
+	var owner_key: String = CoordsScript.chunk_key(owner_coord)
+	if _active.get(owner_key, null) != data:
+		owner_key = ""
 	var ctx: Dictionary = {
 		"seed": CoordsScript.SEED,
 		"terrain_at": _fauna_terrain_at,
@@ -2243,7 +2446,11 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 		"can_enter": _fauna_can_enter,
 		"can_enter_at_time": _fauna_can_enter_at_time,
 		"plant_at": _fauna_plant_at,
-		"plant_at_at_time": Callable(self, "_fauna_plant_at_at_time").bind(data),
+		"plant_at_at_time": Callable(self, "_fauna_plant_at_at_time").bind(data, owner_key, owner_coord),
+		# This bound callback can change historical cell state, but never receives
+		# this Dictionary. Only its identity is fixed within a food scan.
+		"_fixed_timed_food_scan": true,
+		"_prepare_fixed_timed_food_scan": Callable(self, "_prepare_fauna_food_scan").bind(data, owner_key, owner_coord),
 		"graze_at": Callable(self, "_fauna_graze_at").bind(data),
 	}
 	var result: Dictionary = FaunaEcologyScript.advance(
@@ -2566,7 +2773,10 @@ func fauna_memory_code(world_tile: Vector2i) -> int:
 	var ctx: Dictionary = _active_chunk_context(world_tile)
 	if ctx.is_empty():
 		return -1
-	var data: Object = ctx["data"]
+	return _fauna_memory_from_chunk(ctx["data"], world_tile)
+
+
+func _fauna_memory_from_chunk(data: Object, world_tile: Vector2i) -> int:
 	var animal: Dictionary = FaunaEcologyScript.animal_at(data, world_tile)
 	if animal.is_empty():
 		return 0
@@ -2584,6 +2794,20 @@ func fauna_memory_code(world_tile: Vector2i) -> int:
 ## The individual standing on one world tile, or {} when the chunk is not active
 ## or the cell is empty. Read-only world state; the fog controller is the only
 ## caller allowed to use it, and only inside the vision radius.
+## The player-facing controller owns visibility and arrival. The streamer
+## only changes active world state and refreshes both affected overlays.
+func harvest_wild_game_at(world_tile: Vector2i, expected_id: String) -> Dictionary:
+	var ctx: Dictionary = _active_chunk_context(world_tile)
+	if ctx.is_empty():
+		return {"ok": false}
+	var result := FaunaEcologyScript.harvest_wild_game(ctx["data"], world_tile, expected_id)
+	if bool(result.get("ok", false)):
+		_refresh_fauna_tile(world_tile)
+		if _ore_view != null and _ore_view.has_method("refresh_tile"):
+			_ore_view.call("refresh_tile", world_tile)
+	return result
+
+
 func fauna_at(world_tile: Vector2i) -> Dictionary:
 	var ctx: Dictionary = _active_chunk_context(world_tile)
 	if ctx.is_empty():
@@ -2821,10 +3045,30 @@ func _record_plant_view_ops() -> void:
 	_plant_last_erased_snapshot = erased_now
 
 
+## Keep append/update bounded even after a long idle camera session.
+func _record_frame_ops(tile_ops: int) -> void:
+	if _frame_ops_log.size() < FRAME_OPS_HISTORY_LIMIT:
+		_frame_ops_log.append(tile_ops)
+		return
+	_frame_ops_log[_frame_ops_head] = tile_ops
+	_frame_ops_head = (_frame_ops_head + 1) % FRAME_OPS_HISTORY_LIMIT
+
+
+func _frame_ops_in_order() -> Array[int]:
+	if _frame_ops_head == 0:
+		return _frame_ops_log.duplicate()
+	var ordered: Array[int] = []
+	ordered.resize(_frame_ops_log.size())
+	for i in ordered.size():
+		ordered[i] = _frame_ops_log[(_frame_ops_head + i) % FRAME_OPS_HISTORY_LIMIT]
+	return ordered
+
+
 func reset_tile_ops_stats() -> void:
 	_max_frame_ops = 0
 	_budget_exceeded_count = 0
 	_frame_ops_log.clear()
+	_frame_ops_head = 0
 
 
 func _count_kind(kind: String) -> int:
@@ -2860,7 +3104,7 @@ func get_tile_ops_stats() -> Dictionary:
 		"ore_erased_this_frame": _ore_erased_ops_this_frame,
 		"ore_set_total": _ore_set_ops,
 		"ore_erased_total": _ore_erased_ops,
-		"per_frame": _frame_ops_log.duplicate(),
+		"per_frame": _frame_ops_in_order(),
 	}
 
 
@@ -2894,6 +3138,7 @@ func get_debug_stats() -> Dictionary:
 		"ore_erased_ops_last_frame": _ore_erased_ops_this_frame,
 		"drain_enabled": _drain_enabled,
 		"generation_epoch": _generation_epoch,
+		"outdated_generated_cached": _outdated_generated_cached,
 		"stale_results_dropped": _stale_results_dropped,
 		"pinned_chunks": _pinned.size(),
 		"plant_overlay_attached": _plant_view != null,

@@ -22,6 +22,7 @@ const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
 const SurfaceOreScript = preload("res://scripts/world/surface_ore.gd")
+const ActiveContentScript = preload("res://scripts/rules/active_content.gd")
 const RegressionResultScript = preload("res://scripts/dev/regression_result.gd")
 
 const SLOT: String = "mvp03c_hud"
@@ -91,6 +92,7 @@ func _run_full() -> void:
 				str(DisplayServer.screen_get_size()), str(DisplayServer.window_get_size())])
 	_run_scene_checks()
 	_run_wording_checks()
+	_run_copper_inspection_checks()
 	_run_food_inspection_checks()
 	await _run_hud_checks()
 	await _run_storage_food_world_check()
@@ -266,6 +268,22 @@ func _run_wording_checks() -> void:
 		and PlayerTextScript.job_label({"job": "mine", "state": "working"}) == "Mining ore",
 		str(PlayerTextScript.job_label({"job": "build", "state": "working",
 			"building": "building:1", "building_type": "wood_wall"})))
+	_check("meal_travel_not_reported_as_eating",
+		PlayerTextScript.job_label({"job": "eat", "state": "moving to work",
+			"food_item": "food.meal"}) == "Going to get a meal", "live eat travel state")
+	_check("berry_travel_not_reported_as_eating",
+		PlayerTextScript.job_label({"job": "eat", "state": "moving to work",
+			"food_item": "food.berry"}) == "Going to get berries", "ground or pantry berries")
+	_check("dining_travel_and_eating_are_distinct",
+		PlayerTextScript.job_label({"job": "eat", "state": "moving to work",
+			"dining": true}) == "Going to eat at table"
+		and PlayerTextScript.job_label({"job": "eat", "state": "working",
+			"dining": true}) == "Eating at table", "same dining target, two stages")
+	_check("stationary_meal_and_berries_keep_eating_label",
+		PlayerTextScript.job_label({"job": "eat", "state": "working",
+			"food_item": "food.meal"}) == "Eating meal"
+		and PlayerTextScript.job_label({"job": "eat", "state": "working",
+			"food_item": "food.berry"}) == "Eating berries", "working eat state")
 	_check("manual_move_job_label_is_walking",
 		PlayerTextScript.job_label({"job": "", "state": "manual moving"}) == "Walking",
 		PlayerTextScript.job_label({"job": "", "state": "manual moving"}))
@@ -302,6 +320,41 @@ func _run_wording_checks() -> void:
 		PlayerTextScript.ground_line([{"item_type_id": "wood.log", "count": 0}]) == ""
 		and PlayerTextScript.ground_line([]) == "",
 		"no pile, no line")
+
+
+## Exercise the inspector card across the same content swaps used by new worlds.
+func _run_copper_inspection_checks() -> void:
+	const NOTE := "No recipe or building uses copper ore in this world."
+	var copper := {"kind": "ore", "visible": true, "ore_id": SurfaceOreScript.ORE_COPPER, "remaining": 3}
+	var iron := copper.merged({"ore_id": SurfaceOreScript.ORE_IRON}, true)
+	var fogged := copper.merged({"visible": false}, true)
+	var pile := {"kind": "item", "visible": true, "items": [{"item_type_id": ItemTypesScript.ID_COPPER_ORE, "count": 2}]}
+	var original_content := ActiveContentScript.swap({})
+	_check("copper_inspection_explains_no_use_in_base_world",
+		PlayerTextScript.inspection_lines(copper).contains(NOTE)
+		and PlayerTextScript.inspection_lines(pile).contains(NOTE), "visible copper vein and ground ore")
+	_check("copper_inspection_neither_leaks_fog_nor_changes_iron",
+		not PlayerTextScript.inspection_lines(fogged).contains(NOTE)
+		and not PlayerTextScript.inspection_lines(fogged).contains("Copper vein")
+		and not PlayerTextScript.inspection_lines(iron).contains(NOTE)
+		and not PlayerTextScript.inspection_lines(copper.merged({"remaining": 0}, true)).contains(NOTE),
+		"fogged or exhausted copper and visible iron")
+	# Only recipe inputs count; producing copper must not imply the player can use it.
+	ActiveContentScript.swap({"recipes": [{"id": "fixture.copper_output", "name": "Ore press",
+		"input": {"wood.log": 1}, "output": {"ore.copper": 1}, "seconds": 4.0}]})
+	_check("copper_output_does_not_count_as_a_use",
+		PlayerTextScript.inspection_lines(copper).contains(NOTE))
+	ActiveContentScript.swap({"recipes": [{"id": "fixture.copper_input", "name": "Copper press",
+		"input": {"ore.copper": 1}, "output": {"metal.iron": 1}, "seconds": 4.0}]})
+	_check("copper_consumer_in_active_mod_suppresses_no_use_note",
+		not PlayerTextScript.inspection_lines(copper).contains(NOTE)
+		and not PlayerTextScript.inspection_lines(pile).contains(NOTE))
+	ActiveContentScript.swap({})
+	LocaleScript.set_locale(LocaleScript.ZH, false)
+	_check("copper_note_refreshes_after_world_change_and_localizes",
+		PlayerTextScript.inspection_lines(copper).contains("当前世界没有使用铜矿石的配方或建筑。"))
+	LocaleScript.set_locale(LocaleScript.EN, false)
+	ActiveContentScript.swap(original_content)
 
 
 ## Prove that real gameplay handlers follow the same InputMap bindings
@@ -510,6 +563,65 @@ func _run_hud_checks() -> void:
 	_check("hud_summary_toolbar_strip_order",
 		summary.end.y <= tools.position.y and tools.end.y <= people.position.y,
 		"summary=%s toolbar=%s strip=%s" % [summary, tools, people])
+	# Combat shares the Architect slot beneath the dynamic colonist strip.
+	# Check actual settled rectangles in both supported player languages.
+	for locale: String in [LocaleScript.EN, LocaleScript.ZH]:
+		LocaleScript.set_locale(locale, false)
+		_hud.call("refresh_now")
+		await _wait_frames(4)
+		_hud.call("refresh_now")
+		await _wait_frames(2)
+		var combat: Control = _hud.get_node("CombatToolbar") as Control
+		var strip: Control = _hud.get_node("ColonistStripPanel") as Control
+		var management: Control = _hud.get_node("ManagementToolbar") as Control
+		var combat_rect: Rect2 = combat.get_global_rect()
+		var strip_rect: Rect2 = strip.get_global_rect()
+		_check("hud_combat_below_colonists_" + locale,
+			combat.visible and strip.visible and combat_rect.size.y > 0.0
+				and combat_rect.position.y >= strip_rect.end.y
+				and not combat_rect.intersects(management.get_global_rect()),
+			"combat=%s strip=%s" % [str(combat_rect), str(strip_rect)])
+	LocaleScript.set_locale(LocaleScript.EN, false)
+	_hud.call("refresh_now")
+	await _wait_frames(4)
+	# Real HUD entry and the controller's input boundary.
+	var map_camera_before: Vector2 = _controller.call("camera_position")
+	var map_zoom_before: float = _controller.call("camera_zoom")
+	var map_speed_before: float = _controller.call("player_simulation_speed")
+	_hud.call("_input", _input_test_key(KEY_M))
+	_check("map_opens_from_player_hud", bool(_hud.call("world_map_open")), "M opens map")
+	var map_wheel := InputEventMouseButton.new()
+	map_wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	map_wheel.pressed = true
+	_controller.call("_unhandled_input", map_wheel)
+	_controller.call("_unhandled_input", _input_test_key(KEY_B))
+	_check("map_blocks_world_zoom_and_build", is_equal_approx(float(_controller.call("camera_zoom")), map_zoom_before)
+		and not bool((_controller.call("architect_status") as Dictionary).get("active", false)),
+		"world input remains isolated")
+	_hud.call("_input", _input_test_key(KEY_ESCAPE))
+	_check("map_escape_restores_world_without_movement", not bool(_hud.call("world_map_open"))
+		and (_controller.call("camera_position") as Vector2).is_equal_approx(map_camera_before)
+		and is_equal_approx(float(_controller.call("player_simulation_speed")), map_speed_before),
+		"close does not change camera or speed")
+	# Exercise actual GUI dispatch: M is text in a focused identity name,
+	# not the map shortcut. Cancel without changing the saved profile.
+	if DisplayServer.get_name() != "headless":
+		_hud.call("toggle_roster")
+		_hud.call("_begin_rename")
+		await _wait_frames(2)
+		var rename_edit: LineEdit = _hud.get("_rename_edit") as LineEdit
+		var rename_ready: bool = bool(_hud.call("is_renaming")) and rename_edit.has_focus()
+		rename_edit.select_all()
+		var letter_m: InputEventKey = _input_test_key(KEY_M)
+		letter_m.unicode = 109
+		get_viewport().push_input(letter_m, true)
+		get_viewport().push_input(_input_test_key(KEY_M, false), true)
+		await _wait_frames(2)
+		_check("map_shortcut_preserves_identity_text_input", rename_ready
+			and rename_edit.text == "m" and not bool(_hud.call("world_map_open")),
+			"M remains text in the focused rename field")
+		_hud.call("_cancel_rename")
+		_hud.call("close_roster")
 	var pause_rect: Rect2 = _hud.call("time_control_button_rect", "pause")
 	var speed_one_rect: Rect2 = _hud.call("time_control_button_rect", "1x")
 	var speed_two_rect: Rect2 = _hud.call("time_control_button_rect", "2x")

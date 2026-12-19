@@ -77,6 +77,16 @@ func _initialize() -> void:
 	colony.move_monster(id, near)
 	runtime.tick(self, Rules.TICK_SECONDS)
 	_check("does not enter occupied spawn or pace", _tile(id) == near)
+	# A real visible asset introduced after a quiet tick must wake pursuit.
+	colony = Colony.new()
+	var seeded := colony.introduce_monster(row)
+	runtime.tick(self, Rules.TICK_SECONDS)
+	var settled := _tile(id)
+	var new_target := home + Vector2i.RIGHT * 3
+	var wall: Dictionary = colony.place_building("wood_wall", new_target)
+	runtime.tick(self, Rules.TICK_SECONDS)
+	_check("settled monster pursues a new exposed wall on the next tick",
+		seeded and settled == home and wall.get("ok", false) and _tile(id) == home + Vector2i.RIGHT)
 	print("[FRONTIER_RETURN_RESULT] checks=%d failures=%d" % [checks, failures])
 	quit(0 if failures == 0 else 1)
 
@@ -95,6 +105,9 @@ func colony_object() -> Object:
 
 func monster_is_visible(_tile_pos: Vector2i) -> bool:
 	return false
+
+func apply_structure_damage(id: String, amount: int) -> void:
+	colony.damage_building(id, amount)
 
 func is_tile_walkable(tile: Vector2i) -> bool:
 	return not blocked.has(tile)

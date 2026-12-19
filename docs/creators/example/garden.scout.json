@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "version": 1,
+  "default_enabled": false,
+  "provider": "visibility",
+  "id": "garden.scout",
+  "visibility": {
+    "shape": "diamond",
+    "radius": 6
+  }
+}

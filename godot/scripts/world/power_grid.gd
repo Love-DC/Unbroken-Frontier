@@ -101,6 +101,9 @@ static func evaluate_records(records: Array) -> Dictionary:
 		if record.get("state", "complete") == "blueprint":
 			continue
 
+		# An open isolator breaks this cell, not a separate path around it.
+		if BuildingTypesScript.is_power_isolator(type_id) and record.get("power_disabled", false) == true:
+			continue
 		if not conduit and supply == 0 and demand == 0:
 			continue
 
@@ -112,11 +115,15 @@ static func evaluate_records(records: Array) -> Dictionary:
 				if tile_owner.has(key):
 					return _empty_result("power footprints overlap at (%d,%d)" % [tile.x, tile.y])
 				tile_owner[key] = building_id
+		# An off load retains precisely the existing conductive footprint.
+		var switched_off: bool = BuildingTypesScript.can_switch_industrial_power(type_id) \
+			and record.get("power_disabled", false) == true
 		metadata_by_id[building_id] = {
 			"type": type_id,
 			"supply": supply,
-			"demand": demand,
+			"demand": 0 if switched_off else demand,
 			"conduit": conduit,
+			"switched_off": switched_off,
 		}
 
 	var visited: Dictionary = {}
@@ -182,6 +189,8 @@ static func evaluate_records(records: Array) -> Dictionary:
 				"component_supply": component_supply,
 				"component_demand": component_demand,
 			}
+			if bool(meta.get("switched_off", false)):
+				power_by_building[id]["switched_off"] = true
 			if load > 0:
 				powered[id] = enough
 				if enough:
