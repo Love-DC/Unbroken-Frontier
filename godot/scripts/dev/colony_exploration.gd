@@ -8954,6 +8954,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 						"label": tr("Resume plank reserve") if plank_reserve == "plank_reserve_stop" else \
 							(tr("Resume meal reserve") if reserve else ("Resume batch" if left > 0 else "Produce continuously")),
 						"intent": "resume_batch" if left > 0 else "continuous", "building_id": building_id})
+				var last_batch := _finish_current_alternate_offer(building_id)
+				if not last_batch.is_empty():
+					actions.append({"id": "finish_current_alternate", "offer": last_batch,
+						"label": tr("Finish current batch, then stop")})
 				var discard := _paused_batch_discard_offer(building_id, tile)
 				if not discard.is_empty():
 					actions.append({"id": "discard_paused_batch", "offer": discard,
@@ -9576,6 +9580,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_industrial_drill_once"] = action.get("offer", {})
 		elif str(action.get("id", "")).begins_with("industrial_power_"):
 			_context_target["offered_industrial_power_building"] = str(action.get("building_id", ""))
+		elif str(action.get("id", "")) == "finish_current_alternate":
+			_context_target["offered_finish_current_alternate"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "discard_paused_batch":
 			_context_target["offered_discard_paused_batch"] = action.get("offer", {})
 		elif str(action.get("id", "")).begins_with("alternate_recipe:") \
@@ -9728,6 +9734,15 @@ func execute_context_action(action_id: String) -> Dictionary:
 		if shown.is_empty() or shown != _drill_once_offer(str(shown.site)):
 			return {"ok": false, "error": tr("The drill order changed. Open the menu again.")}
 		return command_selected_industrial(str(shown.site), true)
+	if action_id == "finish_current_alternate":
+		var offer: Dictionary = _context_target.get("offered_finish_current_alternate", {})
+		_context_target = {}
+		if not offer.is_empty() and offer == _finish_current_alternate_offer(str(offer.site)) \
+				and bool(colony.call("finish_current_alternate", str(offer.site), str(offer.recipe), int(offer.left))):
+			return {"ok": true, "error": ""}
+		var changed := tr("Production order changed. Open the menu again.")
+		show_toast(changed)
+		return {"ok": false, "error": changed}
 	if action_id == "discard_paused_batch":
 		var batch: Dictionary = _context_target.get("offered_discard_paused_batch", {})
 		_context_target = {}
@@ -14295,6 +14310,20 @@ func _command_set_meal_reserve(building_id: String) -> Dictionary:
 		return {"ok": false, "error": "The stove cannot use reserve cooking"}
 	_failed_targets.erase("produce:%s" % building_id)
 	return {"ok": true, "error": ""}
+
+
+func _finish_current_alternate_offer(site: String) -> Dictionary:
+	if colony == null or scheduler == null or site.is_empty() \
+			or not bool(colony.call("can_finish_current_alternate", site)) \
+			or not _building_visible(colony.call("get_building", site)) or not _selected_meal_at(site).is_empty():
+		return {}
+	var owner := str(scheduler.call("owner_of", "produce:" + site))
+	var assignment: Dictionary = _auto_assignments.get(owner, {})
+	for named: String in ["named_alternate_meal", "named_iron", "named_authored_batch"]:
+		if assignment.has(named):
+			return {}
+	return {"site": site, "recipe": str(colony.call("production_recipe_of", site)),
+		"left": int(colony.call("production_remaining", site))}
 
 
 func _paused_batch_discard_offer(id: String, tile: Vector2i) -> Dictionary:
