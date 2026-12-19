@@ -4073,11 +4073,17 @@ func _haul_candidates(ids: Array) -> Array:
 				var delivery_owner := str(scheduler.call("owner_of", deliver_key))
 				if player_busy.has(carrier) and delivery_owner != carrier:
 					continue
-				if work_settings.is_enabled(carrier, WorkSettings.JOB_HAULING):
-					has_hauler = true
 				if delivery_owner != "":
+					# A real in-flight delivery remains first in line.
+					has_hauler = true
 					blueprint_reserved_carriers[carrier] = true
 					continue
+				# Stock can substitute for a backpack which the dispatcher
+				# cannot use right now (rest, another order or hunger).
+				if _is_busy(carrier) or colony.should_seek_food(carrier):
+					continue
+				if work_settings.is_enabled(carrier, WorkSettings.JOB_HAULING):
+					has_hauler = true
 				blueprint_reserved_carriers[carrier] = true
 				out.append({
 					"key": deliver_key, "probe_key": "haul:%08d" % offset,
@@ -4223,10 +4229,10 @@ func _stockpile_holds_source(tile: Vector2i) -> bool:
 
 
 func _stockpile_item_allowed(item: String) -> bool:
-	return item in [ItemTypesScript.ID_WOOD_LOG, FoodConfigScript.FOOD_ITEM_ID]
+	return item in [ItemTypesScript.ID_WOOD_LOG, FoodConfigScript.FOOD_ITEM_ID, ItemTypesScript.ID_FOOD_RAW_MEAT]
 
 
-## The ground itself determines a cell's role. An empty cell accepts either
+## The ground itself determines a cell's role. An empty cell accepts a
 ## supported item; a nonempty cell accepts only that physical item's type.
 ## There is no second inventory, saved policy, or mixing at delivery time.
 func _stockpile_intake(tile: Vector2i) -> Dictionary:
@@ -4279,7 +4285,7 @@ func _append_stockpile_candidates(out: Array, ids: Array, reserved_tiles: Dictio
 		var intake := _stockpile_intake(tile)
 		if intake.is_empty() or int(intake.room) <= 0:
 			continue
-		for item: String in [ItemTypesScript.ID_WOOD_LOG, FoodConfigScript.FOOD_ITEM_ID]:
+		for item: String in [ItemTypesScript.ID_WOOD_LOG, FoodConfigScript.FOOD_ITEM_ID, ItemTypesScript.ID_FOOD_RAW_MEAT]:
 			if intake.item not in ["", item]:
 				continue
 			_append_stockpile_item_offer(out, ids, reserved_tiles.get(item, []), reserved_carriers,
@@ -4303,14 +4309,14 @@ func _append_stockpile_item_offer(out: Array, ids: Array, excluded: Array, reser
 		return
 	var stack: Dictionary = _streamer.call("find_ground_stack", item, tile, HAUL_SEARCH_CHUNK_RADIUS, excluded,
 		func(source: Vector2i) -> bool:
-			return _stockpile_can_take_source(source, item) and (item != FoodConfigScript.FOOD_ITEM_ID \
+			return _stockpile_can_take_source(source, item) and (item == ItemTypesScript.ID_WOOD_LOG \
 				or scheduler.owner_of(_ground_pickup_key(source)) == ""))
 	if stack.is_empty():
 		return
 	var source: Vector2i = stack.tile
-	# Berries use the same physical claim as manual pickup and the stove.
+	# Non-wood uses the same physical claim as manual pickup.
 	# Keep the existing original wood claim and blueprint coordination.
-	var key := _ground_pickup_key(source) if item == FoodConfigScript.FOOD_ITEM_ID \
+	var key := _ground_pickup_key(source) if item != ItemTypesScript.ID_WOOD_LOG \
 		else "stockpile:pickup:%d,%d" % [source.x, source.y]
 	out.append({"key": key, "job": WorkSettings.JOB_HAULING, "work_kind": "pickup", "tile": source,
 		"item": item, "needs_empty_cargo": true, "stockpile_destination": tile})
@@ -5485,6 +5491,7 @@ func work_report() -> Array:
 		rows.append({
 			"index": i,
 			"id": id,
+			"display_name": _resident_display_name(id),
 			# Issue #52: the card and the roster both name the shared identity this
 			# colonist belongs to, so "why is it not mining" has a visible answer.
 			"profile_id": work_profile_of(id),
@@ -7466,6 +7473,59 @@ func _execute_mark_nearby_ripe_berries() -> Dictionary:
 
 ## Pure query: builds action descriptors without claiming a target, moving a
 ## colonist, changing a reservation or touching ChunkData/ColonyState.
+## First manual hunt: use a real visible animal and the same approach,
+## replacement and reservation behavior as other named field work.
+func _wild_hunt_offer(tile: Vector2i) -> Dictionary:
+	var resident := selected_colonist_id()
+	if resident.is_empty() or selected_colonist_ids().size() != 1 \
+			or _selected == null or colony == null or scheduler == null \
+			or tile_state(tile) != ExplorationScript.VISIBLE:
+		return {}
+	if not bool(colony.call("is_alive", resident)) or bool(_selected.get("incapacitated")) \
+			or bool(colony.call("should_seek_food", resident)) or _combat_orders.has(resident) \
+			or str(_selected.get("work_kind")) in ["eat", "emergency_forage"]:
+		return {}
+	var animal := fauna_info(tile)
+	if not bool(animal.get("mature", false)) or int(animal.get("species", 0)) != FaunaTypesScript.HERBIVORE:
+		return {}
+	var animal_id := str(animal.get("id", ""))
+	if animal_id.is_empty():
+		return {}
+	var key := "hunt:" + animal_id
+	if not str(scheduler.call("owner_of", key)).is_empty():
+		return {}
+	var origin: Vector2i = _selected.call("world_tile")
+	var plan := _plan_adjacent(origin, tile, WORK_APPROACH_PROBES, WORK_PATH_BUDGET)
+	if not bool(plan.get("ok", false)):
+		return {}
+	return {"actor": resident, "animal": animal_id, "tile": tile, "key": key, "plan": plan}
+
+
+func _execute_wild_hunt() -> Dictionary:
+	var shown: Dictionary = _context_target.get("offered_hunt_wildlife", {})
+	_context_target = {}
+	if shown.is_empty():
+		return {"ok": false, "error": tr("Hunt target changed")}
+	var latest := _wild_hunt_offer(shown.tile)
+	if latest.is_empty() or latest.actor != shown.actor or latest.animal != shown.animal:
+		return {"ok": false, "error": tr("Hunt target changed")}
+	var plan: Dictionary = latest.plan
+	var goal: Vector2i = plan.goal
+	var actor: Object = _selected
+	var path: Array = plan.path
+	if path.is_empty() and actor.call("world_tile") == goal:
+		path = [goal]
+	if not bool(actor.call("command_work_path", path, ExplorationScript.tile_center_world(goal),
+			goal, "hunt", latest.tile, "", "", WORK_PATH_BUDGET, "manual")):
+		return {"ok": false, "error": tr("Hunt target changed")}
+	_detach_auto(actor, "manual hunt")
+	if not _claim_manual(latest.actor, latest.key):
+		actor.call("stop")
+		return {"ok": false, "error": tr("Hunt target changed")}
+	_clear_walk_waypoints(latest.actor, false)
+	return {"ok": true, "error": ""}
+
+
 func context_actions_for_target(target: Dictionary) -> Dictionary:
 	var actions: Array = []
 	var notes: Array = []
@@ -7482,6 +7542,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		return {"target": target.duplicate(true), "actions": actions, "notes": notes}
 
 	var actor_id: String = selected_colonist_id()
+	if kind not in ["colonist", "building", "monster"]:
+		var hunt := _wild_hunt_offer(tile)
+		if not hunt.is_empty():
+			actions.append({"id": "hunt_wildlife", "offer": hunt, "label": tr("Hunt this wild animal")})
 	if kind == "tile" and _can_convert_stockpile_to_farm(tile):
 		actions.append({"id": "stockpile_to_farm", "label": tr("Convert empty storage square to berry field")})
 	if kind == "colonist":
@@ -7802,15 +7866,17 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				var cancel_iron := _named_plank_cancel_offer(building_id, tile, "named_iron_ticket")
 				if not cancel_iron.is_empty():
 					actions.append({"id": "cancel_selected_shared_iron", "offer": cancel_iron,
-						"label": tr("Cancel this resident's iron task")})
-				var iron := _named_iron_order(building_id, actor_id, tile)
+						"label": (tr("Cancel personal iron task and pause this order") if bool(cancel_iron.get("fresh_single", false))
+							else tr("Cancel this resident's iron task"))})
+				var fresh_iron := not production_order_enabled(building_id)
+				var iron := _named_iron_order(building_id, actor_id, tile, fresh_iron)
 				if not iron.is_empty() and not _named_iron_trip(iron).is_empty():
 					var worker: Dictionary = colony.call("population_member", actor_id)
 					var worker_name := str(worker.get("name", actor_id))
 					if worker_name.strip_edges().is_empty():
 						worker_name = actor_id
-					actions.append({"id": "selected_shared_iron", "offer": iron,
-						"label": tr("Assign next existing iron ingot to %s") % worker_name})
+					actions.append({"id": "start_selected_single_iron" if fresh_iron else "selected_shared_iron", "offer": iron,
+						"label": (tr("Smelt one iron ingot with %s") if fresh_iron else tr("Assign next existing iron ingot to %s")) % worker_name})
 				if production_order_enabled(building_id):
 					actions.append({"id": "production_toggle",
 						"label": "Pause production order", "intent": "pause", "building_id": building_id})
@@ -8047,7 +8113,9 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 	_context_target = hit
 	var payload := context_actions_for_target(hit)
 	for action: Dictionary in (payload.get("actions", []) as Array):
-		if str(action.get("id", "")) == "mark_ground_berry_stockpile":
+		if str(action.get("id", "")) == "hunt_wildlife":
+			_context_target["offered_hunt_wildlife"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "mark_ground_berry_stockpile":
 			_context_target["offered_mark_ground_berry_stockpile"] = true
 		elif str(action.get("id", "")) == "remove_stockpile_cell":
 			_context_target["offered_remove_stockpile_cell"] = true
@@ -8068,6 +8136,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_cancel_selected_shared_plank"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "cancel_selected_shared_iron":
 			_context_target["offered_cancel_selected_shared_iron"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "start_selected_single_iron":
+			_context_target["offered_start_selected_single_iron"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "selected_shared_iron":
 			_context_target["offered_selected_shared_iron"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "start_selected_single_plank":
@@ -8241,6 +8311,8 @@ func _right_click_at_screen(screen_pos: Vector2, shift: bool = false) -> void:
 func execute_context_action(action_id: String) -> Dictionary:
 	if _context_target.is_empty():
 		return {"ok": false, "error": "no context target"}
+	if action_id == "hunt_wildlife":
+		return _execute_wild_hunt()
 	if action_id in ["portrait_camera_follow", "portrait_camera_unfollow"]:
 		return _execute_portrait_camera_follow(action_id)
 	if action_id == "bed_preference":
@@ -8363,6 +8435,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_cancel_named_plank()
 	if action_id == "cancel_selected_shared_iron":
 		return _execute_cancel_named_plank(true)
+	if action_id == "start_selected_single_iron":
+		return _execute_named_iron(true)
 	if action_id == "selected_shared_iron":
 		return _execute_named_iron()
 	if action_id == "start_selected_single_plank":
@@ -8670,6 +8744,9 @@ func execute_context_action(action_id: String) -> Dictionary:
 func _on_work_cycle_finished(colonist: Node, tile: Vector2i) -> void:
 	if colonist == null or not is_instance_valid(colonist):
 		return
+	if str(colonist.get("work_kind")) == "hunt":
+		_apply_wild_hunt_cycle(colonist, tile)
+		return
 	if str(colonist.get("work_kind")) == "sow_fetch":
 		if str(colonist.get("work_source")) == "manual":
 			_apply_manual_farm_seed_fetch(colonist, tile)
@@ -8777,6 +8854,27 @@ func _fail_work_target(colonist: Object, reason: String, charge: bool = true) ->
 func _is_adjacent_to(here: Vector2i, target: Vector2i) -> bool:
 	var delta: Vector2i = here - target
 	return maxi(absi(delta.x), absi(delta.y)) == 1
+
+
+func _apply_wild_hunt_cycle(colonist: Node, tile: Vector2i) -> void:
+	var id := str(colonist.get("stable_id"))
+	var key := str(_manual_claims.get(id, ""))
+	var landed := false
+	if key.begins_with("hunt:") and str(colonist.get("work_source")) == "manual" \
+			and scheduler != null and str(scheduler.call("owner_of", key)) == id \
+			and colony != null and bool(colony.call("is_alive", id)) \
+			and _is_adjacent_to(colonist.call("world_tile"), tile) \
+			and tile_state(tile) == ExplorationScript.VISIBLE and _streamer != null:
+		var result: Dictionary = _streamer.call("harvest_wild_game_at", tile, key.trim_prefix("hunt:"))
+		landed = bool(result.get("ok", false))
+	_release_manual(id)
+	colonist.call("cancel_work")
+	if landed:
+		fog.call("refresh_visible")
+	var message := tr("Wild game harvested: raw meat is on the ground") if landed else tr("Hunt target changed")
+	_note(id, message)
+	if selected_colonist_ids().has(id):
+		show_toast(message)
 
 
 func _apply_mining_cycle(colonist: Node, tile: Vector2i) -> void:
@@ -12438,6 +12536,10 @@ func _named_plank_order(workshop: String, id: String, tile: Vector2i, fresh := f
 
 
 func _production_resident_name(id: String) -> String:
+	return _resident_display_name(id)
+
+
+func _resident_display_name(id: String) -> String:
 	if id.is_empty() or colony == null:
 		return id
 	var worker: Dictionary = colony.call("population_member", id)
@@ -12476,7 +12578,7 @@ func _named_production_trip(order: Dictionary, visible_sources_only: bool = fals
 
 ## Specify one worker for an already-running finite iron batch, without
 ## changing the bill, consuming ore in the menu or displacing a live worker.
-func _named_iron_order(workshop: String, id: String, tile: Vector2i) -> Dictionary:
+func _named_iron_order(workshop: String, id: String, tile: Vector2i, fresh := false) -> Dictionary:
 	if id.is_empty() or selected_colonist_ids() != [id] or _load_failed \
 			or colony == null or scheduler == null or work_settings == null \
 			or workshop.is_empty() or tile_state(tile) != ExplorationScript.VISIBLE:
@@ -12488,7 +12590,12 @@ func _named_iron_order(workshop: String, id: String, tile: Vector2i) -> Dictiona
 			or not str(scheduler.call("owner_of", "produce:" + workshop)).is_empty():
 		return {}
 	var remaining := int(colony.call("production_remaining", workshop))
-	if remaining <= 0 or not production_order_enabled(workshop):
+	var progress := float(colony.call("production_progress", workshop))
+	if fresh:
+		# A paused order (including continuous or partially worked) must not be replaced.
+		if production_order_enabled(workshop) or remaining != 0 or progress != 0.0:
+			return {}
+	elif remaining <= 0 or not production_order_enabled(workshop):
 		return {}
 	var actor := _colonist_by_id(id)
 	if not is_instance_valid(actor) or bool(actor.get("incapacitated")) \
@@ -12519,17 +12626,27 @@ func _named_iron_trip(order: Dictionary) -> Dictionary:
 	return trip
 
 
-func _execute_named_iron() -> Dictionary:
+func _execute_named_iron(fresh := false) -> Dictionary:
 	var snapshot := _context_target
 	_context_target = {}
-	var offer: Dictionary = snapshot.get("offered_selected_shared_iron", {})
+	var slot := "offered_start_selected_single_iron" if fresh else "offered_selected_shared_iron"
+	var offer: Dictionary = snapshot.get(slot, {})
 	if not offer.is_empty():
 		var id := str(offer.actor_id)
-		var live := _named_iron_order(str(offer.workshop), id, snapshot.get("tile", Vector2i.ZERO))
+		var live := _named_iron_order(str(offer.workshop), id, snapshot.get("tile", Vector2i.ZERO), fresh)
 		if live == offer:
 			var trip := _named_iron_trip(live)
-			if not trip.is_empty() and _assign_work(_colonist_by_id(id), id, trip):
+			var actor := _colonist_by_id(id)
+			if not trip.is_empty() and _assign_work(actor, id, trip):
 				var fixed := offer.duplicate()
+				if fresh:
+					var started := command_set_production(str(offer.workshop), true, 1)
+					if not started.get("ok", false):
+						actor.call("stop")
+						_release_auto(actor)
+						return started
+					fixed["remaining"] = 1
+					fixed["fresh_single"] = true
 				fixed["source"] = str(trip.get("storage", ""))
 				_named_plank_ticket += 1
 				_auto_assignments[id]["named_iron_ticket"] = _named_plank_ticket
@@ -12603,7 +12720,12 @@ func _named_plank_cancel_offer(workshop: String, tile: Vector2i,
 			or str(actor.get("work_building_id")) != workshop \
 			or str(actor.get("work_kind")) not in ["produce", "produce_fetch"]:
 		return {}
-	return {"actor": id, "workshop": workshop, "ticket": ticket}
+	var offer := {"actor": id, "workshop": workshop, "ticket": ticket}
+	var fixed: Dictionary = trip.get("named_iron", {})
+	if ticket_key == "named_iron_ticket" and bool(fixed.get("fresh_single", false)) \
+			and int(colony.call("production_remaining", workshop)) == 1:
+		offer["fresh_single"] = true
+	return offer
 
 
 func _execute_cancel_named_plank(iron: bool = false) -> Dictionary:
@@ -12615,6 +12737,10 @@ func _execute_cancel_named_plank(iron: bool = false) -> Dictionary:
 	if offer.is_empty() or _named_plank_cancel_offer(offer.workshop, tile, ticket_key) != offer:
 		return {"ok": false, "error": tr("Iron ingot order or available ore changed. Open the menu again.") if iron
 			else tr("Plank order changed. Open the menu again.")}
+	if iron and bool(offer.get("fresh_single", false)):
+		# A bill created for this worker must not silently dispatch to someone else.
+		# Pausing preserves any credited work and carried ore.
+		return command_set_production(str(offer.workshop), false)
 	var actor := _colonist_by_id(str(offer.actor))
 	# Stop this transient assignment only. The bill, credited work and each
 	# physical ledger (including the former worker's backpack) stay as-is.
@@ -13442,8 +13568,11 @@ func _apply_haul_cycle(colonist: Node, tile: Vector2i) -> void:
 			_fail_work_target(colonist, "stockpile drop refused", false)
 			return
 		colonist.call("cancel_work")
-		_release_auto(colonist, "wood delivered to stockpile" if carried_item == ItemTypesScript.ID_WOOD_LOG
-			else "berries delivered to stockpile")
+		var delivered_note := "wood delivered to stockpile" if carried_item == ItemTypesScript.ID_WOOD_LOG \
+			else "berries delivered to stockpile"
+		if carried_item == ItemTypesScript.ID_FOOD_RAW_MEAT:
+			delivered_note = tr("Raw meat delivered to stockpile")
+		_release_auto(colonist, delivered_note)
 		return
 	var building_id: String = str(colonist.get("work_building_id"))
 	if building_id == "":

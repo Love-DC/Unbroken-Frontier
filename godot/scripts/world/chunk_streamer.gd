@@ -2709,6 +2709,20 @@ func _fauna_memory_from_chunk(data: Object, world_tile: Vector2i) -> int:
 ## The individual standing on one world tile, or {} when the chunk is not active
 ## or the cell is empty. Read-only world state; the fog controller is the only
 ## caller allowed to use it, and only inside the vision radius.
+## The player-facing controller owns visibility and arrival. The streamer
+## only changes active world state and refreshes both affected overlays.
+func harvest_wild_game_at(world_tile: Vector2i, expected_id: String) -> Dictionary:
+	var ctx: Dictionary = _active_chunk_context(world_tile)
+	if ctx.is_empty():
+		return {"ok": false}
+	var result := FaunaEcologyScript.harvest_wild_game(ctx["data"], world_tile, expected_id)
+	if bool(result.get("ok", false)):
+		_refresh_fauna_tile(world_tile)
+		if _ore_view != null and _ore_view.has_method("refresh_tile"):
+			_ore_view.call("refresh_tile", world_tile)
+	return result
+
+
 func fauna_at(world_tile: Vector2i) -> Dictionary:
 	var ctx: Dictionary = _active_chunk_context(world_tile)
 	if ctx.is_empty():
