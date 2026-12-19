@@ -6384,6 +6384,21 @@ func _enqueue_group_walk_waypoint(ids: Array[String], anchor: Vector2i) -> int:
 	return added
 
 
+## Read-only HUD summary for the existing selected group. The active leg and
+## actual destination tiles are deliberately not included.
+func selected_group_walk_queue_counts() -> Dictionary:
+	var ids := selected_colonist_ids()
+	if ids.size() < 2:
+		return {}
+	var counts: Dictionary = {}
+	var any_waiting := false
+	for id in ids:
+		var amount := (_walk_waypoints.get(id, []) as Array).size()
+		counts[id] = amount
+		any_waiting = any_waiting or amount > 0
+	return {"counts": counts, "capacity": MAX_PENDING_WALK_WAYPOINTS} if any_waiting else {}
+
+
 func _owns_queued_walk(actor: Object, id: String) -> bool:
 	return is_instance_valid(actor) and _active_walk_waypoints.has(id) \
 		and bool(actor.get("has_move_target")) and not bool(actor.get("has_work_target")) \
