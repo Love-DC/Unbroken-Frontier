@@ -8018,8 +8018,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				var type_id := str(target.get("type", ""))
 				var using_alternate := RecipeTypesScript.is_alternate_for(recipe, type_id)
 				if using_alternate and type_id == BuildingTypesScript.TYPE_WOOD_COOKSTOVE:
-					var named := _named_alternate_offer(building_id, actor_id, tile)
-					if not named.is_empty():
+					var named := _named_alternate_offer(building_id, actor_id, tile, true)
+					if named.has("ingredient_feedback"):
+						notes.append(str(named.ingredient_feedback))
+					elif not named.is_empty():
 						actions.append({"id": "selected_alternate_meal", "offer": named,
 							"label": tr("Assign next batch of %s to %s") % [
 								tr(RecipeTypesScript.alternative_name(recipe)), production_worker_name]})
@@ -13366,7 +13368,7 @@ func _execute_cancel_named_plank(iron: bool = false) -> Dictionary:
 
 # Assign an already enabled single batch; never commission a new bill or
 # preempt work. Use carried ingredients or one visible, fully stocked cabinet.
-func _named_alternate_offer(workshop: String, id: String, tile: Vector2i) -> Dictionary:
+func _named_alternate_offer(workshop: String, id: String, tile: Vector2i, explain_ingredients := false) -> Dictionary:
 	if colony == null or scheduler == null or id.is_empty() or workshop.is_empty() \
 			or tile_state(tile) != ExplorationScript.VISIBLE \
 			or str(building_at(tile).get("id", "")) != workshop:
@@ -13384,22 +13386,23 @@ func _named_alternate_offer(workshop: String, id: String, tile: Vector2i) -> Dic
 		return offered
 	var item := RecipeTypesScript.input_item(recipe)
 	var need := RecipeTypesScript.input_count(recipe)
+	var ingredient := PlayerTextScript.item_name(item) if explain_ingredients else ""
 	var source := ""
 	for storage: String in _storages_holding(item, true):
 		if _free_stock(storage, item) < need:
 			continue
 		if not source.is_empty():
-			return {}
+			return {"ingredient_feedback": tr("Several visible stores can supply %d × %s. Have the resident carry the full batch.") % [need, ingredient]} if explain_ingredients else {}
 		source = storage
 	if source.is_empty():
-		return {}
+		return {"ingredient_feedback": tr("The resident needs %d × %s. Carry the full batch or supply one visible store.") % [need, ingredient]} if explain_ingredients else {}
 	var preview := preview_selected_meal_trip(workshop, id, true)
 	var sample: Dictionary = preview.get("sample", {})
 	var room: Dictionary = colony.call("can_accept_cargo", id, item, need)
 	if sample.get("work_kind") != "produce_fetch" or sample.get("storage") != source \
 			or sample.get("item") != item or int(sample.get("count", 0)) != need \
 			or int(room.get("accepted", 0)) != need:
-		return {}
+		return {"ingredient_feedback": tr("The resident cannot fetch %d × %s for this batch. Carry the full batch or clear the route.") % [need, ingredient]} if explain_ingredients else {}
 	offered["source"] = source
 	offered["source_tile"] = sample.tile
 	offered["item"] = item
