@@ -81,10 +81,25 @@ func _run_slice() -> bool:
 	}, 1)
 	var early: Dictionary = Ecology.animal_at(data, fast_female)
 	var late: Dictionary = Ecology.animal_at(data, slow_female)
+	if not (int(stats.get("slices", 0)) == 1 and Ecology.count(data) == 4 and int(stats.get("paired", 0)) == 0
+		and float(early.get("age", 0.0)) == 59.0 + Ecology.SLICE_SECONDS and early.get("age") == late.get("age")
+		and Ecology.is_mature(early) and not Ecology.is_mature(late)):
+		return false
+	# The first early animal to be updated cannot pair with its still-young
+	# partner; the second cannot select an animal already updated this slice.
+	# They are both eligible at the start of the next slice.
+	stats = Ecology.advance(data, Ecology.SLICE_SECONDS * 2.0, 13, {
+		"plant_at": _food, "graze_at": _graze,
+	}, 1)
+	early = Ecology.animal_at(data, fast_female)
+	late = Ecology.animal_at(data, slow_female)
+	var early_mate: Dictionary = Ecology.animal_at(data, fast_female + Vector2i.RIGHT)
 	return int(stats.get("slices", 0)) == 1 and Ecology.count(data) == 4 and int(stats.get("paired", 0)) == 1 and (
-		float(early.get("age", 0.0)) == 59.0 + Ecology.SLICE_SECONDS and early.get("age") == late.get("age")
+		float(early.get("age", 0.0)) == 59.0 + Ecology.SLICE_SECONDS * 2.0 and early.get("age") == late.get("age")
 		and Ecology.is_mature(early) and not Ecology.is_mature(late)
 		and int(early.get("phase", -1)) == Types.PHASE_BREEDING and int(late.get("phase", -1)) == Types.PHASE_IDLE
+		and str(early.get("partner", "")) == str(early_mate.get("id", "?"))
+		and str(early_mate.get("partner", "")) == str(early.get("id", "?"))
 	)
 
 
