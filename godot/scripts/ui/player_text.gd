@@ -47,10 +47,13 @@ const Recipes := preload("res://scripts/world/recipe_types.gd")
 const Buildings := preload("res://scripts/world/building_types.gd")
 const WorldContent := preload("res://scripts/rules/active_content.gd")
 
-static var _copper_recipes: Array
-static var _copper_buildings: Array
-static var _copper_has_use := false
-static var _copper_catalog_checked := false
+const MATERIAL_USE_DISPLAY_LIMIT := 3
+
+static var _material_recipes: Array
+static var _material_buildings: Array
+static var _material_production_sites := {}
+static var _material_construction_sites := {}
+static var _material_catalog_checked := false
 ## The five ordinary work categories, in the order the identity editor cycles
 ## them with J. Only these take priorities: eating, resting and health are needs,
 ## not jobs (SDD-01 §3.5).
@@ -768,25 +771,66 @@ static func _recovery_hint(target: Dictionary) -> String:
 	return _t("Rest and food needs for recovery are met.")
 
 
-## Inspect refreshes repeatedly. Recompute only when the active world swaps its
-## content catalog. Locked but registered buildings/recipes do count as uses.
-static func _copper_ore_has_use() -> bool:
-	if (_copper_catalog_checked and is_same(_copper_recipes, WorldContent.recipes)
-			and is_same(_copper_buildings, WorldContent.buildings)):
-		return _copper_has_use
-	_copper_catalog_checked = true
-	_copper_recipes = WorldContent.recipes
-	_copper_buildings = WorldContent.buildings
-	_copper_has_use = false
+## Cache reference IDs, not localized labels or current availability. Refresh
+## only when the active recipe/building arrays are swapped, not each HUD frame.
+static func _refresh_material_uses() -> void:
+	if (_material_catalog_checked and is_same(_material_recipes, WorldContent.recipes)
+			and is_same(_material_buildings, WorldContent.buildings)):
+		return
+	_material_catalog_checked = true
+	_material_recipes = WorldContent.recipes
+	_material_buildings = WorldContent.buildings
+	_material_production_sites = {}
+	_material_construction_sites = {}
 	for recipe_id: String in Recipes.all_ids():
-		if Recipes.input_of(recipe_id).has(Items.ID_COPPER_ORE):
-			_copper_has_use = true
-			return true
+		var station := Recipes.building_of(recipe_id)
+		if Buildings.is_placeable(station):
+			_index_material_uses(_material_production_sites, Recipes.input_of(recipe_id), station)
 	for building_id: String in Buildings.placeable_types():
-		if Buildings.build_materials(building_id).has(Items.ID_COPPER_ORE):
-			_copper_has_use = true
-			return true
-	return false
+		_index_material_uses(_material_construction_sites, Buildings.build_materials(building_id), building_id)
+
+
+static func _index_material_uses(index: Dictionary, bill: Dictionary, type_id: String) -> void:
+	for item: String in bill:
+		var sites: Array = index.get(item, [])
+		if sites.size() < MATERIAL_USE_DISPLAY_LIMIT and not sites.has(type_id):
+			sites.append(type_id)
+			index[item] = sites
+
+
+static func _material_use_labels(sites: Array) -> String:
+	var names: PackedStringArray = []
+	for type_id: String in sites:
+		names.append(building_name(type_id))
+	return ", ".join(names)
+
+
+static func _material_use_lines(item: String) -> Array[String]:
+	_refresh_material_uses()
+	var result: Array[String] = []
+	var production: Array = _material_production_sites.get(item, [])
+	var construction: Array = _material_construction_sites.get(item, [])
+	if not production.is_empty():
+		result.append(_t("Production uses include: %s") % _material_use_labels(production))
+	if not construction.is_empty():
+		result.append(_t("Construction uses include: %s") % _material_use_labels(construction))
+	if result.is_empty() and item == Items.ID_COPPER_ORE:
+		result.append(_t("No recipe or building uses copper ore in this world."))
+	return result
+
+
+## A mixed pile already lists its contents. Do not imply every item has the
+## same uses or fill the inspection card with an unbounded combined list.
+static func _single_pile_material(items: Array) -> String:
+	var material := ""
+	for item: Dictionary in items:
+		var id: String = item.get("item_type_id", "")
+		if id.is_empty() or int(item.get("count", 0)) <= 0:
+			continue
+		if material != "" and id != material:
+			return ""
+		material = id
+	return material
 
 
 static func inspection_lines(target: Dictionary) -> String:
@@ -848,6 +892,19 @@ static func inspection_lines(target: Dictionary) -> String:
 							var missing := int(bed_room.get("area", 0)) - int(bed_room.get("roof_count", 0))
 							if missing > 0:
 								lines.append(_t("No bed shelter bonus: uncovered room squares: %d") % missing)
+				if target.has("bench_research"):
+					var research: Array = target["bench_research"]
+					if research.is_empty():
+						lines.append(_t("No research assigned to this bench"))
+					for study: Dictionary in research:
+						var activity := "Assigned here: %s — %s (%d%%)"
+						match str(study.get("stage", "")):
+							"working":
+								activity = "Researching here: %s — %s (%d%%)"
+							"moving":
+								activity = "Heading here to research: %s — %s (%d%%)"
+						lines.append(_t(activity) % [str(study.get("name", "")),
+							tech_name(str(study.get("tech", ""))), int(study.get("percent", 0))])
 				if str(target.get("type", "")) == Buildings.TYPE_DEEP_DRILLER:
 					var next_ore := str(target.get("drill_target_item", ""))
 					if bool(target.get("drill_out_of_ore", false)):
@@ -911,18 +968,17 @@ static func inspection_lines(target: Dictionary) -> String:
 		"item":
 			var items: Array = target.get("items", [])
 			lines.append(ground_line(items))
-			for item: Dictionary in items:
-				if item.get("item_type_id") == Items.ID_COPPER_ORE and int(item.get("count", 0)) > 0:
-					if not _copper_ore_has_use():
-						lines.append(_t("No recipe or building uses copper ore in this world."))
-					break
+			var material := _single_pile_material(items)
+			if material != "":
+				lines.append_array(_material_use_lines(material))
 		"ore":
-			var copper := int(target.get("ore_id", 0)) == OreKinds.ORE_COPPER
+			var ore_id := int(target.get("ore_id", 0))
+			var ore_name := _t("Copper vein") if ore_id == OreKinds.ORE_COPPER else _t("Iron vein")
 			var remaining := int(target.get("remaining", 0))
-			var ore_name := _t("Copper vein") if copper else _t("Iron vein")
 			lines.append(_t("%s   %d left") % [ore_name, remaining])
-			if copper and remaining > 0 and not _copper_ore_has_use():
-				lines.append(_t("No recipe or building uses copper ore in this world."))
+			var material := Items.ore_item_id(ore_id)
+			if remaining > 0 and material != "":
+				lines.append_array(_material_use_lines(material))
 		"tree":
 			var growth := int(target.get("growth", 0))
 			lines.append(_t("Tree   growth %d") % growth)

@@ -288,6 +288,8 @@ Not mature enough to fell for logs.,Not mature enough to fell for logs.,这棵�
 Iron vein,Iron vein,铁矿脉,鐵礦脈,Veine de fer
 Copper vein,Copper vein,铜矿脉,銅礦脈,Veine de cuivre
 No recipe or building uses copper ore in this world.,No recipe or building uses copper ore in this world.,当前世界没有使用铜矿石的配方或建筑。,目前世界沒有使用銅礦石的配方或建築。,Aucune recette ni aucun bâtiment n’utilise le minerai de cuivre dans ce monde.
+Production uses include: %s,Production uses include: %s,可用于生产：%s,可用於生產：%s,Utilisations en production : %s
+Construction uses include: %s,Construction uses include: %s,可用于建造：%s,可用於建造：%s,Utilisations en construction : %s
 %s   %d left,%s   %d left,%s   剩余 %d,%s   剩餘 %d,%s   %d restants
 Mine,Mine,采矿,採礦,Extraire
 Pick up,Pick up,拾取,拾取,Ramasser
@@ -844,3 +846,15 @@ Animal hunger: %d/100,Animal hunger: %d/100,动物饥饿：%d/100,動物飢餓�
 Animal hunger: %d/100 (severe),Animal hunger: %d/100 (severe),动物饥饿：%d/100（严重）,動物飢餓：%d/100（嚴重）,Faim de l’animal : %d/100 (sévère)
 Breeding cycle active,Breeding cycle active,正在繁殖,正在繁殖,Cycle de reproduction en cours
 Open production work for %s,Open production work for %s,打开%s的生产分工,開啟%s的生產分工,Ouvrir les tâches de production de %s
+No research assigned to this bench,No research assigned to this bench,这张研究台没有分配研究,這張研究台未分配研究,Aucune recherche affectée à cette table
+Assigned here: %s — %s (%d%%),Assigned here: %s — %s (%d%%),已安排%s在此研究%s（%d%%）,已安排%s在此研究%s（%d%%）,%s est affecté ici : %s (%d%%)
+Researching here: %s — %s (%d%%),Researching here: %s — %s (%d%%),%s正在此研究%s（%d%%）,%s正在此研究%s（%d%%）,%s recherche ici : %s (%d%%)
+Heading here to research: %s — %s (%d%%),Heading here to research: %s — %s (%d%%),%s正前来研究%s（%d%%）,%s正前來研究%s（%d%%）,%s se dirige ici pour étudier %s (%d%%)
+Resume automatic planting on this square,Resume automatic planting on this square,恢复本格自动播种,恢復本格自動播種,Reprendre les semis automatiques sur cette case
+Pause automatic planting on this square,Pause automatic planting on this square,暂停本格自动播种,暫停本格自動播種,Mettre en pause les semis automatiques sur cette case
+This farm square or its planting policy changed,This farm square or its planting policy changed,这格农田或其播种设置已变更,這格農田或其播種設定已變更,La parcelle ou ses paramètres de semis ont changé
+Fetch %d planks from storage for this blueprint,Fetch %d planks from storage for this blueprint,从仓库取%d块木板给这张蓝图,從倉庫取%d塊木板給這張藍圖,Récupérer %d planches en réserve pour ce plan
+Cancel this plank delivery,Cancel this plank delivery,取消此次木板运送,取消這次木板運送,Annuler cette livraison de planches
+Plank delivery canceled. Blueprint and cargo unchanged.,Plank delivery canceled. Blueprint and cargo unchanged.,已取消木板运送，蓝图和手上材料未变。,已取消木板運送，藍圖和手持材料未變。,Livraison annulée. Plan et charge inchangés.
+Fetching planks for this blueprint,Fetching planks for this blueprint,正在为这张蓝图取木板,正在為這張藍圖取木板,Récupère des planches pour ce plan
+Queue 4 batches of %s,Queue 4 batches of %s,排单：进行4批%s,排單：進行4批%s,Programmer 4 lots de %s
