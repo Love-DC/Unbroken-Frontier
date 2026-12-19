@@ -591,10 +591,14 @@ func building_interact_tile(building_id: String) -> Vector2i:
 	return BuildingTypesScript.interact_tile(str(record.get("type", "")), building_origin(building_id))
 
 
-## These nonblocking furniture types already share the finished-floor layer.
-## Either plan may be placed first; neither owns the other layer's lifecycle.
+## These nonblocking fixtures can share the floor layer even while it is
+## unfinished. Neither layer owns the other's construction or removal.
 func floor_can_share_furniture_type(type_id: String) -> bool:
-	return type_id in [BuildingTypesScript.TYPE_WOOD_BED, BuildingTypesScript.TYPE_WOOD_CHAIR]
+	return type_id in [
+		BuildingTypesScript.TYPE_WOOD_BED,
+		BuildingTypesScript.TYPE_WOOD_CHAIR,
+		BuildingTypesScript.TYPE_POWER_CONDUIT,
+	]
 
 
 ## Placement gate. Kept separate from place_building() so a UI can preview
