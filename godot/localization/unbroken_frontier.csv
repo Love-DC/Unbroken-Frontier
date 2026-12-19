@@ -748,6 +748,9 @@ Going to collect berries for planting,Going to collect berries for planting,前�
 Going to plant berry bush,Going to plant berry bush,前往播种浆果灌木,前往播種漿果灌木,En route pour semer un arbuste à baies
 Cancel this resident's plank task,Cancel this resident's plank task,取消这位居民的木板派工,取消這位居民的木板派工,Annuler la tâche de planche de cette personne
 Eat one carried %s,Eat one carried %s,吃一份随身携带的%s,吃一份隨身攜帶的%s,Manger une portion de %s transportée
+"Eat carried %s at this seat","Eat carried %s at this seat","在这个座位吃随身携带的%s","在這個座位吃隨身攜帶的%s","Manger à cette place le %s transporté"
+"The resident, carried food or dining seat changed. Open the menu again.","The resident, carried food or dining seat changed. Open the menu again.","居民、随身食物或餐椅已变化，请重新打开菜单。","居民、隨身食物或餐椅已變化，請重新開啟選單。","Le résident, son repas ou la chaise a changé. Rouvrez le menu."
+"Dining seat changed. Carried food kept.","Dining seat changed. Carried food kept.","餐椅已变化，随身食物已保留。","餐椅已變化，隨身食物已保留。","La chaise a changé. Le repas transporté est conservé."
 The resident or carried food changed. Open the menu again.,The resident or carried food changed. Open the menu again.,居民或随身食物已变化。请重新打开菜单。,居民或隨身食物已變化。請重新打開選單。,La personne ou sa nourriture a changé. Rouvrez le menu.
 Make one plank with %s,Make one plank with %s,让%s制作一块木板,讓%s製作一塊木板,Confier une planche à %s
 %s will make one plank,%s will make one plank,%s将制作一块木板,%s將製作一塊木板,%s va fabriquer une planche

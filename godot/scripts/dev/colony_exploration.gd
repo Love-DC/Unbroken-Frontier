@@ -3035,6 +3035,41 @@ func _execute_carried_food_order() -> Dictionary:
 	return {"ok": false, "error": tr("The resident or carried food changed. Open the menu again.")}
 
 
+## A player route to eat existing cargo. Showing this offer creates no order.
+func _chosen_dining_food_offer(chair_id: String, seat: Vector2i, resident: String) -> Dictionary:
+	var actor := _colonist_by_id(resident)
+	if not is_instance_valid(actor):
+		return {}
+	var here: Vector2i = actor.call("world_tile")
+	var food := _carried_food_order_offer(resident, here)
+	if food.is_empty() or not _dining_chair_available(chair_id, seat, resident, actor):
+		return {}
+	food["chair"] = chair_id
+	food["seat"] = seat
+	return food
+
+
+func _execute_chosen_dining_food() -> Dictionary:
+	var offer: Dictionary = _context_target.get("offered_chosen_dining_food", {})
+	_context_target = {}
+	var changed := tr("The resident, carried food or dining seat changed. Open the menu again.")
+	if offer.is_empty() or _chosen_dining_food_offer(str(offer.chair), offer.seat, str(offer.resident)) != offer:
+		return {"ok": false, "error": changed}
+	var resident := str(offer.resident)
+	var seat: Vector2i = offer.seat
+	var plan := _plan_direct(offer.tile, seat, FoodConfigScript.FOOD_PATH_BUDGET)
+	if not bool(plan.get("ok", false)):
+		return {"ok": false, "error": tr("There is no route to that target")}
+	var chair_id := str(offer.chair)
+	if not _assign_food(_colonist_by_id(resident), resident, {"key": "eat:chair:" + chair_id,
+			"tile": seat, "plan": plan, "food_item": offer.item, "carried": true,
+			"cargo_identity": offer.cargo_identity}):
+		return {"ok": false, "error": changed}
+	_food_targets[resident]["dining"] = true
+	_food_targets[resident]["chosen_chair"] = chair_id
+	return {"ok": true, "error": ""}
+
+
 ## A named ground meal uses the regular food reservation, exact physical group,
 ## and normal eating cycle. Nothing is picked up when the order is placed.
 func _ground_meal_stacks(tile: Vector2i, item: String = FoodConfigScript.MEAL_ITEM_ID) -> Array:
@@ -3156,6 +3191,18 @@ func _assign_food(colonist: Object, colonist_id: String, sample: Dictionary) -> 
 	return true
 
 
+## Both the automatic and chosen-seat paths share the live chair claim gate.
+func _dining_chair_available(chair_id: String, seat: Vector2i, resident: String, actor: Object) -> bool:
+	if colony == null or scheduler == null or chair_id.is_empty() \
+			or str(building_at(seat).get("id", "")) != chair_id \
+			or tile_state(seat) != ExplorationScript.VISIBLE \
+			or not bool(colony.call("is_dining_seat", seat)):
+		return false
+	var occupant: Object = _colonist_on_tile(seat, true)
+	return (occupant == null or occupant == actor) \
+		and not bool(scheduler.call("is_claimed_by_other", "eat:chair:" + chair_id, resident))
+
+
 ## After taking one real food item, prefer a reachable unclaimed chair beside a
 ## table. If no such seat exists or the worker already carries a different item,
 ## the normal eat-at-source path remains available.
@@ -3167,17 +3214,9 @@ func _begin_dining_trip(actor: Node, id: String, item: String) -> bool:
 	for chair_v in colony.call("buildings_of_type", BuildingTypesScript.TYPE_WOOD_CHAIR):
 		var chair_id: String = str(chair_v)
 		var seat: Vector2i = colony.call("building_origin", chair_id)
-		if here.distance_squared_to(seat) > 144 or not bool(colony.call("is_dining_seat", seat)):
+		if here.distance_squared_to(seat) > 144 or not _dining_chair_available(chair_id, seat, id, actor):
 			continue
-		if tile_state(seat) != ExplorationScript.VISIBLE:
-			continue
-		var occupant: Object = _colonist_on_tile(seat, true)
-		if occupant != null and occupant != actor:
-			continue
-		var key: String = "eat:chair:" + chair_id
-		if bool(scheduler.call("is_claimed_by_other", key, id)):
-			continue
-		candidates.append({"key": key, "tile": seat, "distance": here.distance_squared_to(seat)})
+		candidates.append({"key": "eat:chair:" + chair_id, "tile": seat, "distance": here.distance_squared_to(seat)})
 	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return a["distance"] < b["distance"])
 	var inaccessible_room_cells: Dictionary = {}
@@ -3222,6 +3261,13 @@ func _begin_dining_trip(actor: Node, id: String, item: String) -> bool:
 ## An interrupted trip leaves the meal in cargo. A demolished chair does not
 ## destroy food or prevent the colonist from eating on the spot.
 func _apply_carried_food_cycle(actor: Node, id: String, tile: Vector2i, target: Dictionary) -> void:
+	var chosen := str(target.get("chosen_chair", ""))
+	if not chosen.is_empty() and (not _dining_chair_available(chosen, tile, id, actor) \
+			or str(scheduler.call("owner_of", "eat:chair:" + chosen)) != id):
+		var reason := "Dining seat changed. Carried food kept."
+		_fail_work_target(actor, reason, false)
+		show_toast(tr(reason))
+		return
 	var item: String = str(target.get("food_item", ""))
 	var cargo: Dictionary = colony.call("cargo_of", id)
 	var exact_stack := str(target.get("cargo_identity", ""))
@@ -8469,6 +8515,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				var label: String = tr("Block wild animals at this door") if bool(passage.open) \
 					else tr("Allow wild animals through this door")
 				actions.append({"id": "wildlife_door_passage", "label": label, "offer": passage})
+		if str(building.get("type", "")) == BuildingTypesScript.TYPE_WOOD_CHAIR:
+			var dining := _chosen_dining_food_offer(building_id, tile, actor_id)
+			if not dining.is_empty():
+				actions.append({"id": "chosen_dining_food", "offer": dining,
+					"label": tr("Eat carried %s at this seat") % PlayerTextScript.item_name(str(dining.item))})
 		if str(building.get("type", "")) == BuildingTypesScript.TYPE_WOOD_BED:
 			var preference := _bed_preference_offer(building_id)
 			if not preference.is_empty():
@@ -9254,6 +9305,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_give_food"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "cooked_meal_preference":
 			_context_target["offered_cooked_meal_preference"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "chosen_dining_food":
+			_context_target["offered_chosen_dining_food"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "eat_own_food":
 			_context_target["offered_eat_own_food"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "rest_here":
@@ -9549,6 +9602,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_give_food()
 	if action_id == "cooked_meal_preference":
 		return _execute_cooked_meal_preference()
+	if action_id == "chosen_dining_food":
+		return _execute_chosen_dining_food()
 	if action_id == "eat_own_food":
 		return _execute_carried_food_order()
 	if action_id == "drop_own_carried_stack":
