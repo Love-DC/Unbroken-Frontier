@@ -1145,39 +1145,27 @@ static func _find_food(data: Object, pos: Vector2i, species: int, ctx: Dictionar
 		slice_time: float = -1.0) -> Dictionary:
 	var radius: int = TypesScript.activity_radius(species)
 	var bite: float = TypesScript.bite_biomass(species)
-	# The live streamer owns its scan context and its callback does not receive
-	# or rewrite that context. Resolve the callable only for this synchronous
-	# scan; do not hold a cell result or a history view between any reads.
-	var direct: Callable = Callable()
-	if bool(ctx.get("_fixed_timed_food_scan", false)) and slice_time >= 0.0:
-		var timed: Variant = ctx.get("plant_at_at_time", null)
-		if timed is Callable and (timed as Callable).is_valid():
-			direct = timed as Callable
-			var prepare: Variant = ctx.get("_prepare_fixed_timed_food_scan", null)
-			if prepare is Callable and (prepare as Callable).is_valid():
-				var scoped: Variant = (prepare as Callable).call()
-				if scoped is Callable and (scoped as Callable).is_valid():
-					direct = scoped as Callable
-	var use_direct: bool = direct.is_valid()
+	# A production reader lasts one scan and observes every cell, even
+	# after a winner was found. Other providers can change between calls.
+	var prepare: Callable = ctx.get("_prepare_fixed_timed_food_scan", Callable())
+	var rows: Callable = prepare.call() if slice_time >= 0.0 and prepare.is_valid() else Callable()
 	var best: Dictionary = {}
-	var best_distance: int = 0
+	var best_distance: int = radius + 1
 	for dy in range(-radius, radius + 1):
+		var edible := PackedByteArray()
+		if rows.is_valid():
+			edible = rows.call(pos + Vector2i(-radius, dy), 2 * radius + 1, slice_time, bite)
 		for dx in range(-radius, radius + 1):
 			var tile := Vector2i(pos.x + dx, pos.y + dy)
-			var info: Dictionary
-			if use_direct:
-				var observed: Variant = direct.call(tile, slice_time)
-				info = observed as Dictionary if observed is Dictionary else {}
+			if not edible.is_empty():
+				if edible[dx + radius] == 0:
+					continue
 			else:
-				info = _plant_at(data, ctx, tile, slice_time)
-			if info.is_empty():
-				continue
-			if bool(info.get("corrupted", false)):
-				continue
-			if int(info.get("species", PlantTypesScript.NONE)) == PlantTypesScript.NONE:
-				continue
-			if float(info.get("biomass", 0.0)) < bite:
-				continue
+				var info := _plant_at(data, ctx, tile, slice_time)
+				if info.is_empty() or bool(info.get("corrupted", false)) \
+						or int(info.get("species", PlantTypesScript.NONE)) == PlantTypesScript.NONE \
+						or float(info.get("biomass", 0.0)) < bite:
+					continue
 			var distance: int = maxi(absi(dx), absi(dy))
 			if best.is_empty() or distance < best_distance or (distance == best_distance and _world_before(tile, best["world"] as Vector2i)):
 				best = {"world": tile, "distance": distance}

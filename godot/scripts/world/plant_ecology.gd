@@ -73,6 +73,8 @@ const MAX_SPREADS_PER_SLICE: int = 2
 ## Stride through the 1024 cells. 29 is odd, so the walk visits distinct cells
 ## before repeating and does not favour one row.
 const SPREAD_STRIDE: int = 29
+const SEED_RADIUS: int = 3
+static var _seed_rings: Array[PackedInt32Array] = _build_seed_rings()
 
 
 ## --- deterministic hashing ------------------------------------------------
@@ -301,6 +303,19 @@ static func catch_up(data: Object, now: float) -> Dictionary:
 	var corruption: PackedByteArray = data.corruption
 	var flags: PackedByteArray = data.plant_flags
 	var definitions := TypesScript.table()
+	# Index by the byte stored in plant_type. Keep the original double
+	# precision through the maturity test, even for fractional mod settings.
+	var maxima := PackedFloat64Array()
+	var rates := PackedFloat64Array()
+	var thresholds := PackedFloat64Array()
+	maxima.resize(256)
+	rates.resize(256)
+	thresholds.resize(256)
+	for id: int in definitions:
+		var definition: Dictionary = definitions[id]
+		maxima[id] = definition.max_biomass
+		rates[id] = definition.regrow_rate
+		thresholds[id] = definition.mature_biomass
 	var amounts: PackedFloat32Array = data.plant_biomass
 	var updated: PackedFloat32Array = data.plant_updated
 	var repaired := false
@@ -320,8 +335,7 @@ static func catch_up(data: Object, now: float) -> Dictionary:
 		if (flags[idx] & TypesScript.FLAG_ROOTS) == 0:
 			# No roots: the patch cannot recover, whatever the elapsed time.
 			continue
-		var definition: Dictionary = definitions.get(species, {})
-		var maximum := float(definition.get("max_biomass", 0.0))
+		var maximum: float = maxima[species]
 		var biomass: float = amounts[idx]
 		if biomass >= maximum:
 			continue
@@ -329,8 +343,8 @@ static func catch_up(data: Object, now: float) -> Dictionary:
 		var elapsed: float = now - last
 		if elapsed <= 0.0:
 			continue
-		var threshold := float(definition.get("mature_biomass", 0.0))
-		var next_biomass: float = minf(maximum, biomass + float(definition.get("regrow_rate", 0.0)) * elapsed)
+		var threshold: float = thresholds[species]
+		var next_biomass: float = minf(maximum, biomass + rates[species] * elapsed)
 		if next_biomass - biomass < 0.001:
 			continue
 		amounts[idx] = next_biomass
@@ -486,6 +500,44 @@ static func try_establish(data: Object, target: Vector2i, slice_index: int, esta
 	}
 
 
+## Row-major order within a Chebyshev ring is ascending local cell ID.
+## These offsets are independent of the current world's species table.
+static func _build_seed_rings() -> Array[PackedInt32Array]:
+	var rings: Array[PackedInt32Array] = []
+	for radius in range(1, SEED_RADIUS + 1):
+		var offsets := PackedInt32Array()
+		for dy in range(-radius, radius + 1):
+			for dx in range(-radius, radius + 1):
+				if maxi(absi(dx), absi(dy)) == radius:
+					offsets.append(dy * CHUNK_SIZE + dx)
+		rings.append(offsets)
+	return rings
+
+
+## With no external reads, the first valid cell wins both tie breaks.
+static func _local_mature_source(data: Object, center: int, terrain: int) -> Dictionary:
+	var types: PackedByteArray = data.plant_type
+	var amounts: PackedFloat32Array = data.plant_biomass
+	var corruption: PackedByteArray = data.corruption
+	var definitions := TypesScript.table()
+	var distance := 0
+	for offsets in _seed_rings:
+		distance += 1
+		for offset in offsets:
+			var idx: int = center + offset
+			var species: int = types[idx]
+			if species == TypesScript.NONE or corruption[idx] != 0:
+				continue
+			var definition: Dictionary = definitions.get(species, {})
+			if distance > int(definition.get("seed_range", 0)):
+				continue
+			if amounts[idx] < float(definition.mature_biomass):
+				continue
+			if float(definition.suitability.get(terrain, 0.0)) > 0.0:
+				return {"idx": idx, "species": species, "distance": distance}
+	return {}
+
+
 ## Nearest mature plant that can seed this terrain, inside its own seed range.
 ## Ties break on a stable source id, so two identical worlds always pick the
 ## same source (no random jitter).
@@ -499,10 +551,15 @@ static func try_establish(data: Object, target: Vector2i, slice_index: int, esta
 ## still accepted for live ticks and existing callers. Either way the outcome
 ## must not depend on load order.
 static func _nearest_mature_source(data: Object, target: Vector2i, terrain: int, provider: Callable = Callable(), at_time: float = -1.0) -> Dictionary:
-	var best: Dictionary = {}
+	if target.x >= SEED_RADIUS and target.y >= SEED_RADIUS \
+			and target.x < CHUNK_SIZE - SEED_RADIUS and target.y < CHUNK_SIZE - SEED_RADIUS:
+		return _local_mature_source(data, target.y * CHUNK_SIZE + target.x, terrain)
+	var best_distance := SEED_RADIUS + 1
+	var best_id := -1
+	var best_species := TypesScript.NONE
 	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
-	for dy in range(-3, 4):
-		for dx in range(-3, 4):
+	for dy in range(-SEED_RADIUS, SEED_RADIUS + 1):
+		for dx in range(-SEED_RADIUS, SEED_RADIUS + 1):
 			if dx == 0 and dy == 0:
 				continue
 			var source_tile := Vector2i(target.x + dx, target.y + dy)
@@ -510,7 +567,7 @@ static func _nearest_mature_source(data: Object, target: Vector2i, terrain: int,
 			var distance: int = maxi(absi(dx), absi(dy))
 			# Only local reads are pure. Even a losing external candidate
 			# must advance its historical neighbour in the original order.
-			if source_idx >= 0 and not best.is_empty() and distance > int(best.distance):
+			if source_idx >= 0 and (distance > best_distance or (distance == best_distance and source_idx >= best_id)):
 				continue
 			var species: int = TypesScript.NONE
 			var biomass: float = 0.0
@@ -531,14 +588,12 @@ static func _nearest_mature_source(data: Object, target: Vector2i, terrain: int,
 					external = provider.call(external_tile, maxf(0.0, at_time))
 				else:
 					external = provider.call(external_tile)
-				if not (external is Dictionary):
+				if distance > best_distance or not (external is Dictionary):
 					continue
 				var snapshot: Dictionary = external as Dictionary
 				species = int(snapshot.get("species", TypesScript.NONE))
 				biomass = float(snapshot.get("biomass", 0.0))
 				corrupted = bool(snapshot.get("corrupted", false))
-				# No local index outside the chunk: the world coordinate is the id.
-				stable_id = int(hash4(source_tile.x, source_tile.y, data.coord.x, data.coord.y) & 0x7FFFFFFF)
 			else:
 				continue
 			if species == TypesScript.NONE:
@@ -553,10 +608,16 @@ static func _nearest_mature_source(data: Object, target: Vector2i, terrain: int,
 				continue
 			if biomass < float(definition.get("mature_biomass", 0.0)):
 				continue
-			if best.is_empty() or distance < int(best["distance"]) \
-					or (distance == int(best["distance"]) and stable_id < int(best["idx"])):
-				best = {"idx": stable_id, "species": species, "distance": distance}
-	return best
+			# Hash only viable external sources, after the ordered history read.
+			if source_idx < 0:
+				stable_id = int(hash4(source_tile.x, source_tile.y, data.coord.x, data.coord.y) & 0x7FFFFFFF)
+			if distance < best_distance or (distance == best_distance and stable_id < best_id):
+				best_id = stable_id
+				best_distance = distance
+				best_species = species
+	if best_id < 0:
+		return {}
+	return {"idx": best_id, "species": best_species, "distance": best_distance}
 
 
 ## --- harvest / uproot / corruption ---------------------------------------

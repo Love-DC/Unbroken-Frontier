@@ -14,11 +14,12 @@ const HZ := 20.0
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var create := args == PackedStringArray(["--uf-route-create"])
+	var stationary := args == PackedStringArray(["--uf-route-stationary"])
 	var paused := args == PackedStringArray(["--uf-route-paused"])
 	var profile := OS.get_environment("APPDATA").replace("\\", "/").simplify_path()
 	var app := ProjectSettings.globalize_path("user://").replace("\\", "/").trim_suffix("/")
 	var path := Save.new(SLOT).save_path()
-	if not (create or paused or args == PackedStringArray(["--uf-route-live"])) \
+	if not (create or paused or stationary or args == PackedStringArray(["--uf-route-live"])) \
 			or DisplayServer.get_name() != "Windows" or DisplayServer.window_get_size() != Vector2i(900, 600) \
 			or not profile.is_absolute_path() or not profile.get_file().begins_with("uf-route-") \
 			or profile != OS.get_environment("UF_ROUTE_PROFILE").replace("\\", "/") \
@@ -69,7 +70,8 @@ func _run() -> void:
 	var intervals: Array[int] = []
 	var idle: Array[int] = []
 	var zoom: Array[int] = []
-	var travel: Array[int] = []
+	var middle: Array[int] = []
+	var wheel_frames: Array[int] = []
 	var ticks: Array[int] = []
 	var changes: Array[int] = []
 	var peak_zoom := 0.0
@@ -85,36 +87,53 @@ func _run() -> void:
 	var last := start_us
 	var step := 0
 	var slices := 0
+	var wheels := 0
+	var restarts := 0
 	var sim := 0.0
 	# Dispatch the same queued input every 50 ms on the 1x simulation
 	# timeline. A stalled draw can owe multiple inputs, never skip one.
 	while step < FINISH and Time.get_ticks_usec() - start_us < 150000000:
+		var before_wheels := wheels
 		while step < FINISH and step <= floori(sim * HZ):
 			if step >= 40 and step < 76 and (step - 40) % 6 == 0:
 				_wheel(MOUSE_BUTTON_WHEEL_UP, center)
+				wheels += 1
 			if step == 80:
 				peak_zoom = world.camera_zoom()
-				_mouse_button(MOUSE_BUTTON_MIDDLE, true, center)
-			if step == TURN:
+				if not stationary:
+					_mouse_button(MOUSE_BUTTON_MIDDLE, true, center)
+			if not stationary and step == TURN:
 				route_ok = route_ok and world.camera_position().distance_to(pos + Vector2(LEG * STEP, 0)) < 0.1
-			if step >= 80 and step < HOME:
+			if not stationary and step >= 80 and step < HOME:
+				# Focus loss cancels a real drag. Press again before the next
+				# scheduled motion, without skipping or changing its distance.
+				if not world.get("_camera_dragging"):
+					_mouse_button(MOUSE_BUTTON_MIDDLE, true, center)
+					restarts += 1
 				_drag(STEP if step < TURN else -STEP, peak_zoom)
-			if step == HOME:
+			if not stationary and step == HOME:
 				_mouse_button(MOUSE_BUTTON_MIDDLE, false, center)
 			if step >= HOME and (step - HOME) % 10 == 0:
 				_wheel(MOUSE_BUTTON_WHEEL_DOWN, center)
+				wheels += 1
 			step += 1
 		await RenderingServer.frame_post_draw
 		var now := Time.get_ticks_usec()
 		var gap := now - last
 		last = now
 		intervals.append(gap)
+		if wheels != before_wheels:
+			wheel_frames.append(gap)
+		if stationary and world.camera_position().distance_to(pos) > 0.1:
+			route_ok = false
+		if step > 80 and step <= HOME and not is_equal_approx(world.camera_zoom(), peak_zoom):
+			route_ok = false
 		if step <= 40:
 			idle.append(gap)
 		elif step <= 80 or step > HOME:
 			zoom.append(gap)
 		else:
-			travel.append(gap)
+			middle.append(gap)
 		var next_tick := int(streamer.get("_fauna_ticks"))
 		if next_tick != last_tick and int(world.get("_fauna_last_stats").get("slices", 0)) > 0:
 			ticks.append(gap)
@@ -136,16 +155,20 @@ func _run() -> void:
 	var end := _stats()
 	print("UF_ROUTE end sim=", world.simulation_time(), " peak=", peak_zoom, " crossings=", crossings,
 		" loaded=", end.loaded - start.loaded, " unloaded=", end.unloaded - start.unloaded, " generated=", end.generated - start.generated,
-		" ticks=", last_tick, " slices=", slices, " pos=", world.camera_position(), " zoom=", world.camera_zoom())
-	if step != FINISH or not route_ok or crossings != 12 or not is_equal_approx(peak_zoom, pow(1.15, NOTCHES)) \
+		" restarts=", restarts, " ticks=", last_tick, " slices=", slices, " pos=", world.camera_position(), " zoom=", world.camera_zoom())
+	var stream_ok: bool = end.loaded - start.loaded == (0 if stationary else 69) \
+		and end.unloaded - start.unloaded == (0 if stationary else 55) \
+		and end.generated - start.generated == (0 if stationary else 42)
+	if step != FINISH or not route_ok or wheels != 2 * NOTCHES or crossings != (0 if stationary else 12) or not is_equal_approx(peak_zoom, pow(1.15, NOTCHES)) \
 			or world.camera_position().distance_to(pos) > 0.1 or not is_equal_approx(world.camera_zoom(), 1.0) \
-			or not _is_settled(end) or end.loaded <= start.loaded or (ticks.is_empty() != paused) or digest != FileAccess.get_sha256(path):
+			or not _is_settled(end) or not stream_ok or (ticks.is_empty() != paused) or digest != FileAccess.get_sha256(path):
 		_refuse(6)
 		return
 	_report("all", intervals)
 	_report("idle", idle)
 	_report("zoom", zoom)
-	_report("travel", travel)
+	_report("wheel_frames", wheel_frames)
+	_report("hold" if stationary else "travel", middle)
 	_report("with_slices", ticks)
 	_report("with_stream", changes)
 	quit()
