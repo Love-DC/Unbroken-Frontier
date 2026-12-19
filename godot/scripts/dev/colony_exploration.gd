@@ -1046,13 +1046,13 @@ func is_tile_walkable(world_tile: Vector2i) -> bool:
 	return bool(walkability.call("is_walkable", world_tile))
 
 
-## True when the shared Walkability service refuses this tile. Animals use the
-## same answer as colonists, so a finished wall blocks both and a blueprint
-## blocks neither.
+## Animal entry uses the same terrain and construction rules as residents,
+## except that a completed door excludes wildlife. The ecology checks the
+## intended destination/diagonal edges, not the animal's current tile.
 func fauna_tile_blocked(world_tile: Vector2i) -> bool:
 	if walkability == null:
 		_sync_navigation_bindings()
-	return not bool(walkability.call("is_walkable", world_tile))
+	return not bool(walkability.call("is_walkable_for_wildlife", world_tile))
 
 
 func tile_walkability(world_tile: Vector2i) -> Dictionary:
@@ -2710,18 +2710,39 @@ func _dispatch_food() -> void:
 			continue
 		if not bool(colony.call("should_seek_food", colonist_id)):
 			continue
+		# Preference only ranks already-reachable food in the existing search
+		# budget. At starvation (empty food bar), ordinary survival comes first.
+		var prefer_cooked: bool = work_settings != null and work_settings.cooked_meal_preferences.has(colonist_id) \
+			and float(colony.call("food_value", colonist_id)) > 0.0
 		# Food already in the durable cargo ledger survives interruption or reload.
 		var carried: Dictionary = colony.call("cargo_of", colonist_id)
 		var carried_item: String = str(carried.get("item_type_id", ""))
+		var held_fallback: Dictionary = {}
 		if FoodConfigScript.restore_for(carried_item) > 0.0 and int(carried.get("count", 0)) > 0:
 			var here: Vector2i = colonist.call("world_tile")
 			var meal_plan: Dictionary = _plan_direct(here, here, FoodConfigScript.FOOD_PATH_BUDGET)
-			if _assign_food(colonist, colonist_id, {"key": "eat:carried:" + colonist_id, "tile": here, "plan": meal_plan, "food_item": carried_item, "carried": true}):
+			var held := {"key": "eat:carried:" + colonist_id, "tile": here, "plan": meal_plan,
+				"food_item": carried_item, "carried": true}
+			if prefer_cooked and carried_item != FoodConfigScript.MEAL_ITEM_ID:
+				held_fallback = held
+			elif _assign_food(colonist, colonist_id, held):
 				_food_ground_after.erase(colonist_id)
 				continue
 		var before: int = pass_budget.calls
 		var stock_sight := {"visible": false, "hidden": false}
 		var candidates: Array = _food_candidates(colonist, colonist_id, pass_budget, stock_sight)
+		if prefer_cooked:
+			var cooked: Array = []
+			var other: Array = []
+			for candidate: Dictionary in candidates:
+				if candidate.get("food_item") == FoodConfigScript.MEAL_ITEM_ID:
+					cooked.append(candidate)
+				else:
+					other.append(candidate)
+			if not held_fallback.is_empty():
+				cooked.append(held_fallback)
+			cooked.append_array(other)
+			candidates = cooked
 		var assigned: bool = false
 		# Food outranks rest (SDD-07 §7). Assigning the walk is what ends a rest:
 		# _assign_food() issues an ordinary work command, and command_work_path()
@@ -2754,6 +2775,31 @@ func _dispatch_food() -> void:
 			# A resting colonist keeps resting and keeps showing this reason.
 			_note(colonist_id, "no reachable known food" if work_settings.emergency_foraging
 				else "no reachable known food: emergency foraging off")
+
+
+## A standing preference for the next automatic food search, not a new meal
+## order. Changing it does not disturb a current trip, reservation or carried item.
+func _cooked_meal_preference_offer(resident: String, tile: Vector2i) -> Dictionary:
+	if _load_failed or work_settings == null or colony == null or resident.is_empty() \
+			or tile_state(tile) != ExplorationScript.VISIBLE or not bool(colony.call("is_alive", resident)):
+		return {}
+	var actor := _colonist_by_id(resident)
+	if not is_instance_valid(actor) or actor.call("world_tile") != tile:
+		return {}
+	return {"resident": resident, "tile": tile, "was_preferred": work_settings.cooked_meal_preferences.has(resident)}
+
+
+func _execute_cooked_meal_preference() -> Dictionary:
+	var offered: Dictionary = _context_target.get("offered_cooked_meal_preference", {})
+	_context_target = {}
+	if offered.is_empty() or _cooked_meal_preference_offer(offered.resident, offered.tile) != offered:
+		return {"ok": false, "error": tr("The resident or their meal preference changed")}
+	if bool(offered.was_preferred):
+		work_settings.cooked_meal_preferences.erase(offered.resident)
+	else:
+		work_settings.cooked_meal_preferences[offered.resident] = true
+	work_settings.modified = true
+	return {"ok": true, "error": ""}
 
 
 func _carried_food_order_offer(resident: String, tile: Vector2i) -> Dictionary:
@@ -7912,6 +7958,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			actions.append({"id": "drop_own_carried_stack", "offer": carried_drop,
 				"label": tr("Drop %d × %s at their feet") % [int(carried_drop.count),
 					PlayerTextScript.item_name(str(carried_drop.item))]})
+		var meal_preference := _cooked_meal_preference_offer(resident, tile)
+		if not meal_preference.is_empty():
+			var label := tr("Use ordinary automatic food selection") if bool(meal_preference.was_preferred) \
+				else tr("Prefer available cooked meals (other food is allowed)")
+			actions.append({"id": "cooked_meal_preference", "offer": meal_preference, "label": label})
 		var carried_food := _carried_food_order_offer(resident, tile)
 		if not carried_food.is_empty():
 			actions.append({"id": "eat_own_food", "offer": carried_food,
@@ -8773,6 +8824,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			var foods: Dictionary = _context_target.get("offered_ground_foods", {})
 			foods[action.id] = action.get("offer", {})
 			_context_target["offered_ground_foods"] = foods
+		elif str(action.get("id", "")) == "cooked_meal_preference":
+			_context_target["offered_cooked_meal_preference"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "eat_own_food":
 			_context_target["offered_eat_own_food"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "rest_here":
@@ -9035,6 +9088,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_named_berry_meal()
 	if _is_ground_food_action(action_id):
 		return _execute_ground_meal_order(action_id)
+	if action_id == "cooked_meal_preference":
+		return _execute_cooked_meal_preference()
 	if action_id == "eat_own_food":
 		return _execute_carried_food_order()
 	if action_id == "drop_own_carried_stack":
