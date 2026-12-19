@@ -7747,21 +7747,26 @@ func _tree_chop_offer(tile: Vector2i) -> Dictionary:
 	var id := selected_colonist_id()
 	if id.is_empty() or selected_colonist_ids().size() != 1:
 		return {"error": "Select one colonist to chop"}
+	return _tree_chop_offer_for(id, _selected, tile)
+
+
+func _tree_chop_offer_for(id: String, actor: Object, tile: Vector2i) -> Dictionary:
 	if tile_state(tile) != ExplorationScript.VISIBLE:
 		return {"error": "Not currently visible"}
 	var tree := tree_info(tile)
 	var species := int(tree.get("tree_id", 0))
 	if species == 0 or not bool(tree.get("mature", false)) or bool(tree.get("corrupted", false)):
 		return {"error": "That tree is not ready to chop"}
-	if colony == null or scheduler == null or bool(_selected.get("incapacitated")) \
+	if colony == null or scheduler == null or not is_instance_valid(actor) \
+			or bool(actor.get("incapacitated")) \
 			or not bool(colony.call("is_alive", id)) or bool(colony.call("should_seek_food", id)) \
-			or str(_selected.get("work_kind")) in ["eat", "emergency_forage"] or _combat_orders.has(id):
+			or str(actor.get("work_kind")) in ["eat", "emergency_forage"] or _combat_orders.has(id):
 		return {"error": "This colonist cannot chop right now"}
 	var key := "chop:%d,%d" % [tile.x, tile.y]
 	var owner := str(scheduler.call("owner_of", key))
 	if not owner.is_empty():
 		return {"error": "Already chopping this tree" if owner == id else "target already ordered by another colonist"}
-	var here: Vector2i = _selected.call("world_tile")
+	var here: Vector2i = actor.call("world_tile")
 	var plan := _plan_adjacent(here, tile, MANUAL_APPROACH_PROBES, MOVE_PATH_BUDGET)
 	if not bool(plan.get("ok", false)):
 		return {"error": "There is no route to that target"}
@@ -7780,9 +7785,14 @@ func _execute_tree_chop() -> Dictionary:
 		return {"ok": false, "error": offer.error}
 	if int(offer.tree_id) != int(snapshot.get("tree_id", 0)):
 		return {"ok": false, "error": "That tree is not ready to chop"}
+	return _commit_tree_chop_offer(offer, _selected)
+
+
+func _commit_tree_chop_offer(offer: Dictionary, actor: Object) -> Dictionary:
+	var id: String = offer.actor_id
+	var tile: Vector2i = offer.tile
 	var plan: Dictionary = offer.plan
 	var goal: Vector2i = plan.goal
-	var actor: Object = _selected
 	if not bool(actor.call("command_work_path", plan.path, ExplorationScript.tile_center_world(goal),
 			goal, "chop", tile, "", "", MOVE_PATH_BUDGET, "manual")):
 		return {"ok": false, "error": "There is no route to that target"}
@@ -7797,6 +7807,51 @@ func _execute_tree_chop() -> Dictionary:
 	actor.set_meta("manual_chop_ticket", _manual_chop_ticket)
 	_record_player_action("chop")
 	return {"ok": true}
+
+
+## A group order chooses one worker, not a second kind of forestry task.
+## Inspect at most four nearby idle candidates only when the context is opened.
+func _available_group_chopper(id: String, actor: Object) -> bool:
+	return colony != null and scheduler != null and _can_world_select(actor) \
+			and not bool(actor.get("incapacitated")) and not _is_busy(id) \
+			and not _manual_claims.has(id) and not _auto_assignments.has(id) \
+			and not _walk_waypoints.has(id) and not _active_walk_waypoints.has(id) \
+			and tile_state(actor.call("world_tile")) == ExplorationScript.VISIBLE
+
+
+func _group_tree_chop_offer(tile: Vector2i) -> Dictionary:
+	var selection := selected_colonist_ids()
+	if selection.size() < 2:
+		return {}
+	var candidates: Array[Dictionary] = []
+	for id: String in selection:
+		var actor := _colonist_by_id(id)
+		if _available_group_chopper(id, actor) and not bool(colony.call("should_seek_food", id)):
+			var here: Vector2i = actor.call("world_tile")
+			candidates.append({"id": id, "distance": here.distance_squared_to(tile)})
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return a.id < b.id if a.distance == b.distance else a.distance < b.distance)
+	for index in mini(4, candidates.size()):
+		var id: String = candidates[index].id
+		var offer := _tree_chop_offer_for(id, _colonist_by_id(id), tile)
+		if not offer.has("error"):
+			return {"selection": selection, "id": id, "tile": tile, "tree_id": offer.tree_id}
+	return {}
+
+
+func _execute_group_tree_chop() -> Dictionary:
+	var expected: Dictionary = _context_target.get("offered_group_tree_chop", {})
+	_context_target = {}
+	var selection := selected_colonist_ids()
+	if expected.is_empty() or selection.size() < 2 or selection != expected.selection:
+		return {"ok": false, "error": tr("Selected group or its chop order changed. Open the menu again.")}
+	var actor := _colonist_by_id(expected.id)
+	if not _available_group_chopper(expected.id, actor):
+		return {"ok": false, "error": tr("Selected group or its chop order changed. Open the menu again.")}
+	var live := _tree_chop_offer_for(expected.id, actor, expected.tile)
+	if live.has("error") or int(live.tree_id) != int(expected.tree_id):
+		return {"ok": false, "error": tr("Selected group or its chop order changed. Open the menu again.")}
+	return _commit_tree_chop_offer(live, actor)
 
 
 ## Only an explicit current chop for exactly the resident being inspected.
@@ -8932,16 +8987,24 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		if not timber.is_empty():
 			actions.append({"id": "single_timber_priority", "offer": timber,
 				"label": tr("Clear timber priority") if timber.erase else tr("Mark tree for priority (automatic chopping)")})
-		var offer := _tree_chop_offer(tile)
-		if offer.has("error"):
-			notes.append(str(offer.error))
+		if selected_colonist_ids().size() > 1:
+			var group := _group_tree_chop_offer(tile)
+			if not group.is_empty():
+				actions.append({"id": "group_chop_tree", "offer": group,
+					"label": tr("From this group, assign %s to chop this tree") % _resident_display_name(group.id)})
+			elif not timber.is_empty():
+				notes.append(tr("No selected idle resident can take this chop order"))
 		else:
-			var worker: Dictionary = colony.call("population_member", str(offer.actor_id))
-			var worker_name := str(worker.get("name", offer.actor_id))
-			if worker_name.strip_edges().is_empty():
-				worker_name = str(offer.actor_id)
-			actions.append({"id": "chop_tree", "label": tr("Assign %s to chop this tree") % worker_name,
-				"actor_id": offer.actor_id})
+			var offer := _tree_chop_offer(tile)
+			if offer.has("error"):
+				notes.append(str(offer.error))
+			else:
+				var worker: Dictionary = colony.call("population_member", str(offer.actor_id))
+				var worker_name := str(worker.get("name", offer.actor_id))
+				if worker_name.strip_edges().is_empty():
+					worker_name = str(offer.actor_id)
+				actions.append({"id": "chop_tree", "label": tr("Assign %s to chop this tree") % worker_name,
+					"actor_id": offer.actor_id})
 	if kind in ["tile", "item"] and _can_remove_empty_farm_square(tile):
 		actions.append({"id": "remove_empty_farm_square", "label": tr("Remove this empty farm square")})
 	if kind == "building" and str(target.get("type", "")) == BuildingTypesScript.TYPE_WOOD_BED:
@@ -9290,6 +9353,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_cancel_personal_berry_harvest"] = action.get("order", {})
 		elif str(action.get("id", "")) == "chop_tree":
 			_context_target["offered_chop_actor"] = str(action.get("actor_id", ""))
+		elif str(action.get("id", "")) == "group_chop_tree":
+			_context_target["offered_group_tree_chop"] = action.get("offer", {})
 		elif str(action.get("id", "")) in ["research", "research_optional"]:
 			var offers: Dictionary = _context_target.get("offered_research", {})
 			offers[str(action.get("id", ""))] = action.duplicate()
@@ -9590,6 +9655,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return {"ok": true, "error": ""}
 	if action_id == "chop_tree":
 		return _execute_tree_chop()
+	if action_id == "group_chop_tree":
+		return _execute_group_tree_chop()
 	if action_id == "rest_here":
 		var actor_id := str(_context_target.get("offered_rest_here", ""))
 		_context_target = {}
