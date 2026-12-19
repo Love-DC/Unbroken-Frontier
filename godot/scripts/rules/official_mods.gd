@@ -123,13 +123,34 @@ static func _resolve(manifests: Dictionary, selection: Dictionary) -> Dictionary
 	for row: Dictionary in content.plants:
 		if row.has("nutrition"):
 			food_profiles[row.harvest] = {"restore": float(row.nutrition)}
+	var selected_animals: Array = order.filter(func(id): return manifests[id].has("animals"))
+	if not selected_animals.is_empty():
+		var plan := Fauna.propose(selected_animals, manifests,
+				{"ok": true, "enabled": enabled, "versions": versions, "digests": digests})
+		if not plan.ok:
+			var source: String = plan.get("source", "")
+			var origin: String = plan.get("previous", "")
+			return _error(("%s: " % source if not source.is_empty() else "")
+					+ plan.error + (" (first: %s)" % origin if not origin.is_empty() else ""))
+		content.fauna = plan.rows
+	var items := {}
+	for animal: Dictionary in content.get("fauna", []):
+		var drop: Dictionary = animal.get("drop", {})
+		if drop.is_empty():
+			continue
+		items[drop.item] = drop.name
+		if drop.has("nutrition"):
+			food_profiles[drop.item] = {"restore": drop.nutrition}
+	if not items.is_empty():
+		content.registered_items = items
 	if not food_profiles.is_empty():
 		content.food_profiles = food_profiles
+	var known_item_names := crops.merged(items)
 	var seen := {}
 	for id in order:
 		var rows: Array = manifests[id].get("recipes", [])
 		var source := "%s.json: " % id
-		problem = Recipes.validate(rows, crops, seen, source)
+		problem = Recipes.validate(rows, known_item_names, seen, source)
 		if not problem.is_empty():
 			return _error(source + problem)
 		content.recipes.append_array(rows)
@@ -143,16 +164,6 @@ static func _resolve(manifests: Dictionary, selection: Dictionary) -> Dictionary
 		variants.append_array(rows)
 	if not variants.is_empty():
 		content.buildings = variants
-	var selected_animals: Array = order.filter(func(id): return manifests[id].has("animals"))
-	if not selected_animals.is_empty():
-		var plan := Fauna.propose(selected_animals, manifests,
-				{"ok": true, "enabled": enabled, "versions": versions, "digests": digests})
-		if not plan.ok:
-			var source: String = plan.get("source", "")
-			var origin: String = plan.get("previous", "")
-			return _error(("%s: " % source if not source.is_empty() else "")
-					+ plan.error + (" (first: %s)" % origin if not origin.is_empty() else ""))
-		content.fauna = plan.rows
 	return {"ok": true, "error": "", "enabled": enabled, "versions": versions,
 		"order": order, "content": content, "visibility": visibility, "digests": digests}
 

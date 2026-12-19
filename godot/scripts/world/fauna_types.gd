@@ -57,6 +57,7 @@ const TERRAIN_STONE: int = 4
 const TERRAIN_SNOW: int = 5
 
 const Content := preload("res://scripts/rules/active_content.gd")
+const DEFAULT_HUNT_DROP := {"item": "food.raw_meat", "count": 1}
 
 static var _table: Dictionary = {}
 static var _bound_source: Array = []
@@ -120,9 +121,18 @@ static func table() -> Dictionary:
 		for entry in _bound_source:
 			var definition: Dictionary = _table[HERBIVORE].duplicate(true)
 			definition.name = entry.name
+			definition["hunt_drop"] = entry.get("drop", {})
 			definition.color = Color(0.20, 0.72, 0.69) if entry.appearance == "coat.teal" else Color(0.74, 0.53, 0.25)
 			_bound_table[int(entry.species_id)] = definition
 	return _bound_table
+
+
+## Native shape remains one inedible ingredient. Unconfigured MOD species
+## stay observation-only rather than falling back to a native drop.
+static func hunt_drop(species: int) -> Dictionary:
+	if species == HERBIVORE:
+		return DEFAULT_HUNT_DROP
+	return (table().get(species, {}) as Dictionary).get("hunt_drop", {})
 
 
 static func extension_species_ids() -> Array[int]:

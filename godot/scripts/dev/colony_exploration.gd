@@ -7503,7 +7503,7 @@ func _wild_hunt_offer(tile: Vector2i) -> Dictionary:
 			or str(_selected.get("work_kind")) in ["eat", "emergency_forage"]:
 		return {}
 	var animal := fauna_info(tile)
-	if not bool(animal.get("mature", false)) or int(animal.get("species", 0)) != FaunaTypesScript.HERBIVORE:
+	if not bool(animal.get("mature", false)) or FaunaTypesScript.hunt_drop(int(animal.get("species", 0))).is_empty():
 		return {}
 	var animal_id := str(animal.get("id", ""))
 	if animal_id.is_empty():
@@ -8905,19 +8905,23 @@ func _is_adjacent_to(here: Vector2i, target: Vector2i) -> bool:
 func _apply_wild_hunt_cycle(colonist: Node, tile: Vector2i) -> void:
 	var id := str(colonist.get("stable_id"))
 	var key := str(_manual_claims.get(id, ""))
-	var landed := false
+	var result: Dictionary = {}
 	if key.begins_with("hunt:") and str(colonist.get("work_source")) == "manual" \
 			and scheduler != null and str(scheduler.call("owner_of", key)) == id \
 			and colony != null and bool(colony.call("is_alive", id)) \
 			and _is_adjacent_to(colonist.call("world_tile"), tile) \
 			and tile_state(tile) == ExplorationScript.VISIBLE and _streamer != null:
-		var result: Dictionary = _streamer.call("harvest_wild_game_at", tile, key.trim_prefix("hunt:"))
-		landed = bool(result.get("ok", false))
+		result = _streamer.call("harvest_wild_game_at", tile, key.trim_prefix("hunt:"))
 	_release_manual(id)
 	colonist.call("cancel_work")
-	if landed:
+	var message := tr("Hunt target changed")
+	if bool(result.get("ok", false)):
 		fog.call("refresh_visible")
-	var message := tr("Wild game harvested: raw meat is on the ground") if landed else tr("Hunt target changed")
+		if result.item_type_id == ItemTypesScript.ID_FOOD_RAW_MEAT:
+			message = tr("Wild game harvested: raw meat is on the ground")
+		else:
+			message = tr("Hunt complete: %d × %s on the ground") % [
+				int(result.count), PlayerTextScript.item_name(str(result.item_type_id))]
 	_note(id, message)
 	if selected_colonist_ids().has(id):
 		show_toast(message)

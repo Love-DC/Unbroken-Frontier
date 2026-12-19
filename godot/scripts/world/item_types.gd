@@ -59,7 +59,8 @@ const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
 
 
 static func is_valid_id(item_type_id: Variant) -> bool:
-	return item_type_id is String and (is_builtin(item_type_id) or Active.crops.has(item_type_id))
+	return item_type_id is String and (is_builtin(item_type_id) or Active.crops.has(item_type_id) \
+		or Active.registered_items.has(item_type_id))
 
 
 static func is_builtin(id: String) -> bool:
@@ -67,13 +68,13 @@ static func is_builtin(id: String) -> bool:
 
 
 static func all_ids() -> Array:
-	var ids := _DISPLAY_KEYS.keys() + Active.crops.keys()
+	var ids := _DISPLAY_KEYS.keys() + Active.crops.keys() + Active.registered_items.keys()
 	ids.sort()
 	return ids
 
 
 static func display_key(id: String) -> String:
-	return _DISPLAY_KEYS.get(id, Active.crops.get(id, id))
+	return _DISPLAY_KEYS.get(id, Active.crops.get(id, Active.registered_items.get(id, id)))
 
 
 static func is_valid_count(count: Variant) -> bool:
