@@ -6631,6 +6631,11 @@ func inspect_target() -> Dictionary:
 			var orders: Array = production_report(id)
 			if not orders.is_empty():
 				target["production"] = orders[0]
+				var production: Dictionary = orders[0]
+				if str(production.get("status", "")) == "waiting for input" \
+						and str(production.get("recipe", "")) in [RecipeTypesScript.RECIPE_PLANK, RecipeTypesScript.RECIPE_IRON_INGOT]:
+					target["production_visible_loose_input"] = _visible_loose_recipe_input(
+						colony.call("building_interact_tile", id), str(production.get("input_item", "")))
 				if bool(colony.call("meal_reserve", id)):
 					target["production"]["reserve"] = _meal_reserve_feedback(id)
 				if str(orders[0].get("status", "")) == "waiting for worker":
@@ -12774,6 +12779,17 @@ func _stop_production_work(workshop: String) -> void:
 
 ## Per-workshop summary for the HUD and the verification drivers. Status is
 ## derived, never stored: "paused" is simply an order that is switched off.
+## A local visual hint, not a claim about reachability or free stock.
+func _visible_loose_recipe_input(center: Vector2i, item: String) -> int:
+	var amount := 0
+	for y in range(-2, 3):
+		for x in range(-2, 3):
+			var tile := center + Vector2i(x, y)
+			if tile_state(tile) == ExplorationScript.VISIBLE:
+				amount += maxi(0, ground_item_count(tile, item))
+	return amount
+
+
 func production_report(only_id: String = "") -> Array:
 	var out: Array = []
 	if colony == null or not colony.has_method("production_ids"):
