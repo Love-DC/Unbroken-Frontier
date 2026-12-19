@@ -11525,6 +11525,12 @@ func _blueprint_hand_delivery_visibly_sealed(site: String, actor: Object) -> boo
 	return true
 
 
+func _matches_blueprint_hand_delivery(offered: Dictionary, site: String, actor_id: String) -> bool:
+	var live := _blueprint_hand_delivery(site, actor_id)
+	return not live.is_empty() and live.item == offered.get("item") \
+		and live.cargo_id == offered.get("cargo_id") and live.count == offered.get("count")
+
+
 func _command_blueprint_hand_delivery(order: Dictionary) -> Dictionary:
 	var actor: Object = _selected
 	var actor_id := selected_colonist_id()
@@ -11532,7 +11538,7 @@ func _command_blueprint_hand_delivery(order: Dictionary) -> Dictionary:
 	if actor == null or bool(actor.get("incapacitated")) or scheduler == null \
 			or selected_colonist_ids().size() != 1 \
 			or str(order.get("actor_id", "")) != actor_id \
-			or _blueprint_hand_delivery(site, actor_id).is_empty():
+			or not _matches_blueprint_hand_delivery(order, site, actor_id):
 		return {"ok": false, "error": tr("Materials or blueprint changed. Open the menu again.")}
 	var tile: Vector2i = colony.call("building_interact_tile", site)
 	var from: Vector2i = actor.call("world_tile")
