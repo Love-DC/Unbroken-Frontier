@@ -13889,6 +13889,25 @@ func _builder_of(building_id: String) -> String:
 	return ""
 
 
+## Show a named builder only while their exact, visible site reservation is live.
+func _named_builder_en_route(site: String) -> String:
+	if scheduler == null or tile_state(colony.call("building_origin", site)) != ExplorationScript.VISIBLE \
+			or not bool(colony.call("is_supplied", site)):
+		return ""
+	var key := "build:" + site
+	var id := str(scheduler.call("owner_of", key))
+	if id.is_empty() or str(_manual_claims.get(id, "")) != key:
+		return ""
+	var worker := _colonist_by_id(id)
+	if not is_instance_valid(worker) or not bool(colony.call("is_alive", id)) \
+			or not bool(worker.get("has_move_target")) or str(worker.get("work_kind")) != "build" \
+			or str(worker.get("work_source")) != "manual" or str(worker.get("work_building_id")) != site:
+		return ""
+	var member: Dictionary = colony.call("population_member", id)
+	var resident := str(member.get("name", "")).strip_edges()
+	return id if resident.is_empty() else resident
+
+
 ## Per-site construction summary for the HUD and the verification drivers.
 func construction_report() -> Array:
 	var out: Array = []
@@ -13921,6 +13940,7 @@ func construction_report() -> Array:
 			"status": status,
 			"unstaffed": staffing,
 			"builder": _builder_of(site),
+			"builder_en_route": _named_builder_en_route(site),
 			"supplied": bool(colony.call("is_supplied", site)),
 			"progress": float((colony.call("get_building", site) as Dictionary).get("progress", 0.0)),
 			"required": BuildingTypesScript.build_seconds(type_id),
