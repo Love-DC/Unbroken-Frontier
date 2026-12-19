@@ -373,10 +373,13 @@ static var _DEFINITIONS: Dictionary = _BASE:
 					var items: Array = _BASE[type_id].storage_items + extra
 					_DEFINITIONS[type_id] = _BASE[type_id].merged({"storage_items": items}, true)
 			for row in _building_source:
-				_DEFINITIONS[row.id] = _BASE[TYPE_WOOD_STORAGE].merged({
+				var variant: Dictionary = _BASE[TYPE_WOOD_STORAGE].merged({
 					"name": row.name, "stage": "mod", "storage_items": row.accepts.duplicate(),
 					"visual_template": TYPE_WOOD_STORAGE,
 				}, true)
+				if row.has("materials"):
+					variant["materials"] = row.materials.duplicate()
+				_DEFINITIONS[row.id] = variant
 		return _DEFINITIONS
 
 

@@ -1100,11 +1100,11 @@ func can_research(tech_id: String) -> bool:
 
 
 ## Only unfinished, prerequisite-ready nodes; stable order for the HUD.
-func available_research() -> Array:
+func available_research(include_manual: bool = false) -> Array:
 	var result: Array = []
-	for tech_id in ResearchTreeScript.all_ids():
-		if can_research(str(tech_id)):
-			result.append(str(tech_id))
+	for tech_id: String in ResearchTreeScript.all_ids():
+		if can_research(tech_id) and (include_manual or not ResearchTreeScript.is_manual_only(tech_id)):
+			result.append(tech_id)
 	return result
 
 
@@ -1586,6 +1586,42 @@ func production_enabled(building_id: String) -> bool:
 	return bool((_production[building_id] as Dictionary).get("enabled", false))
 
 
+const PLANK_RESERVE_TARGET: int = 4
+
+
+func has_output_reserve(id: String) -> bool:
+	return (_buildings.get(id, {}) as Dictionary).has("output_reserve")
+
+
+func can_start_plank_reserve(id: String) -> bool:
+	if not is_unlocked(ResearchTreeScript.TECH_STOCK_PLANNING) or not is_complete(id) \
+			or str(get_building(id).get("type", "")) != BuildingTypesScript.TYPE_WOOD_WORKSHOP \
+			or production_recipe_of(id) != RecipeTypesScript.RECIPE_PLANK \
+			or RecipeTypesScript.output_item(production_recipe_of(id)) != ItemTypesScript.ID_WOOD_PLANK \
+			or production_enabled(id) or production_remaining(id) != 0 or production_progress(id) != 0.0:
+		return false
+	for other: String in production_ids():
+		if has_output_reserve(other):
+			return false
+	return true
+
+
+func set_plank_reserve(id: String) -> bool:
+	if not can_start_plank_reserve(id) or not bool(set_production_enabled(id, true, 0).get("ok", false)):
+		return false
+	(_buildings[id] as Dictionary)["output_reserve"] = {"item": ItemTypesScript.ID_WOOD_PLANK, "target": PLANK_RESERVE_TARGET}
+	modified = true
+	return true
+
+
+func clear_output_reserve(id: String) -> bool:
+	if not has_output_reserve(id) or not bool(set_production_enabled(id, false).get("ok", false)):
+		return false
+	(_buildings[id] as Dictionary).erase("output_reserve")
+	modified = true
+	return true
+
+
 ## Optional mode for the base berry-meal stove. Pause/resume keeps it; an
 ## explicit batch or continuous order replaces it.
 func meal_reserve(id: String) -> bool:
@@ -1623,6 +1659,9 @@ func set_production_enabled(building_id: String, enabled: bool, limit: int = -1)
 	var record: Dictionary = _production[building_id] as Dictionary
 	if limit >= 0 and record.has("recipe"):
 		return {"ok": false, "error": "pause or discard the existing alternate order first"}
+	if limit >= 0 and has_output_reserve(building_id):
+		(_buildings[building_id] as Dictionary).erase("output_reserve")
+		modified = true
 	if limit >= 0 and meal_reserve(building_id):
 		(_buildings[building_id] as Dictionary).erase("meal_reserve")
 		modified = true
@@ -2177,6 +2216,8 @@ func serialize() -> Dictionary:
 			saved_record["pantry_intake_paused"] = true
 		if record.has("wood_intake_mode"):
 			saved_record["wood_intake_mode"] = record["wood_intake_mode"]
+		if record.has("output_reserve"):
+			saved_record["output_reserve"] = (record["output_reserve"] as Dictionary).duplicate()
 		if bool(record.get("meal_reserve", false)):
 			saved_record["meal_reserve"] = true
 		var bed_owner := bed_preference_owner(str(building_id))
@@ -2185,8 +2226,10 @@ func serialize() -> Dictionary:
 		building_list.append(saved_record)
 	var progress: Dictionary = {}
 	var tech_ids: Array = ResearchTreeScript.all_ids()
-	for tech_id in tech_ids:
-		progress[str(tech_id)] = progress_of(str(tech_id))
+	for tech_id: String in tech_ids:
+		var seconds := progress_of(tech_id)
+		if not ResearchTreeScript.is_manual_only(tech_id) or seconds > 0.0:
+			progress[tech_id] = seconds
 	var held: Array = []
 	for holder in cargo_holder_ids():
 		var record: Dictionary = _cargo[holder] as Dictionary
@@ -2311,6 +2354,7 @@ func deserialize(data: Variant) -> bool:
 	var decoded_occupancy: Dictionary = {}
 	var decoded_floors: Dictionary = {}
 	var decoded_roofs: Dictionary = {}
+	var reserve_owner := ""
 	var max_seen_id: int = 0
 	var out_of_order := false
 	for i in raw_buildings.size():
@@ -2457,6 +2501,15 @@ func deserialize(data: Variant) -> bool:
 		if raw_bed_owner is String and not str(raw_bed_owner).is_empty() and record_state == STATE_COMPLETE \
 				and type_id == BuildingTypesScript.TYPE_WOOD_BED:
 			decoded[building_id]["preferred_bed_owner"] = raw_bed_owner
+		if record.has("output_reserve"):
+			var reserve: Variant = record["output_reserve"]
+			if not reserve is Dictionary or reserve.size() != 2 or record_state != STATE_COMPLETE \
+					or type_id != BuildingTypesScript.TYPE_WOOD_WORKSHOP or not reserve_owner.is_empty() \
+					or reserve.get("item") != ItemTypesScript.ID_WOOD_PLANK \
+					or not _is_integral_number(reserve.get("target")) or int(reserve.target) != PLANK_RESERVE_TARGET:
+				return _reject("invalid or duplicate output reserve")
+			reserve_owner = building_id
+			decoded[building_id]["output_reserve"] = {"item": ItemTypesScript.ID_WOOD_PLANK, "target": PLANK_RESERVE_TARGET}
 		if record.has("meal_reserve"):
 			if typeof(record["meal_reserve"]) != TYPE_BOOL or record_state != STATE_COMPLETE \
 					or type_id != BuildingTypesScript.TYPE_WOOD_COOKSTOVE:
@@ -2514,11 +2567,11 @@ func deserialize(data: Variant) -> bool:
 			return _reject("research.progress['%s'] is not a finite non-negative number" % tech_id)
 		decoded_progress[tech_id] = value
 
-	# serialize() always writes every known node, so a missing key is not "0 seconds",
-	# it is a truncated save. Defaulting it to 0.0 would silently drop research.
+	# Legacy research rows remain required. Unstarted opt-in projects are sparse
+	# so saves created before they existed still load.
 	for tech_id in ResearchTreeScript.all_ids():
 		var required_id: String = str(tech_id)
-		if not raw_progress.has(required_id):
+		if not raw_progress.has(required_id) and not ResearchTreeScript.is_manual_only(required_id):
 			return _reject("research.progress is missing '%s'" % required_id)
 
 	# Unlocking and progress must agree in both directions, and prerequisites must be
@@ -2933,6 +2986,11 @@ func deserialize(data: Variant) -> bool:
 		decoded = ordered
 	next_building_id = next_id
 	next_cargo_id = decoded_next_cargo
+	if not reserve_owner.is_empty():
+		var order: Dictionary = decoded_production.get(reserve_owner, {})
+		if not decoded_unlocked.has(ResearchTreeScript.TECH_STOCK_PLANNING) or order.is_empty() \
+				or int(order.get("remaining", 0)) != 0 or order.has("recipe"):
+			return _reject("output reserve requires researched ordinary production")
 	_buildings = decoded
 	_preferred_construction_site = ""
 	var preferred: Variant = payload.get("preferred_construction_site", "")

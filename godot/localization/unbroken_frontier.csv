@@ -810,3 +810,14 @@ Adult,Adult,成年,成年,Adulte
 Juvenile: too young to hunt,Juvenile: too young to hunt,"幼体：年龄不足，不能狩猎","幼體：年齡不足，不能狩獵",Jeune : trop jeune pour être chassé
 Adult: observation only,Adult: observation only,成年：仅供观察,成年：僅供觀察,Adulte : observation uniquement
 Juvenile: observation only,Juvenile: observation only,幼体：仅供观察,幼體：僅供觀察,Jeune : observation uniquement
+Stock Planning,Stock Planning,仓储计划,倉儲計劃,Planification des stocks
+Maintain four planks at one wood workshop,Maintain four planks at one wood workshop,让一间木作坊维持四块木板,讓一間木作坊維持四塊木板,Maintenir quatre planches dans un atelier
+Start optional research: %s — %s,Start optional research: %s — %s,开始可选研究：%s — %s,開始可選研究：%s — %s,Commencer la recherche facultative : %s — %s
+Research complete: %s. Unlocks: %s,Research complete: %s. Unlocks: %s,研究完成：%s。解锁：%s,研究完成：%s。解鎖：%s,Recherche terminée : %s. Débloque : %s
+Plank reserve waits for the workshop area to load,Plank reserve waits for the workshop area to load,等待木作坊周围加载后再补木板,等待木作坊周圍載入後再補木板,La réserve attend le chargement des environs
+Four planks already available,Four planks already available,已有四块可用木板,已有四塊可用木板,Quatre planches déjà disponibles
+Stop maintaining plank reserve,Stop maintaining plank reserve,停止维持木板储备,停止維持木板儲備,Arrêter la réserve de planches
+Resume plank reserve,Resume plank reserve,恢复维持木板储备,恢復維持木板儲備,Reprendre la réserve de planches
+Drop %d × %s at their feet,Drop %d × %s at their feet,在脚下放下 %d × %s,在腳下放下 %d × %s,Déposer %d × %s à ses pieds
+Carried stack changed. Open the menu again.,Carried stack changed. Open the menu again.,携带物品已变化，请重新打开菜单。,攜帶物品已變化，請重新開啟選單。,La pile portée a changé. Rouvrez le menu.
+Pick up 1 × %s,Pick up 1 × %s,拾取 1 份%s,拾取 1 份%s,Ramasser 1 × %s
