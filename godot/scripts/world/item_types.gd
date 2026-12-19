@@ -21,6 +21,8 @@ const ID_WOOD_LOG: String = "wood.log"
 ## alias for plant.material, which remains inedible.
 const ID_FOOD_BERRY: String = "food.berry"
 const ID_FOOD_MEAL: String = "food.meal"
+## A transportable ingredient, not a meal or a raw emergency food.
+const ID_FOOD_RAW_MEAT: String = "food.raw_meat"
 ## MVP-05-B: the first manufactured item. One log becomes one plank at a
 ## wood_workshop; planks are a real ground stack / storage / cargo id like any
 ## other, which is what lets existing hauling carry them back into storage.
@@ -35,6 +37,7 @@ const _DISPLAY_KEYS: Dictionary = {
 	ID_WOOD_LOG: "wood",
 	ID_FOOD_BERRY: "berries",
 	ID_FOOD_MEAL: "meal",
+	ID_FOOD_RAW_MEAT: "Raw meat",
 	ID_WOOD_PLANK: "plank",
 	ID_IRON_INGOT: "iron ingot",
 }
