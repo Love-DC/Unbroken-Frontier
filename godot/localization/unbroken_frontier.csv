@@ -129,6 +129,7 @@ Empty this storage before demolishing it,Empty this storage before demolishing i
 "Cannot return delivered materials onto nearby ground","Cannot return delivered materials onto nearby ground","附近没有能退回已送达材料的地面","附近沒有能退回已送達材料的地面","Impossible de rendre les matériaux livrés au sol à proximité"
 That is not a research bench,That is not a research bench,这不是研究台,這不是研究台,Ce n’est pas un établi de recherche
 There is no route to that target,There is no route to that target,没有通往该目标的路线,沒有通往該目標的路線,Aucun chemin vers cette cible
+Already nearby. Current orders unchanged.,Already nearby. Current orders unchanged.,已在附近，保留现有任务。,已在附近，保留現有任務。,Déjà à proximité. Les ordres en cours restent inchangés.
 Movement blocked. Issue a new move order.,Movement blocked. Issue a new move order.,路线已中断，请重新下达移动指令。,路線已中斷，請重新下達移動指令。,Déplacement bloqué. Donnez un nouvel ordre de déplacement.
 Trees are felled automatically by the chopping work,Trees are felled automatically by the chopping work,树木由伐木工作自动砍伐,樹木由伐木工作自動砍伐,Les arbres sont abattus automatiquement par le bûcheronnage
 Already marked for harvest,Already marked for harvest,已标记采收,已標記採收,Déjà marqué pour la récolte
