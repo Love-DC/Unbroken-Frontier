@@ -93,6 +93,9 @@ var _guide_panel: PanelContainer = null
 var _help_panel: PanelContainer = null
 var _architect_panel: PanelContainer = null
 var _architect_menu: VBoxContainer = null
+var _architect_placement_box: VBoxContainer = null
+var _architect_placement_hint: Label = null
+var _architect_batch_button: Button = null
 var _architect_categories: HFlowContainer = null
 var _architect_scroll: ScrollContainer = null
 var _architect_category: String = ""
@@ -286,6 +289,22 @@ func _ready() -> void:
 	_architect_panel.offset_right = 430
 	_architect_panel.offset_top = 162
 	_architect_panel.offset_bottom = 518
+	_architect_placement_box = VBoxContainer.new()
+	_architect_placement_box.name = "PlacementControls"
+	_architect_placement_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_architect_placement_box.visible = false
+	_architect_panel.add_child(_architect_placement_box)
+	_architect_placement_hint = _architect_panel.get_node("Body").duplicate() as Label
+	_architect_placement_hint.name = "PlacementHint"
+	_architect_placement_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_architect_placement_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_architect_placement_box.add_child(_architect_placement_hint)
+	_architect_batch_button = _management_button("MouseBatchPlacement", "Batch placement", Vector2(148, 32))
+	_architect_batch_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_architect_batch_button.toggle_mode = true
+	_architect_batch_button.pressed.connect(_on_architect_batch_pressed)
+	_architect_placement_box.add_child(_architect_batch_button)
+
 	_architect_menu = VBoxContainer.new()
 	_architect_menu.name = "Menu"
 	_architect_menu.visible = false
@@ -1389,6 +1408,7 @@ func _refresh() -> void:
 	_hint_label.text = _toast_or_hint()
 	var arch_text: String = _architect_text()
 	(_architect_panel.get_node("Body") as Label).text = arch_text
+	_architect_placement_hint.text = arch_text
 	_architect_panel.visible = arch_text != ""
 	_refresh_architect_choices()
 	# The expanded colonist details and Architect menu share the left column.
@@ -1450,8 +1470,15 @@ func _refresh_architect_choices() -> void:
 		if _controller.has_method("architect_status") else {}
 	var menu_open: bool = str(status.get("state", "")) == "menu"
 	var body: Label = _architect_panel.get_node("Body") as Label
-	body.visible = not menu_open
+	var show_batch: bool = bool(status.get("supports_batch", false))
+	body.visible = not menu_open and not show_batch
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_architect_placement_box.visible = show_batch
+	var armed: bool = bool(status.get("mouse_batch_armed", false))
+	_architect_batch_button.set_pressed_no_signal(armed)
+	_architect_batch_button.disabled = bool(status.get("batch_dragging", false))
+	_architect_batch_button.text = tr("Batch placement ready") if armed else tr("Batch placement")
+	_architect_batch_button.tooltip_text = tr("Click, then drag once to place a batch.")
 	_architect_menu.visible = menu_open
 	_architect_scroll.visible = menu_open
 	_architect_choices.visible = menu_open
@@ -1566,6 +1593,13 @@ func _on_architect_category_pressed(category_id: String) -> void:
 	_controller.call("set_architect_category", category_id)
 	_architect_choice_signature = ""
 	_refresh()
+
+
+func _on_architect_batch_pressed() -> void:
+	if _controller == null or not _controller.has_method("toggle_architect_mouse_batch"):
+		return
+	_controller.call("toggle_architect_mouse_batch")
+	refresh_now()
 
 
 func _on_architect_building_pressed(type_id: String) -> void:

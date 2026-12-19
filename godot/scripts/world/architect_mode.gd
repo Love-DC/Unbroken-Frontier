@@ -41,6 +41,7 @@ var _has_hover: bool = false
 var _colony: Object = null
 var _tile_is_visible: Callable
 var _dragging: bool = false
+var _mouse_batch_armed: bool = false
 var _drag_start: Vector2i = Vector2i.ZERO
 const MAX_FLOOR_SIDE: int = 12
 const MAX_WALL_LINE: int = 64
@@ -249,9 +250,25 @@ func dragging() -> bool:
 	return _dragging
 
 
+func mouse_batch_armed() -> bool:
+	return _mouse_batch_armed
+
+
+func disarm_mouse_batch() -> void:
+	_mouse_batch_armed = false
+
+
+func toggle_mouse_batch() -> bool:
+	if not supports_drag() or _dragging:
+		return false
+	_mouse_batch_armed = not _mouse_batch_armed
+	return true
+
+
 func begin_drag(tile: Vector2i) -> bool:
 	if not supports_drag():
 		return false
+	_mouse_batch_armed = false
 	_dragging = true
 	_drag_start = tile
 	set_origin(tile)
@@ -260,6 +277,7 @@ func begin_drag(tile: Vector2i) -> bool:
 
 func cancel_drag() -> void:
 	_dragging = false
+	_mouse_batch_armed = false
 
 
 func drag_cells() -> Array:
