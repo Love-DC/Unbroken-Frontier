@@ -27,7 +27,9 @@ func ck(value: bool, label: String) -> bool:
 
 
 func finish() -> void:
-	print("UF_AUTHORED_CABINET passed=%d total=%d" % [passed, total])
+	var mode := "--manual-deposit" in OS.get_cmdline_user_args()
+	var label := "UF_AUTHORED_MANUAL_CABINET" if mode else "UF_AUTHORED_CABINET"
+	print("%s passed=%d total=%d" % [label, passed, total])
 	quit(0 if passed == total and total == 4 else 1)
 
 
@@ -168,7 +170,8 @@ func run() -> void:
 	if not exact_window() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
-	if not ck(plans_are_atomic(), "registered cabinet is valid; unknown, food, duplicate and a third item are refused with no leaks"):
+	if "--manual-deposit" not in OS.get_cmdline_user_args() \
+			and not ck(plans_are_atomic(), "registered cabinet is valid; unknown, food, duplicate and a third item are refused with no leaks"):
 		finish()
 		return
 	if not Launch.stage_new(root, {MOD: true}).ok or change_scene_to_file("res://scenes/game/colony_world.tscn") != OK:
@@ -188,6 +191,10 @@ func run() -> void:
 	var a: Node2D = game.call("_colonist_by_id", str(ids[0]))
 	var here: Vector2i = a.call("world_tile")
 	var colony: Object = game.call("colony_object")
+	if "--manual-deposit" in OS.get_cmdline_user_args():
+		await run_manual(colony, a, str(ids[0]), here)
+		finish()
+		return
 	var van := nearest_building(colony, Buildings.TYPE_WOOD_STORAGE, here, Vector2i.LEFT)
 	var make := nearest_building(colony, CUT, here, Vector2i.RIGHT)
 	var box := nearest_building(colony, CABINET, here, Vector2i.DOWN)
@@ -253,3 +260,76 @@ func run() -> void:
 	ck(pulled and at_output(finish_at, KIT) == 1 and int(colony.call("storage_total", receiver, PEG)) == 0,
 		"real second workshop fetches that peg from the author cabinet and creates one kit")
 	finish()
+
+
+## Controlled cargo and cupboard placement; all dispatch and production transfers are game actions.
+func run_manual(colony: Object, actor: Node2D, id: String, here: Vector2i) -> void:
+	var cabinet := nearest_building(colony, CABINET, here, Vector2i.DOWN)
+	var vanilla := nearest_building(colony, Buildings.TYPE_WOOD_STORAGE, here, Vector2i.LEFT)
+	if cabinet.is_empty() or vanilla.is_empty() or not await choose_actor(actor, id):
+		return
+	var store := str(cabinet.id)
+	var capacity := Buildings.storage_capacity(CABINET)
+	var cargo: Dictionary = colony.call("add_cargo", id, PEG, 3)
+	if not bool(cargo.get("ok", false)) or capacity < 4:
+		return
+	if int(colony.call("add_storage", store, PEG, capacity - 1).get("accepted", 0)) != capacity - 1:
+		return
+	var rows := await open_site(vanilla.tile)
+	if not ck(bool(hud.call("context_menu_open")) and row_index(rows, "store_carried_authored") < 0
+			and row_index(rows, "store_carried_wood") < 0,
+			"an incompatible native warehouse does not offer manual peg deposit"):
+		return
+	hud.call("close_context_menu")
+	rows = await open_site(cabinet.tile)
+	var row := row_index(rows, "store_carried_authored")
+	if row < 0 or not str(rows[row].get("label", "")).contains("1 ×"):
+		return
+	if int(colony.call("add_storage", store, PEG, 1).get("accepted", 0)) != 1:
+		return
+	await click_row(row)
+	if not ck(int(colony.call("carried_count", id)) == 3 and int(colony.call("storage_total", store, PEG)) == capacity
+			and str(actor.get("work_kind")) != "store_carried_food",
+			"a cupboard filled after the menu opened refuses the stale click and keeps the exact cargo"):
+		return
+	if int(colony.call("remove_storage", store, PEG, 2).get("removed", 0)) != 2:
+		return
+	rows = await open_site(cabinet.tile)
+	row = row_index(rows, "store_carried_authored")
+	if row < 0 or not str(rows[row].get("label", "")).contains("2 ×"):
+		return
+	await click_row(row)
+	if str(actor.get("work_kind")) != "store_carried_food":
+		return
+	if int(colony.call("add_storage", store, PEG, 2).get("accepted", 0)) != 2:
+		return
+	game.call("set_simulation_paused", false)
+	var deadline := Time.get_ticks_msec() + 22000
+	while str(actor.get("work_kind")) == "store_carried_food" and Time.get_ticks_msec() < deadline:
+		await process_frame
+	game.call("set_simulation_paused", true)
+	if not ck(str(actor.get("work_kind")) != "store_carried_food"
+			and int(colony.call("storage_total", store, PEG)) == capacity
+			and int(colony.call("carried_count", id)) == 3
+			and (colony.call("cargo_of", id) as Dictionary).get("cargo_id") == cargo.get("cargo_id"),
+			"another delivery fills the cupboard during travel and the original carrier keeps all three pegs"):
+		return
+	if int(colony.call("remove_storage", store, PEG, 2).get("removed", 0)) != 2:
+		return
+	rows = await open_site(cabinet.tile)
+	row = row_index(rows, "store_carried_authored")
+	if row < 0 or not str(rows[row].get("label", "")).contains("2 ×"):
+		return
+	await click_row(row)
+	if str(actor.get("work_kind")) != "store_carried_food":
+		return
+	game.call("set_simulation_paused", false)
+	deadline = Time.get_ticks_msec() + 22000
+	while int(colony.call("storage_total", store, PEG)) != capacity and Time.get_ticks_msec() < deadline:
+		await process_frame
+	game.call("set_simulation_paused", true)
+	var left: Dictionary = colony.call("cargo_of", id)
+	ck(int(colony.call("storage_total", store, PEG)) == capacity
+		and left.get("cargo_id") == cargo.get("cargo_id") and left.get("item_type_id") == PEG
+		and int(left.get("count", 0)) == 1,
+		"selected actor physically stores only two fitting pegs and keeps the same remaining stack")

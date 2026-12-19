@@ -401,6 +401,11 @@ static func is_storage_type(type_id: String) -> bool:
 	return storage_capacity(type_id) > 0
 
 
+## Data-only storage variant installed for the current world, not a native building.
+static func is_authored_storage_type(type_id: String) -> bool:
+	return is_storage_type(type_id) and not _BASE.has(type_id)
+
+
 ## Prototype capacity in individual item units. 0 for non-storage types.
 static func storage_capacity(type_id: String) -> int:
 	if not _DEFINITIONS.has(type_id):
