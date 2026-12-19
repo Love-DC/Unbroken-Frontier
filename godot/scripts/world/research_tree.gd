@@ -13,6 +13,7 @@ extends RefCounted
 const TECH_DEEP_DRILLING: String = "deep_drilling"
 const TECH_SCANNER: String = "ground_penetrating_scanner"
 const TECH_STOCK_PLANNING: String = "stock_planning"
+const SHELTERED_BENCH_FACTOR: float = 1.25
 
 const _NODES: Dictionary = {
 	"deep_drilling": {

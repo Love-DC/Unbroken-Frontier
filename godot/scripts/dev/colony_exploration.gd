@@ -11807,6 +11807,8 @@ func _apply_research_cycle(colonist: Node, tile: Vector2i) -> void:
 		_fail_work_target(colonist, "not at the research bench interaction cell")
 		return
 	var work_period: float = float(colonist.get("work_period"))
+	if bool(colony.call("research_bench_is_sheltered", building_id)):
+		work_period *= ResearchTreeScript.SHELTERED_BENCH_FACTOR
 	var result: Dictionary = colony.call("add_research_seconds", tech_id, work_period)
 	if not bool(result.get("ok", false)):
 		_fail_work_target(colonist, "research target is no longer available")
