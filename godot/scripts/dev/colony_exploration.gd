@@ -138,6 +138,9 @@ var _world_selection_crossed_threshold := false
 var _world_selection_box: Panel = null
 var _inspect_target: Dictionary = {}
 var _context_target: Dictionary = {}
+# Explicit player direction for the current session only. This is not a work
+# assignment and never replaces individual job priorities or existing claims.
+var _automatic_research_focus: String = ""
 ## Revision of existing building geometry, read only by residents in a shelter
 ## order. No topology scan occurs during ordinary movement or dispatch.
 var _shelter_geometry_revision := 0
@@ -303,6 +306,7 @@ var colony: Object = null:
 		if is_instance_valid(colony) and colony.is_connected("building_changed", _on_stockpile_building_changed):
 			colony.disconnect("building_changed", _on_stockpile_building_changed)
 		colony = value
+		_automatic_research_focus = ""
 		if is_instance_valid(colony):
 			colony.connect("building_changed", _on_stockpile_building_changed)
 		# The previous world may have drawn designations, even if the new one has none.
@@ -5672,6 +5676,9 @@ func _research_candidates() -> Array:
 	if colony == null:
 		return out
 	var available: Array = colony.call("available_research")
+	var focus := _active_automatic_research_focus()
+	if not focus.is_empty() and str(scheduler.call("owner_of", "research:" + focus)).is_empty():
+		available = [focus]
 	if available.is_empty():
 		return out
 	var benches: Array = colony.call("buildings_of_type", BuildingTypesScript.TYPE_RESEARCH_BENCH)
@@ -7890,15 +7897,47 @@ func _bench_research_rows(bench: String) -> Array:
 	return rows
 
 
+func _active_automatic_research_focus() -> String:
+	if colony != null and not _automatic_research_focus.is_empty() \
+			and bool(colony.call("can_research", _automatic_research_focus)):
+		return _automatic_research_focus
+	return ""
+
+
+func _automatic_research_focus_offer(bench: String) -> Dictionary:
+	if _load_failed or colony == null or scheduler == null or bench.is_empty() or not is_building_complete(bench):
+		return {}
+	var record: Dictionary = colony.call("get_building", bench)
+	if str(record.get("type", "")) != BuildingTypesScript.TYPE_RESEARCH_BENCH or not _building_visible(record):
+		return {}
+	var tech := ResearchTreeScript.TECH_STOCK_PLANNING
+	if not bool(colony.call("can_research", tech)):
+		return {}
+	return {"bench": bench, "tech": tech, "active": _active_automatic_research_focus() == tech}
+
+
+func _execute_automatic_research_focus() -> Dictionary:
+	var offered: Dictionary = _context_target.get("offered_automatic_research_focus", {})
+	_context_target = {}
+	if not offered.is_empty() and _automatic_research_focus_offer(str(offered.bench)) == offered:
+		_automatic_research_focus = "" if bool(offered.active) else str(offered.tech)
+		return {"ok": true, "error": ""}
+	var error := tr("Research options changed. Open the menu again.")
+	show_toast(error)
+	return {"ok": false, "error": error}
+
+
 ## Read-only preview of the colony's next technology. Building rewards come
 ## from the same registry that gates Architect placement.
 func _bench_next_research_note() -> String:
 	if colony == null:
 		return ""
 	var available: Array = colony.call("available_research")
-	if available.is_empty():
-		return ""
-	var tech := str(available[0])
+	var tech := _active_automatic_research_focus()
+	if tech.is_empty():
+		if available.is_empty():
+			return ""
+		tech = str(available[0])
 	var percent := clampi(floori(float(colony.call("research_fraction", tech)) * 100.0), 0, 99)
 	var names := PackedStringArray()
 	for type_id in BuildingTypesScript.types_unlocked_by(tech):
@@ -9137,6 +9176,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				var next_research := _bench_next_research_note()
 				if not next_research.is_empty():
 					notes.append(next_research)
+			var focus := _automatic_research_focus_offer(building_id)
+			if not focus.is_empty():
+				var focus_label := tr("Clear colony research focus") if bool(focus.active) \
+					else tr("Colony research focus this session: %s") % PlayerTextScript.tech_name(str(focus.tech))
+				actions.append({"id": "automatic_research_focus", "label": focus_label, "order": focus})
 			for type_id: String in _research_bench_build_options(building_id, tile):
 				actions.append({"id": "plan_research_building:" + type_id,
 					"label": tr("Plan %s in Architect") % PlayerTextScript.building_name(type_id)})
@@ -10144,6 +10188,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_research"] = offers
 		elif str(action.get("id", "")) == "cancel_named_research":
 			_context_target["offered_cancel_named_research"] = action.get("order", {})
+		elif str(action.get("id", "")) == "automatic_research_focus":
+			_context_target["offered_automatic_research_focus"] = action.get("order", {}).duplicate()
 		elif str(action.get("id", "")).begins_with("plan_research_building:"):
 			var options: Array = _context_target.get("offered_research_buildings", [])
 			options.append(str(action.id).trim_prefix("plan_research_building:"))
@@ -10606,6 +10652,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return result
 	if action_id == "cancel_named_research":
 		return _execute_cancel_named_research()
+	if action_id == "automatic_research_focus":
+		return _execute_automatic_research_focus()
 	if action_id.begins_with("plan_research_building:"):
 		return _execute_plan_research_building(action_id)
 	if action_id == "cancel_named_build":
@@ -11863,6 +11911,8 @@ func _apply_research_cycle(colonist: Node, tile: Vector2i) -> void:
 		_fail_work_target(colonist, "research target is no longer available")
 		return
 	if bool(result.get("completed", false)):
+		if _automatic_research_focus == tech_id:
+			_automatic_research_focus = ""
 		# Nothing left to do on this node; the scheduler picks the next one.
 		colonist.call("cancel_work")
 		_release_auto(colonist, "research complete")
