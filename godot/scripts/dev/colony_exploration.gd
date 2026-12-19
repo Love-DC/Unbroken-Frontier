@@ -7049,6 +7049,21 @@ func _production_disabled_for_living_colonists() -> bool:
 	return has_living_colonist
 
 
+func _production_work_entry(site: String) -> Dictionary:
+	var resident := selected_colonist_id()
+	if colony == null or site.is_empty() or resident.is_empty() or selected_colonist_ids() != [resident] \
+			or not _production_disabled_for_living_colonists() \
+			or not bool(colony.call("is_alive", resident)):
+		return {}
+	var record: Dictionary = colony.call("get_building", site)
+	if not _building_visible(record):
+		return {}
+	var orders := production_report(site)
+	if orders.is_empty() or str(orders[0].get("status", "")) != "waiting for worker":
+		return {}
+	return {"site": site, "resident": resident}
+
+
 func _tile_is_visible_for_drill_hint(tile: Vector2i) -> bool:
 	return tile_state(tile) == ExplorationScript.VISIBLE
 
@@ -8114,6 +8129,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				var left: int = colony.call("production_remaining", building_id)
 				var reserve := bool(colony.call("meal_reserve", building_id))
 				var production_worker_name := _production_resident_name(actor_id)
+				var work_entry := _production_work_entry(building_id)
+				if not work_entry.is_empty():
+					actions.append({"id": "production_staffing_work", "offer": work_entry,
+						"label": tr("Open production work for %s") % production_worker_name})
 				var type_id := str(target.get("type", ""))
 				var using_alternate := RecipeTypesScript.is_alternate_for(recipe, type_id)
 				if using_alternate and type_id == BuildingTypesScript.TYPE_WOOD_COOKSTOVE:
@@ -8601,6 +8620,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 	for action: Dictionary in (payload.get("actions", []) as Array):
 		if str(action.get("id", "")) == "blueprint_hauling_work":
 			_context_target["offered_blueprint_hauling_work"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "production_staffing_work":
+			_context_target["offered_production_staffing_work"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "plan_from_ground_material":
 			_context_target["offered_ground_material_plan"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "hunt_wildlife":
@@ -8860,6 +8881,12 @@ func execute_context_action(action_id: String) -> Dictionary:
 		if not shown.is_empty() and shown == _blueprint_hauling_work_entry(str(shown.site)):
 			return {"ok": true, "work_resident": shown.resident}
 		return {"ok": false, "error": tr("Materials or blueprint changed. Open the menu again.")}
+	if action_id == "production_staffing_work":
+		var shown: Dictionary = _context_target.get("offered_production_staffing_work", {})
+		_context_target = {}
+		if not shown.is_empty() and shown == _production_work_entry(str(shown.site)):
+			return {"ok": true, "work_resident": shown.resident, "work_job": WorkSettings.JOB_PRODUCTION}
+		return {"ok": false, "error": tr("Production order changed. Open the menu again.")}
 	if action_id == "plan_from_ground_material":
 		var offer: Dictionary = _context_target.get("offered_ground_material_plan", {})
 		_context_target = {}
