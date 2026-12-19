@@ -106,7 +106,7 @@ public static class UFNativeEvidence {
     if ($i -eq 0) { $fixedX=$x; $fixedY=$y }
     $expected = [int]($i -ge 16 -and $i -lt 48)
     if ($x -ne $fixedX -or $y -ne $fixedY -or $condition -ne $expected -or
-        $x -lt 220 -or $x -ge 680 -or $y -lt 125 -or $y -ge 460) { throw 'sample point mismatch' }
+        $x -le 0 -or $x -ge 900 -or $y -le 0 -or $y -ge 600) { throw 'sample point mismatch' }
     # Independent jitter from normal input/paint phase, not synchronized to the
     # world clock or fauna tick. Same deterministic jitter range in both modes.
     [System.Threading.Thread]::Sleep((75 + ((119 * $i) % 380)))

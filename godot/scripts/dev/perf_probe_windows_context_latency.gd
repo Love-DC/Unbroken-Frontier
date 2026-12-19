@@ -2,8 +2,6 @@ extends SceneTree
 
 ## Windows-only evidence: normal colony startup; measured right-clicks enter the
 ## Godot native window queue from a separate process. No product changes.
-const Coords = preload("res://scripts/world/chunk_coords.gd")
-const Explore = preload("res://scripts/world/exploration_state.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 const SAMPLES := 64
 const CAL_ROUNDS := 9
@@ -11,7 +9,7 @@ var world: Node
 var hud: Node
 var streamer: Object
 var target := Vector2(-1.0, -1.0)
-var target_tile := Vector2i.ZERO
+var resident_id := ""
 var lat_root := ""
 var stage := 0
 var recording := false
@@ -82,48 +80,29 @@ func record_paint() -> void:
 	if menu_rect.size.x <= 0.0 or menu_rect.size.y <= 0.0:
 		return
 	var hit: Dictionary = hud.get("_context_target")
-	if hit.get("kind", "") != "tree" or hit.get("tile", Vector2i(12345, 12345)) != target_tile:
+	if hit.get("kind", "") != "colonist" or hit.get("id", "") != resident_id:
 		return
-	if (hud.call("context_menu_actions") as Array).is_empty() and (hud.call("context_menu_notes") as Array).is_empty():
-		return
-	paint_us = Time.get_ticks_usec()
+	for row in hud.call("context_menu_actions") as Array:
+		if (row as Dictionary).get("id", "") == "portrait_camera_follow":
+			paint_us = Time.get_ticks_usec()
+			return
 
 
-func find_target() -> Vector2:
-	var view: Rect2 = Rect2(220, 125, 460, 335)
-	var original: Vector2 = world.call("camera_position")
-	var tiles: Array = world.call("debug_active_tree_tiles")
-	var ordered: Array[Vector2i] = []
-	var anchor: Vector2i = Explore.world_pos_to_tile(original)
-	for tile_v in tiles:
-		var tile: Vector2i = tile_v
-		if Vector2(tile - anchor).length() <= 15.0 and int(world.call("tile_state", tile)) == Explore.VISIBLE:
-			ordered.append(tile)
-	ordered.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
-		var da: int = (a - anchor).length_squared()
-		var db: int = (b - anchor).length_squared()
-		if da == db:
-			return a.y < b.y or (a.y == b.y and a.x < b.x)
-		return da < db)
-	var zoom: float = float(world.call("camera_zoom"))
-	for pass_index in 2:
-		for tile in ordered:
-			var actual_world: Vector2 = Explore.tile_center_world(tile)
-			var point: Vector2 = (root.get_canvas_transform() * actual_world).round()
-			if pass_index == 1:
-				# Fixture setup only: a natural, already-visible tree gets a
-				# fixed unobscured input point. Never spawn or mutate a plant.
-				world.call("debug_move_camera", original + (point - Vector2(609, 300)) / zoom)
-				await frames(4)
-				point = (root.get_canvas_transform() * actual_world).round()
-			if view.has_point(point) and not bool(world.call("_world_pointer_blocks_selection", point)):
-				var hit: Dictionary = world.call("world_hit_at_screen", point)
-				if hit.get("kind", "") == "tree" and hit.get("tile", Vector2i.ZERO) == tile:
-					target_tile = tile
-					return point
-			if pass_index == 1:
-				world.call("debug_move_camera", original)
-				await frames(4)
+func select_avatar_target() -> Vector2:
+	var ids: Array = world.call("colonist_ids")
+	if ids.is_empty():
+		return Vector2(-1, -1)
+	resident_id = str(ids[0])
+	var rect: Rect2 = hud.call("colonist_strip_button_rect", resident_id)
+	if rect.size.x <= 0.0 or rect.size.y <= 0.0:
+		return Vector2(-1, -1)
+	await click(rect.get_center())
+	if str(world.call("selected_colonist_id")) != resident_id:
+		return Vector2(-1, -1)
+	var payload: Dictionary = world.call("movement_portrait_context", resident_id)
+	for row in payload.get("actions", []) as Array:
+		if (row as Dictionary).get("id", "") == "portrait_camera_follow":
+			return rect.get_center().round()
 	return Vector2(-1, -1)
 
 
@@ -169,7 +148,7 @@ func run() -> void:
 		fail()
 		return
 	stage = 12
-	target = await find_target()
+	target = await select_avatar_target()
 	if target.x < 0.0:
 		fail()
 		return
