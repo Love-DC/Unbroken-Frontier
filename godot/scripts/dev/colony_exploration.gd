@@ -8103,8 +8103,11 @@ func _apply_wall_repair_cycle(actor: Node, tile: Vector2i) -> void:
 	var cargo_id := str(actor.get_meta("wood_wall_repair_cargo", ""))
 	var wall_kind := str(actor.get_meta("wall_repair_type", ""))
 	var profile := BuildingTypesScript.repair_profile(wall_kind)
+	if wall_kind == BuildingTypesScript.TYPE_WOOD_DOOR and fog != null:
+		fog.call("refresh_visible")
 	var record := building_at(tile)
-	if profile.is_empty() or str(record.get("type", "")) != wall_kind or str(_manual_claims.get(id, "")) != key or str(scheduler.call("owner_of", key)) != id \
+	if (wall_kind == BuildingTypesScript.TYPE_WOOD_DOOR and tile_state(tile) != ExplorationScript.VISIBLE) \
+			or profile.is_empty() or str(record.get("type", "")) != wall_kind or str(_manual_claims.get(id, "")) != key or str(scheduler.call("owner_of", key)) != id \
 			or str(building_at(tile).get("id", "")) != wall or not _is_adjacent_to(actor.call("world_tile"), tile) \
 			or cargo_id.is_empty() or str(colony.call("cargo_id_of", id)) != cargo_id:
 		_fail_work_target(actor, "Wall repair is no longer available", false)
@@ -9003,8 +9006,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		if building_id != "":
 			var repair := _wall_repair_order_offer(building_id, actor_id, tile)
 			if not repair.is_empty():
+				var repair_label := tr("Repair door with 1 log (up to %d HP)") \
+					if str(repair.wall_kind) == BuildingTypesScript.TYPE_WOOD_DOOR \
+					else tr("Repair wall with 1 log (up to %d HP)")
 				actions.append({"id": "repair_wood_wall", "offer": repair,
-					"label": tr("Repair wall with 1 log (up to %d HP)") % int(repair.gain)})
+					"label": repair_label % int(repair.gain)})
 			var preference := _construction_preference_offer(target)
 			if not preference.is_empty():
 				var active := str(preference.current) == str(preference.site)
