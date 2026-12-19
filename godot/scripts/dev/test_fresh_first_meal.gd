@@ -94,19 +94,18 @@ func _cook(world: Node, slot: String) -> void:
 	await _click(speed.get_center())
 	if not _check(is_equal_approx(float(world.call("player_simulation_speed")), 3.0), "real 3x selected"):
 		return
-	# Player settings actions; no fabricated jobs, timers or resources.
-	for id in world.call("colonist_ids"):
-		for job in ["construction", "hauling", "production", "foraging", "chopping", "mining"]:
-			world.call("set_work_priority", id, job, 3 if job == "chopping" else (0 if job == "mining" else 1))
+	if not await _first_work_assignments(world):
+		return
 	var timber := _visible_timber(world)
 	print("[COOK_PLAYER_TIMBER] before_scout=", timber,
 		" sim=", world.call("simulation_time"), " frame=", Engine.get_process_frames())
 	# A player first scouts the nearby south-west grove if starting sight has
 	# insufficient timber; no movement or terrain teleport is used.
 	if int(timber.trees) < 2 and int(timber.logs) < 10:
-		world.call("select_colonist", 0)
+		if not await _select_first_worker(world):
+			return
 		for point in [Vector2i(-3, 3), Vector2i(-6, 7), Vector2i(-7, 10)]:
-			if not _check(bool(world.call("command_selected_move", Memory.tile_center_world(point))),
+			if not _check(await _first_walk(world, point),
 					"ordinary scout order " + str(point)):
 				return
 			if not _check(await _wait(func(): return actor.call("world_tile") == point, 35),
@@ -152,7 +151,7 @@ func _cook(world: Node, slot: String) -> void:
 				if not bool(b.get("mature", false)):
 					continue
 				# Same designation action as player overlay; no plant/resource write.
-				if world.call("mark_berry_rect", tile, tile, false) == 1:
+				if await _first_mark_berry(world, tile):
 					possible += float(b.get("biomass", 0.0))
 			if possible >= 8.0:
 				break
@@ -175,8 +174,9 @@ func _cook(world: Node, slot: String) -> void:
 	var footprint: Array = BuildingTypes.footprint_cells(STOVE, origin)
 	if not _footprint_visible(world, footprint):
 		var door: Vector2i = colony.call("building_interact_tile", stove)
-		world.call("select_colonist", 0)
-		if not _check(world.call("command_selected_move", Memory.tile_center_world(door)), "scout returns to cooking door"):
+		if not await _select_first_worker(world):
+			return
+		if not _check(await _first_walk(world, door), "scout returns to cooking door"):
 			print("UF_FIRST_MEAL_COOK_DETAIL phase=return_rejected")
 			return
 		if not _check(await _wait(func(): return actor.call("world_tile") == door, 45), "scout reaches the cooking door"):
@@ -230,13 +230,13 @@ func _cook(world: Node, slot: String) -> void:
 			saw_stove = true
 			var offered: Dictionary = world.call("context_actions_for_target", hit)
 			for action: Dictionary in offered.get("actions", []):
-				saw_offer = saw_offer or (action.get("id") == "production_4" and action.get("building_id") == stove)
+				saw_offer = saw_offer or (action.get("id") == _first_recipe_action() and action.get("building_id") == stove)
 			await _click(point, MOUSE_BUTTON_RIGHT)
 			var menu_target: Dictionary = world.call("context_target")
 			if bool(hud.call("context_menu_open")) and menu_target.get("kind") == "building" and menu_target.get("id") == stove:
 				var rows: Array = hud.call("context_menu_actions")
 				for i in rows.size():
-					if rows[i].get("id") == "production_4":
+					if rows[i].get("id") == _first_recipe_action():
 						menu_row = i
 						break
 			if menu_row >= 0:
@@ -253,7 +253,7 @@ func _cook(world: Node, slot: String) -> void:
 			state = "stove_occluded"
 		print("UF_FIRST_MEAL_COOK_DETAIL phase=", state)
 		return
-	if not _check(menu_row >= 0, "real cook four context action"):
+	if not _check(menu_row >= 0, "real stove order context action"):
 		print("UF_FIRST_MEAL_COOK_DETAIL phase=", "menu_not_delivered" if saw_offer else "menu_not_offered")
 		return
 
@@ -311,6 +311,31 @@ func _cook(world: Node, slot: String) -> void:
 		return
 	witness.store_string(JSON.stringify({"slot": slot, "buildings": buildings, "meals": saved_count}))
 	witness.close()
+
+func _first_work_assignments(world: Node) -> bool:
+	# Player settings actions; no fabricated jobs, timers or resources.
+	for id in world.call("colonist_ids"):
+		for job in ["construction", "hauling", "production", "foraging", "chopping", "mining"]:
+			world.call("set_work_priority", id, job, 3 if job == "chopping" else (0 if job == "mining" else 1))
+	return true
+
+
+func _select_first_worker(world: Node) -> bool:
+	world.call("select_colonist", 0)
+	return true
+
+
+func _first_walk(world: Node, at: Vector2i) -> bool:
+	return bool(world.call("command_selected_move", Memory.tile_center_world(at)))
+
+
+func _first_mark_berry(world: Node, at: Vector2i) -> bool:
+	return int(world.call("mark_berry_rect", at, at, false)) == 1
+
+
+func _first_recipe_action() -> String:
+	return "production_4"
+
 
 func _footprint_visible(world: Node, footprint: Array) -> bool:
 	if footprint.is_empty():
