@@ -268,10 +268,12 @@ func run() -> void:
 	game.call("set_simulation_paused", false)
 	var raw := Items.ID_FOOD_RAW_MEAT
 	var committed := false
+	var worked := false
 	for i in range(1000):
+		worked = worked or (bool(actor.call("is_working")) and str(actor.get("work_kind")) == "hunt")
 		if int(game.call("ground_item_count", tile, raw)) == 1:
 			committed = (game.call("fauna_lookup", animal) as Dictionary).is_empty() \
-				and actor.call("world_tile") != origin
+				and actor.call("world_tile") != origin and worked
 			break
 		await process_frame
 	if not ck(committed, "exact animal and physical yield"):
