@@ -20,6 +20,9 @@ const TYPE_WOOD_TABLE: String = "wood_table"
 const TYPE_WOOD_COOKSTOVE: String = "wood_cookstove"
 const TYPE_WOOD_FOOD_BIN: String = "wood_food_bin"
 const TYPE_WOOD_WALL: String = "wood_wall"
+const TYPE_REINFORCED_WALL: String = "reinforced_wall"
+const DEFAULT_STRUCTURE_HP: int = 80
+const WOOD_WALL_HP: int = 120
 const TYPE_WOOD_FLOOR: String = "wood_floor"
 const TYPE_WOOD_ROOF: String = "wood_roof"
 const TYPE_WOOD_DOOR: String = "wood_door"
@@ -93,6 +96,7 @@ const _BASE: Dictionary = {
 		"blocks_movement": false,
 		"materials": {"wood.log": 3},
 		"build_seconds": 5.0,
+		"room_boundary": true,
 	},
 	"wood_roof": {
 		"footprint": [1, 1],
@@ -125,6 +129,21 @@ const _BASE: Dictionary = {
 		"blocks_movement": true,
 		"materials": {"wood.log": 2},
 		"build_seconds": 4.0,
+		"room_boundary": true,
+		"structure_hp": WOOD_WALL_HP,
+	},
+	"reinforced_wall": {
+		"footprint": [1, 1],
+		"interact_offset": [0, 0],
+		"unlock": "",
+		"stage": "industrial-materials",
+		"category": "structure",
+		"blocks_movement": true,
+		"materials": {"wood.log": 2, "metal.iron": 1},
+		"build_seconds": 4.0,
+		"room_boundary": true,
+		"structure_hp": 180,
+		"visual_template": TYPE_WOOD_WALL,
 	},
 	"wood_chair": {
 		"footprint": [1, 1],
@@ -424,6 +443,14 @@ static func is_power_conduit(type_id: String) -> bool:
 	if not _DEFINITIONS.has(type_id):
 		return false
 	return bool((_DEFINITIONS[type_id] as Dictionary).get("conduit", false))
+
+
+static func is_room_boundary(type_id: String) -> bool:
+	return bool(_DEFINITIONS.get(type_id, {}).get("room_boundary", false))
+
+
+static func structure_max_health(type_id: String) -> int:
+	return int(_DEFINITIONS.get(type_id, {}).get("structure_hp", DEFAULT_STRUCTURE_HP))
 
 
 static func is_known(type_id: String) -> bool:

@@ -402,7 +402,7 @@ const MAX_ROOM_CELLS: int = 256
 func _room_boundary(tile: Vector2i) -> bool:
 	var record: Dictionary = building_at_tile(tile)
 	return str(record.get("state", "")) == STATE_COMPLETE \
-		and str(record.get("type", "")) in [BuildingTypesScript.TYPE_WOOD_WALL, BuildingTypesScript.TYPE_WOOD_DOOR]
+		and BuildingTypesScript.is_room_boundary(str(record.get("type", "")))
 
 
 ## Classify enclosed space on demand. Furniture does not partition a room.
@@ -515,11 +515,10 @@ func bed_is_sheltered(id: String) -> bool:
 
 
 func _invalidate_bed_shelter(type_id: String, id: String) -> void:
-	match type_id:
-		BuildingTypesScript.TYPE_WOOD_WALL, BuildingTypesScript.TYPE_WOOD_DOOR, BuildingTypesScript.TYPE_WOOD_ROOF:
-			_bed_shelter.clear()
-		BuildingTypesScript.TYPE_WOOD_BED:
-			_bed_shelter.erase(id)
+	if BuildingTypesScript.is_room_boundary(type_id) or type_id == BuildingTypesScript.TYPE_WOOD_ROOF:
+		_bed_shelter.clear()
+	elif type_id == BuildingTypesScript.TYPE_WOOD_BED:
+		_bed_shelter.erase(id)
 
 
 func building_origin(building_id: String) -> Vector2i:
