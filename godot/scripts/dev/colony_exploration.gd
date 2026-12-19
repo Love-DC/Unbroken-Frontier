@@ -12077,15 +12077,14 @@ func _named_blueprint_loose_logs(site: String, id: String, key: String, needed: 
 	if fog == null or _streamer == null or walkability == null or tile_state(destination) != ExplorationScript.VISIBLE:
 		return {}
 	const ITEM := ItemTypesScript.ID_WOOD_LOG
-	# One current visible source, with at most two finite direct path searches.
+	# Only the two nearest eligible sources, preserving scan order for equal
+	# distance. The common case still needs just the first candidate's paths.
 	const RADIUS := 8
-	var source := Vector2i.ZERO
-	var count := 0
-	var best := RADIUS * RADIUS + 1
+	var nearest: Array[Dictionary] = []
 	for y in range(-RADIUS, RADIUS + 1):
 		for x in range(-RADIUS, RADIUS + 1):
 			var distance := x * x + y * y
-			if distance >= best:
+			if distance > RADIUS * RADIUS or (nearest.size() == 2 and distance >= nearest[1].distance):
 				continue
 			var tile := destination + Vector2i(x, y)
 			if tile_state(tile) != ExplorationScript.VISIBLE:
@@ -12093,22 +12092,25 @@ func _named_blueprint_loose_logs(site: String, id: String, key: String, needed: 
 			var available := ground_item_count(tile, ITEM)
 			if available <= 0 or not is_tile_walkable(tile) or not _blueprint_ground_log_unclaimed(tile):
 				continue
-			count = mini(needed, mini(available, ItemTypesScript.CARRY_CAPACITY))
-			source = tile
-			best = distance
-	if count <= 0:
-		return {}
-	var route := _blueprint_log_visible_plan(from, source)
-	if not bool(route.get("ok", false)) or not bool(_blueprint_log_visible_plan(source, destination).get("ok", false)):
-		return {}
-	var captured: Dictionary = _streamer.call("capture_ground_items_at", source, ITEM)
-	if not bool(captured.get("ok", false)) or (captured.get("stacks", []) as Array).is_empty():
-		return {}
-	route["goal"] = source
-	return {"actor_id": id, "key": key, "job": WorkSettings.JOB_HAULING, "work_kind": "haul_fetch",
-		"building": site, "item": ITEM, "storage": "", "tile": source,
-		"ground_tile": source, "ground_stacks": captured.stacks, "ground_pickup": _ground_pickup_key(source),
-		"count": count, "plan": route}
+			var count := mini(needed, mini(available, ItemTypesScript.CARRY_CAPACITY))
+			var insert_at := 0 if nearest.is_empty() or distance < nearest[0].distance else 1
+			nearest.insert(insert_at, {"tile": tile, "count": count, "distance": distance})
+			if nearest.size() > 2:
+				nearest.pop_back()
+	for candidate: Dictionary in nearest:
+		var source: Vector2i = candidate.tile
+		var route := _blueprint_log_visible_plan(from, source)
+		if not bool(route.get("ok", false)) or not bool(_blueprint_log_visible_plan(source, destination).get("ok", false)):
+			continue
+		var captured: Dictionary = _streamer.call("capture_ground_items_at", source, ITEM)
+		if not bool(captured.get("ok", false)) or (captured.get("stacks", []) as Array).is_empty():
+			return {}
+		route["goal"] = source
+		return {"actor_id": id, "key": key, "job": WorkSettings.JOB_HAULING, "work_kind": "haul_fetch",
+			"building": site, "item": ITEM, "storage": "", "tile": source,
+			"ground_tile": source, "ground_stacks": captured.stacks, "ground_pickup": _ground_pickup_key(source),
+			"count": candidate.count, "plan": route}
+	return {}
 
 
 func _blueprint_log_fetch_identity(offer: Dictionary) -> Dictionary:
