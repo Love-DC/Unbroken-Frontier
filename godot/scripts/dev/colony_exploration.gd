@@ -1164,7 +1164,7 @@ func _apply_colony_actor_needs() -> void:
 		if not bool(colony.call("is_alive", id)):
 			_set_colonist_dead(id)
 		elif actor != null and is_instance_valid(actor):
-			actor.call("set_incapacitated", false)
+			_sync_living_downed(id)
 
 
 ## Common damage entry for threat systems. ColonyState owns the value and death
@@ -1173,9 +1173,37 @@ func apply_colonist_damage(colonist_id: String, amount: float) -> float:
 	if colony == null or not colony.has_method("apply_damage"):
 		return 0.0
 	var applied: float = float(colony.call("apply_damage", colonist_id, amount))
-	if applied > 0.0 and not bool(colony.call("is_alive", colonist_id)):
-		_set_colonist_dead(colonist_id)
+	if applied > 0.0:
+		if bool(colony.call("is_alive", colonist_id)):
+			_sync_living_downed(colonist_id)
+		else:
+			_set_colonist_dead(colonist_id)
 	return applied
+
+
+## Health, not a transient flag or a job, determines whether a live person
+## is down. Apply on damage, real recovery, and exact save adoption.
+func _sync_living_downed(id: String) -> void:
+	var actor: Object = _colonist_by_id(id)
+	if not is_instance_valid(actor) or not bool(colony.call("is_alive", id)):
+		return
+	var should_be_downed: bool = colony.call("is_downed", id)
+	if should_be_downed == bool(actor.get("downed")):
+		# Loading can reuse nodes. Clear stale incapacitation on a healthy actor.
+		if not should_be_downed and bool(actor.get("incapacitated")):
+			actor.call("set_incapacitated", false)
+		return
+	actor.call("set_downed", should_be_downed)
+	if not should_be_downed:
+		_note(id, "")
+		return
+	_bed_resume_after_more_food.erase(id)
+	_food_ground_after.erase(id)
+	_combat_orders.erase(id)
+	_clear_walk_waypoints(id, false)
+	_release_auto_by_id(id, "")
+	_release_manual(id)
+	_note(id, "downed")
 
 
 func _set_colonist_dead(colonist_id: String) -> void:
@@ -1185,6 +1213,8 @@ func _set_colonist_dead(colonist_id: String) -> void:
 	var colonist: Object = _colonist_by_id(colonist_id)
 	if colonist == null or not is_instance_valid(colonist):
 		return
+	if bool(colonist.get("downed")):
+		colonist.call("set_downed", false)
 	if colonist.has_method("stop_rest"):
 		colonist.call("stop_rest")
 	colonist.call("set_incapacitated", true)
@@ -1388,7 +1418,7 @@ func _evaluate_rest() -> void:
 				and not bool(colony.call("is_alive", id)):
 			c.call("stop_rest")
 			continue
-		if _combat_orders.has(id):
+		if bool(c.get("downed")) or _combat_orders.has(id):
 			continue
 		var rest_source := str(c.get("work_source"))
 		if rest_source in ["rest_travel", CHOSEN_BED_TRAVEL]:
@@ -1836,6 +1866,8 @@ func _tick_food_state(sim_delta: float) -> void:
 		if change < 0.0 and not bool(colony.call("is_alive", actor_id)):
 			_set_colonist_dead(actor_id)
 			show_toast(tr("A colonist died of starvation"))
+		elif change != 0.0 or bool(actor.get("downed")):
+			_sync_living_downed(actor_id)
 	colony.call("advance_food", sim_delta, _living_ids())
 	for colonist in _colonists:
 		var c: Object = colonist as Object
@@ -2669,7 +2701,7 @@ func _dispatch_food() -> void:
 				and not bool(colony.call("is_alive", colonist_id)):
 			continue
 		var colonist: Object = _colonist_by_id(colonist_id)
-		if colonist == null or not is_instance_valid(colonist):
+		if not is_instance_valid(colonist) or bool(colonist.get("incapacitated")):
 			continue
 		if bool(colonist.get("has_move_target")) or bool(colonist.get("has_work_target")):
 			continue
@@ -3381,7 +3413,9 @@ func _dispatch_pass() -> void:
 	var ids: Array = []
 	for id_value in _stable_ids():
 		var id: String = str(id_value)
-		if colony.has_method("is_alive") and not bool(colony.call("is_alive", id)):
+		var actor := _colonist_by_id(id)
+		if not is_instance_valid(actor) or bool(actor.get("incapacitated")) \
+				or not bool(colony.call("is_alive", id)):
 			continue
 		ids.append(id)
 	var duplicates: Array = duplicate_stable_ids()
@@ -3891,8 +3925,8 @@ func _is_busy(colonist_id: String) -> bool:
 		return false
 	# Resting counts as busy: the colonist is doing something on purpose, so an
 	# empty candidate list is not a reason to tell it there is nothing to do.
-	return _combat_orders.has(colonist_id) or bool(colonist.get("is_resting")) \
-		or bool(colonist.get("has_move_target")) or bool(colonist.get("has_work_target"))
+	return _combat_orders.has(colonist_id) or bool(colonist.get("incapacitated")) \
+		or bool(colonist.get("is_resting")) or bool(colonist.get("has_move_target")) or bool(colonist.get("has_work_target"))
 
 
 ## Build the bounded candidate list for this pass. Mining candidates come from
@@ -5616,6 +5650,8 @@ func work_report() -> Array:
 		# deliberately recovering.
 		if dead:
 			state = "dead"
+		elif bool(c.get("downed")):
+			state = "incapacitated"
 		elif resting:
 			state = "resting"
 		elif has_work and has_move:
@@ -15978,6 +16014,7 @@ func health_state(colonist_id: String) -> Dictionary:
 		"id": colonist_id,
 		"health": value,
 		"alive": value > 0.0,
+		"downed": bool(node.get("downed")) if node != null else false,
 		"incapacitated": bool(node.get("incapacitated")) if node != null else value <= 0.0,
 	}
 
