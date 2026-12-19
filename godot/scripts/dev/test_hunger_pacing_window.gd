@@ -7,7 +7,8 @@ const Food := preload("res://scripts/world/food_config.gd")
 const Tiles := preload("res://scripts/world/exploration_state.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 const MODES := {"default-1x": [1.0, 1.0], "default-3x": [1.0, 3.0],
-	"contrast-1x": [8.0, 1.0], "contrast-3x": [8.0, 3.0]}
+	"contrast-1x": [8.0, 1.0], "contrast-3x": [8.0, 3.0],
+	"first-meal-candidate-1x": [24.0, 1.0]}
 const SAMPLE_MS := 8000
 var game: Node
 var stage := 0
@@ -65,6 +66,65 @@ func mouse(pos: Vector2, which: MouseButton = MOUSE_BUTTON_LEFT, additive: bool 
 		root.push_input(event, true)
 		await process_frame
 
+
+
+
+## The hypothesis starts after an actual order via the existing GUI. Camera
+## placement only makes the natural target clickable; it never moves actors.
+func order_first_log_job(hud: Node, resident: String) -> bool:
+	var actors := game.get_node("Colonists")
+	var actor: Node2D
+	for node in actors.get_children():
+		if str(node.get("stable_id")) == resident:
+			actor = node as Node2D
+			break
+	if actor == null:
+		return false
+	var card: Rect2 = hud.call("colonist_strip_button_rect", resident)
+	if not card.has_area():
+		return false
+	await mouse(card.get_center())
+	var selected: Array = game.call("selected_colonist_ids")
+	if selected.size() != 1 or str(selected[0]) != resident:
+		return false
+	var here: Vector2i = actor.call("world_tile")
+	var trees: Array = game.call("debug_active_tree_tiles")
+	for tile_value in trees:
+		var tile: Vector2i = tile_value
+		if here.distance_squared_to(tile) > 81 or (game.call("_single_timber_priority_offer", tile) as Dictionary).is_empty():
+			continue
+		var path: Dictionary = game.call("_plan_adjacent", here, tile, 6, 2000)
+		if not bool(path.get("ok", false)):
+			continue
+		var world := Tiles.tile_center_world(tile)
+		game.call("debug_move_camera", world)
+		for i in 5:
+			await process_frame
+		var view := root.get_visible_rect()
+		var pos := root.get_canvas_transform() * world
+		var aim := view.get_center() + Vector2(view.size.x * 0.18, 0.0)
+		var center: Vector2 = game.call("camera_position")
+		var zoom: float = game.call("camera_zoom")
+		game.call("debug_move_camera", center + (pos - aim) / zoom)
+		for i in 5:
+			await process_frame
+		pos = root.get_canvas_transform() * world
+		var hit: Dictionary = game.call("world_hit_at_screen", pos)
+		if hit.get("kind") != "tree" or hit.get("tile") != tile:
+			continue
+		await mouse(pos, MOUSE_BUTTON_RIGHT)
+		var actions: Array = hud.call("context_menu_actions")
+		for i in actions.size():
+			if str(actions[i].get("id", "")) != "chop_tree":
+				continue
+			var row: Rect2 = hud.call("context_menu_row_rect", i)
+			if not row.has_area():
+				return false
+			await mouse(row.get_center())
+			return str(actor.get("work_source")) == "manual" \
+				and str(actor.get("work_kind")) == "chop" and actor.get("work_tile") == tile
+		return false
+	return false
 
 
 func refuse() -> void:
@@ -145,6 +205,12 @@ func run() -> void:
 		var info: Dictionary = game.call("_forage_info", tile)
 		if bool(info.get("mature", false)) and float(info.get("biomass", 0.0)) >= 1.0:
 			visible_ripe += 1
+	if mode == "first-meal-candidate-1x":
+		stage = 6
+		if not await order_first_log_job(hud, str(ids[0])):
+			refuse()
+			return
+		print("UF_HUNGER_PACING candidate_named_work=1")
 	stage = 4
 	# Nothing is written to this isolated slot. No existing save can inherit it.
 	game.set("_hunger_pacing_probe_scale", settings[0])
@@ -174,4 +240,8 @@ func run() -> void:
 		mode, roundi(elapsed * 1000.0), roundi(sim_elapsed * 1000.0), roundi(per_sim_hour * 100.0),
 		roundi(projected), stored, carried, loose, visible_ripe,
 	])
+	if mode == "first-meal-candidate-1x":
+		var projected_wall := (before_a - Food.SEEK_THRESHOLD) / (delta_a / elapsed)
+		print("UF_HUNGER_PACING candidate_sample_wall_ms=%d wall_projection_s=%d projection_in_target=%d observed_threshold=0" % [
+			roundi(elapsed * 1000.0), roundi(projected_wall), int(projected_wall >= 600.0 and projected_wall <= 1200.0)])
 	quit(0)

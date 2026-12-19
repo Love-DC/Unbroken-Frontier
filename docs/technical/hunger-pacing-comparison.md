@@ -10,3 +10,9 @@
 用 `godot/scripts/dev/test_hunger_pacing_window.gd` 从正式菜单新建隔离 Windows 游戏。四个参数为 `default-1x`、`default-3x`、`contrast-1x`、`contrast-3x`（放在 Godot 的 `--` 之后）。需原生 900×600、全新独立 APPDATA、名称以 `uf-hunger-pacing-` 开头，并使 `UF_CI_ISOLATED_PROFILE` 指向此目录。每组在正常 1× 或真实点 3× 之后测 8 秒墙钟与世界时钟，同时记录开局库存。对照只加速饱食消耗，不加速世界，也没有在 8 秒内验证首次进食。参数不写入存档、切换世界时重置，不是玩家设置或新的默认难度。
 
 [Ludeon 对 RimWorld 场景系统的说明](https://ludeon.com/blog/2016/05/steam-release-this-summer-with-scenario-system/) 与 [Bay 12 对初期食物与种植衔接的开发记录](https://www.bay12games.com/dwarves/dev_2010.html) 可作方法参考：把开局储备和持续规则分开调，不复制别的游戏的旧计时数值。
+
+## 1× 候选：先由玩家分配工作，约 15 分钟才需觅食
+
+额外参数 `first-meal-candidate-1x` 需要同样的全新隔离目录。在正式新建殖民地中，先真实点击居民名册、右键可见天然树并选中为该居民指派砍树；确认命令真正落在该居民后，才测普通 1× 下的墙钟及饱食下降。不切换全局速度，不推进时钟，不调低起始饱食，不修改存档或默认规则。
+
+24× 是对原饱食消耗的实验值：理想 1× 下，从 100 到 25 约需 900 秒。探针仍只观察短时下降，不兑现 15 分钟；另据实测墙钟输出 `wall_projection_s` 及预测是否落在 600–1200 秒。受帧步及载荷影响，墙钟预测可能超出区间；这不是首次觅食或进食的观测，也不是发布参数。
