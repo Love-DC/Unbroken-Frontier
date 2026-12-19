@@ -2089,13 +2089,13 @@ func _prepare_fauna_history(data: Object, target_cursor: float,
 func _prepare_fauna_food_scan(owner_data: Object, owner_key: String, owner_coord: Vector2i) -> Callable:
 	# Lifetime is exactly one synchronous _find_food call, at one slice time.
 	# Earlier animals can graze and append history before a new scan starts.
-	return Callable(self, "_fauna_plant_at_at_time").bind(owner_data, owner_key, owner_coord, {})
+	return Callable(self, "_fauna_plant_at_at_time").bind(owner_data, owner_key, owner_coord, {}, {})
 
 
 func _fauna_plant_at_at_time(world_tile: Vector2i, at_time: float,
 		owner_data: Object, resident_owner_key: String = "",
 		resident_owner_coord: Vector2i = Vector2i.ZERO,
-		scan_history_gate: Variant = null) -> Dictionary:
+		scan_history_gate: Variant = null, scan_replay_journal: Variant = null) -> Dictionary:
 	var chunk: Vector2i = CoordsScript.world_to_chunk(world_tile)
 	var data_v: Variant
 	if not resident_owner_key.is_empty() and chunk == resident_owner_coord:
@@ -2122,6 +2122,8 @@ func _fauna_plant_at_at_time(world_tile: Vector2i, at_time: float,
 	if entry_v is Dictionary:
 		var view: Object = (entry_v as Dictionary).get("view", null) as Object
 		if view != null:
+			if scan_replay_journal != null and view.get_script() == PlantHistoryViewScript:
+				return view.call("cell_at", world_tile, at_time, scan_replay_journal) as Dictionary
 			return view.call("cell_at", world_tile, at_time) as Dictionary
 	return {}
 
