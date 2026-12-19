@@ -2235,9 +2235,9 @@ func _farm_candidates(ids: Array) -> Array:
 			continue
 		# One plot claim, with a second visible pantry only after path refusal.
 		var stock_offer: Dictionary = {}
-		for storage_v in _storages_holding(FoodConfigScript.FOOD_ITEM_ID):
+		for storage_v in _storages_holding(FoodConfigScript.FOOD_ITEM_ID, true):
 			var storage: String = str(storage_v)
-			if tile_state(colony.call("building_origin", storage)) != ExplorationScript.VISIBLE:
+			if _free_stock(storage, FoodConfigScript.FOOD_ITEM_ID) <= 0:
 				continue
 			var source := {"tile": colony.call("building_interact_tile", storage), "building": storage}
 			if stock_offer.is_empty():
@@ -11766,7 +11766,8 @@ func _apply_seed_fetch_cycle(actor: Node, tile: Vector2i) -> void:
 	var item: String = FoodConfigScript.FOOD_ITEM_ID
 	var storage: String = str(actor.get("work_building_id"))
 	if storage != "":
-		if not bool(colony.call("is_complete", storage)) or colony.call("building_interact_tile", storage) != tile:
+		if not bool(colony.call("is_complete", storage)) or colony.call("building_interact_tile", storage) != tile \
+				or not _named_ingredient_storage_visible(storage) or _free_stock(storage, item, id) <= 0:
 			_fail_work_target(actor, "Seed order unavailable", false)
 			return
 		var removed: Dictionary = colony.call("remove_storage", storage, item, 1)
