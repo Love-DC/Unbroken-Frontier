@@ -34,6 +34,7 @@ const TEXTURES: Dictionary = {
 	"wood_floor": preload("res://assets/art/facilities/wood_floor.tres"),
 	"wood_roof": preload("res://assets/art/facilities/wood_roof.tres"),
 	"research_bench": preload("res://assets/art/facilities/research_bench.tres"),
+	"woven_fence": preload("res://assets/art/facilities/woven_fence.svg"),
 	"wood_wall": preload("res://assets/art/facilities/wood_wall.tres"),
 	"wood_door": preload("res://assets/art/facilities/wood_door.tres"),
 	"wood_storehouse": preload("res://assets/art/facilities/wood_storehouse.tres"),

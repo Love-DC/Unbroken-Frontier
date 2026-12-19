@@ -20,6 +20,7 @@ const TYPE_WOOD_TABLE: String = "wood_table"
 const TYPE_WOOD_COOKSTOVE: String = "wood_cookstove"
 const TYPE_WOOD_FOOD_BIN: String = "wood_food_bin"
 const TYPE_WOOD_WALL: String = "wood_wall"
+const TYPE_WOVEN_FENCE: String = "woven_fence"
 const TYPE_REINFORCED_WALL: String = "reinforced_wall"
 const REPAIR_WOODEN_WALL: Dictionary = {"item": "wood.log", "seconds": 2.0, "max_hp": 60}
 const DEFAULT_STRUCTURE_HP: int = 80
@@ -155,6 +156,19 @@ const _BASE: Dictionary = {
 		"materials": {"wood.log": 1},
 		"build_seconds": 2.0,
 		"interaction_marker": false,
+	},
+	"woven_fence": {
+		"footprint": [1, 1],
+		"interact_offset": [0, 0],
+		"unlock": "",
+		"stage": "colony-cultivation",
+		"category": "structure",
+		"blocks_movement": false,
+		"blocks_wildlife": true,
+		"materials": {"plant.material": 3},
+		"build_seconds": 3.0,
+		"interaction_marker": false,
+		"structure_hp": 30,
 	},
 	"wood_wall": {
 		"footprint": [1, 1],
