@@ -126,7 +126,11 @@ var _walk_waypoint_turn := 0
 const WORLD_SELECTION_DRAG_PX: float = 8.0
 var _world_selection_pending := false
 var _world_selection_generation := 0
+# Screen start only detects physical drag distance. Actual drag geometry
+# preserves the world point pressed before a keyboard pan or follow update.
 var _world_selection_start := Vector2.ZERO
+var _world_selection_world_anchor := Vector2.ZERO
+var _world_selection_drag_endpoint: Variant = null
 var _world_selection_additive := false
 var _world_selection_double_click := false
 var _world_selection_crossed_threshold := false
@@ -904,6 +908,8 @@ func _process(delta: float) -> void:
 			_refresh_wildlife_observation()
 	if _camera_follow and _camera != null and _selected != null:
 		_set_camera_center((_selected as Node2D).global_position)
+	if _world_selection_pending and _world_selection_drag_endpoint != null:
+		_refresh_world_selection_box(_world_selection_drag_endpoint)
 
 
 func actor_location_restore_pending() -> bool:
@@ -12424,6 +12430,8 @@ func _begin_world_selection_gesture(pos: Vector2, additive: bool, double_click: 
 	_world_selection_generation += 1
 	_world_selection_pending = true
 	_world_selection_start = pos
+	_world_selection_world_anchor = get_viewport().get_canvas_transform().affine_inverse() * pos
+	_world_selection_drag_endpoint = null
 	_world_selection_additive = additive
 	_world_selection_double_click = double_click
 	_world_selection_crossed_threshold = false
@@ -12431,11 +12439,25 @@ func _begin_world_selection_gesture(pos: Vector2, additive: bool, double_click: 
 
 
 func _draw_world_selection_gesture(pos: Vector2) -> void:
-	if _world_selection_start.distance_squared_to(pos) < WORLD_SELECTION_DRAG_PX * WORLD_SELECTION_DRAG_PX:
+	if not _world_selection_crossed_threshold \
+			and _world_selection_start.distance_squared_to(pos) < WORLD_SELECTION_DRAG_PX * WORLD_SELECTION_DRAG_PX:
 		_world_selection_box.hide()
 		return
 	_world_selection_crossed_threshold = true
-	var rect := Rect2(_world_selection_start, pos - _world_selection_start).abs()
+	_world_selection_drag_endpoint = pos
+	_refresh_world_selection_box(pos)
+
+
+func _world_selection_screen_rect(pos: Vector2, canvas: Transform2D) -> Rect2:
+	var anchor := canvas * _world_selection_world_anchor
+	return Rect2(anchor, pos - anchor).abs()
+
+
+func _refresh_world_selection_box(pos: Vector2) -> void:
+	var rect := _world_selection_screen_rect(pos, get_viewport().get_canvas_transform())
+	if rect.size.length_squared() < WORLD_SELECTION_DRAG_PX * WORLD_SELECTION_DRAG_PX:
+		_world_selection_box.hide()
+		return
 	_world_selection_box.position = rect.position
 	_world_selection_box.size = rect.size
 	_world_selection_box.show()
@@ -12444,6 +12466,7 @@ func _draw_world_selection_gesture(pos: Vector2) -> void:
 func _cancel_world_selection_gesture() -> void:
 	_world_selection_pending = false
 	_world_selection_crossed_threshold = false
+	_world_selection_drag_endpoint = null
 	if is_instance_valid(_world_selection_box):
 		_world_selection_box.hide()
 
@@ -12467,10 +12490,10 @@ func _world_pointer_blocks_selection(pos: Vector2) -> bool:
 func _finish_world_selection_gesture(pos: Vector2) -> void:
 	var was_dragging := _world_selection_crossed_threshold
 	var was_double_click := _world_selection_double_click
+	var canvas := get_viewport().get_canvas_transform()
 	_cancel_world_selection_gesture()
-	if _world_selection_start.distance_squared_to(pos) < WORLD_SELECTION_DRAG_PX * WORLD_SELECTION_DRAG_PX:
-		if was_dragging: # A drag back to its starting point is not a click.
-			return
+	if not was_dragging \
+			and _world_selection_start.distance_squared_to(pos) < WORLD_SELECTION_DRAG_PX * WORLD_SELECTION_DRAG_PX:
 		if was_double_click and _select_visible_residents_from_double_click(pos, _world_selection_additive):
 			return
 		if not _world_selection_additive:
@@ -12482,11 +12505,12 @@ func _finish_world_selection_gesture(pos: Vector2) -> void:
 			toggle_selected_colonist(str(_colonists[index].get("stable_id")))
 		_apply_world_inspection(hit, false)
 		return
-	var rect := Rect2(_world_selection_start, pos - _world_selection_start).abs()
+	var rect := _world_selection_screen_rect(pos, canvas)
+	if rect.size.length_squared() < WORLD_SELECTION_DRAG_PX * WORLD_SELECTION_DRAG_PX:
+		return # Dragging back to its current world anchor is not a click.
 	var next: Array[String] = []
 	if _world_selection_additive:
 		next = selected_colonist_ids()
-	var canvas := get_viewport().get_canvas_transform()
 	for actor: Node2D in _colonists:
 		if _can_world_select(actor) and tile_state(actor.call("world_tile")) == ExplorationScript.VISIBLE \
 				and rect.has_point(canvas * actor.global_position):
