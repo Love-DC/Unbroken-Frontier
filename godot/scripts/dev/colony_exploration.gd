@@ -306,6 +306,7 @@ var colony: Object = null:
 		if is_instance_valid(colony) and colony.is_connected("building_changed", _on_stockpile_building_changed):
 			colony.disconnect("building_changed", _on_stockpile_building_changed)
 		colony = value
+		_automatic_research_focus = ""
 		if is_instance_valid(colony):
 			colony.connect("building_changed", _on_stockpile_building_changed)
 		# The previous world may have drawn designations, even if the new one has none.
