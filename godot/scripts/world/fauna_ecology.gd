@@ -1114,12 +1114,26 @@ static func _find_food(data: Object, pos: Vector2i, species: int, ctx: Dictionar
 		slice_time: float = -1.0) -> Dictionary:
 	var radius: int = TypesScript.activity_radius(species)
 	var bite: float = TypesScript.bite_biomass(species)
+	# The live streamer owns its scan context and its callback does not receive
+	# or rewrite that context. Resolve the callable only for this synchronous
+	# scan; do not hold a cell result or a history view between any reads.
+	var direct: Callable = Callable()
+	if bool(ctx.get("_fixed_timed_food_scan", false)) and slice_time >= 0.0:
+		var timed: Variant = ctx.get("plant_at_at_time", null)
+		if timed is Callable and (timed as Callable).is_valid():
+			direct = timed as Callable
+	var use_direct: bool = direct.is_valid()
 	var best: Dictionary = {}
 	var best_distance: int = 0
 	for dy in range(-radius, radius + 1):
 		for dx in range(-radius, radius + 1):
 			var tile := Vector2i(pos.x + dx, pos.y + dy)
-			var info: Dictionary = _plant_at(data, ctx, tile, slice_time)
+			var info: Dictionary
+			if use_direct:
+				var observed: Variant = direct.call(tile, slice_time)
+				info = observed as Dictionary if observed is Dictionary else {}
+			else:
+				info = _plant_at(data, ctx, tile, slice_time)
 			if info.is_empty():
 				continue
 			if bool(info.get("corrupted", false)):

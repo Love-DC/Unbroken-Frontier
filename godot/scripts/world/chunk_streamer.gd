@@ -2378,6 +2378,9 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 		"can_enter_at_time": _fauna_can_enter_at_time,
 		"plant_at": _fauna_plant_at,
 		"plant_at_at_time": Callable(self, "_fauna_plant_at_at_time").bind(data, owner_key, owner_coord),
+		# This bound callback can change historical cell state, but never receives
+		# this Dictionary. Only its identity is fixed within a food scan.
+		"_fixed_timed_food_scan": true,
 		"graze_at": Callable(self, "_fauna_graze_at").bind(data),
 	}
 	var result: Dictionary = FaunaEcologyScript.advance(
