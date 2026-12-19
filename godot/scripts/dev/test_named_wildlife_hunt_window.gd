@@ -11,6 +11,10 @@ var total := 0
 var passed := 0
 var stage := 0
 var positioned := false
+var prepared := false
+var population_count := 0
+var adult_count := 0
+var visible_count := 0
 
 
 func _initialize() -> void:
@@ -32,7 +36,7 @@ func ck(value: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_HUNT_STAGE %d" % stage)
-	print("UF_HUNT_FIXTURE positioned=%d" % int(positioned))
+	print("UF_HUNT_FIXTURE positioned=%d prepared=%d count=%d adult=%d visible=%d" % [int(positioned), int(prepared), population_count, adult_count, visible_count])
 	print("UF_HUNT_WINDOW phase=new passed=%d total=%d" % [passed, total])
 	quit(0 if passed == total and total == 6 else 1)
 
@@ -222,9 +226,6 @@ func run() -> void:
 	var resident := str(ids[0])
 	var actor: Node2D = game.call("_colonist_by_id", resident)
 	var origin: Vector2i = actor.call("world_tile")
-	# Keep a naturally generated animal at its actual position for the
-	# controlled timing witness. Never inject an animal or the yield.
-	game.set("_fauna_timer", -1000.0)
 	game.call("_release_auto", actor)
 	actor.call("stop")
 	game.call("debug_set_food", resident, 100.0)
@@ -242,10 +243,29 @@ func run() -> void:
 		origin = actor.call("world_tile")
 		offer = visible_prey(origin)
 	if offer.is_empty():
+		# Exercise the existing ecology pass over all already loaded chunks at
+		# the current world time. This still uses real spawn rules and does not
+		# insert an individual or force it to mature.
+		var streamer: Object = game.get("_streamer")
+		if streamer != null:
+			streamer.call("update_fauna_all", float(game.call("simulation_time")))
+			prepared = true
+			offer = visible_prey(origin)
+	if offer.is_empty():
 		game.call("_release_auto", actor)
 		actor.call("stop")
 		offer = position_near_natural_prey(actor)
 		origin = actor.call("world_tile")
+	var all: Array = game.call("fauna_population")
+	population_count = mini(9999, all.size())
+	for member: Dictionary in all:
+		if float(member.get("age", 0.0)) >= 90.0:
+			adult_count = mini(9999, adult_count + 1)
+		var p: Array = member.get("pos", [])
+		if p.size() == 2 and int(game.call("tile_state", Vector2i(int(p[0]), int(p[1])))) == World.VISIBLE:
+			visible_count = mini(9999, visible_count + 1)
+	# Only now hold the ecology cadence to isolate actual hunt/hauling timing.
+	game.set("_fauna_timer", -1000.0)
 	stage = 4
 	if not ck(not offer.is_empty(), "real visible reachable animal"):
 		finish()
