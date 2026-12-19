@@ -169,7 +169,7 @@ const _BASE: Dictionary = {
 		"materials": {"wood.log": 4},
 		"build_seconds": 6.0,
 		"storage_capacity": 60,
-		"storage_items": ["food.berry", "food.meal"],
+		"storage_items": ["food.berry", "food.meal", "food.raw_meat"],
 	},
 	"wood_storage": {
 		"footprint": [1, 1],

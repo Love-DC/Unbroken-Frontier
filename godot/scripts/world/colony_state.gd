@@ -1548,12 +1548,30 @@ func is_production_building(building_id: String) -> bool:
 	return _production.has(building_id) and _buildings.has(building_id)
 
 
-## Recipe id of the building's type, or "" when it produces nothing.
+## Active one-off recipe, otherwise the recipe of the building's type.
 func production_recipe_of(building_id: String) -> String:
 	if not is_production_building(building_id):
 		return ""
 	var type_id: String = str((_buildings[building_id] as Dictionary).get("type", ""))
-	return BuildingTypesScript.production_recipe(type_id)
+	return str((_production[building_id] as Dictionary).get("recipe",
+		BuildingTypesScript.production_recipe(type_id)))
+
+
+func can_start_meat_meal(id: String) -> bool:
+	return is_complete(id) and production_recipe_of(id) == RecipeTypesScript.RECIPE_BERRY_MEAL \
+		and not production_enabled(id) and not meal_reserve(id) \
+		and production_remaining(id) == 0 and production_progress(id) == 0.0
+
+
+func start_meat_meal(id: String) -> bool:
+	if not can_start_meat_meal(id):
+		return false
+	var record: Dictionary = _production[id]
+	record["recipe"] = RecipeTypesScript.RECIPE_MEAT_MEAL
+	record["remaining"] = 1
+	record["enabled"] = true
+	modified = true
+	return true
 
 
 func production_enabled(building_id: String) -> bool:
@@ -1597,6 +1615,8 @@ func set_production_enabled(building_id: String, enabled: bool, limit: int = -1)
 	if not is_complete(building_id):
 		return {"ok": false, "error": "building '%s' is not finished yet" % building_id}
 	var record: Dictionary = _production[building_id] as Dictionary
+	if limit >= 0 and production_recipe_of(building_id) == RecipeTypesScript.RECIPE_MEAT_MEAL:
+		return {"ok": false, "error": "pause or discard the existing meat meal order first"}
 	if limit >= 0 and meal_reserve(building_id):
 		(_buildings[building_id] as Dictionary).erase("meal_reserve")
 		modified = true
@@ -1618,6 +1638,7 @@ func discard_paused_batch(id: String) -> bool:
 	var record: Dictionary = _production[id]
 	record["remaining"] = 0
 	record["progress"] = 0.0
+	record.erase("recipe")
 	modified = true
 	return true
 
@@ -1696,11 +1717,12 @@ func complete_production(building_id: String) -> bool:
 		record["remaining"] = left - 1
 		if left == 1:
 			record["enabled"] = false
+			record.erase("recipe")
 	modified = true
 	return true
 
 
-## Stable [[building_id, [enabled, progress, optional remaining]], ...] rows. Sorted by building id
+## Stable [building_id, [enabled, progress, remaining?, one-off recipe?]] rows, sorted by building id
 ## so two saves of the same colony stay byte-identical.
 func production_report_as_array() -> Array:
 	var rows: Array = []
@@ -1710,6 +1732,8 @@ func production_report_as_array() -> Array:
 		var left := production_remaining(building_id)
 		if left > 0:
 			values.append(left)
+			if record.has("recipe"):
+				values.append(record.recipe)
 		rows.append([str(building_id), values])
 	return rows
 
@@ -2844,10 +2868,10 @@ func deserialize(data: Variant) -> bool:
 			if not (entry[1] is Array):
 				return _reject("production['%s'] is not an array" % building_id)
 			var pair: Array = entry[1] as Array
-			if pair.size() not in [2, 3]:
+			if pair.size() not in [2, 3, 4]:
 				return _reject("malformed production order for " + building_id)
 			var remaining := 0
-			if pair.size() == 3:
+			if pair.size() >= 3:
 				if not _is_integral_number(pair[2]) or pair[2] < 1 or pair[2] > 4 \
 						or building_record.get("state") != STATE_COMPLETE:
 					return _reject("invalid production quantity for " + building_id)
@@ -2857,8 +2881,14 @@ func deserialize(data: Variant) -> bool:
 			# writer in this file ever produces.
 			if typeof(pair[0]) != TYPE_BOOL:
 				return _reject("production['%s'] has a non-boolean order flag" % building_id)
-			var required: float = RecipeTypesScript.seconds_of(
-				BuildingTypesScript.production_recipe(type_id))
+			var recipe := BuildingTypesScript.production_recipe(type_id)
+			if pair.size() == 4:
+				if not pair[3] is String or pair[3] != RecipeTypesScript.RECIPE_MEAT_MEAL \
+						or type_id != BuildingTypesScript.TYPE_WOOD_COOKSTOVE or remaining != 1 \
+						or bool(building_record.get("meal_reserve", false)):
+					return _reject("invalid one-off meat recipe for " + building_id)
+				recipe = RecipeTypesScript.RECIPE_MEAT_MEAL
+			var required: float = RecipeTypesScript.seconds_of(recipe)
 			if required <= 0.0:
 				return _reject("production['%s'] has no usable recipe" % building_id)
 			if not (typeof(pair[1]) == TYPE_INT or typeof(pair[1]) == TYPE_FLOAT):
@@ -2871,6 +2901,8 @@ func deserialize(data: Variant) -> bool:
 				return _reject("blueprint '%s' cannot have a running order" % building_id)
 			decoded_production[building_id] = {"building": building_id,
 				"enabled": bool(pair[0]), "progress": minf(progress, required), "remaining": remaining}
+			if pair.size() == 4:
+				(decoded_production[building_id] as Dictionary)["recipe"] = recipe
 		# Same truncation rule as storage: every production building owns a row.
 		for building_id in decoded.keys():
 			var type_id: String = str((decoded[building_id] as Dictionary).get("type", ""))

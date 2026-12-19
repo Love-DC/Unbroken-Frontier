@@ -7814,6 +7814,9 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				var left: int = colony.call("production_remaining", building_id)
 				var reserve := bool(colony.call("meal_reserve", building_id))
 				var production_worker_name := _production_resident_name(actor_id)
+				if _can_order_meat_meal(building_id, tile):
+					actions.append({"id": "cook_raw_meat_once", "building_id": building_id,
+						"label": tr("Cook one meal from raw meat")})
 				if str(target.get("type", "")) == BuildingTypesScript.TYPE_WOOD_COOKSTOVE \
 						and recipe == RecipeTypesScript.RECIPE_BERRY_MEAL:
 					var assigned_cook := _selected_meal_at(building_id)
@@ -7887,9 +7890,9 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				if not discard.is_empty():
 					actions.append({"id": "discard_paused_batch", "offer": discard,
 						"label": tr("Discard paused batch and partial work")})
-				if left > 0:
+				if left > 0 and recipe != RecipeTypesScript.RECIPE_MEAT_MEAL:
 					actions.append({"id": "production_continuous", "label": "Produce continuously", "building_id": building_id, "limit": 0})
-				for quantity in [1, 4]:
+				for quantity in ([] if recipe == RecipeTypesScript.RECIPE_MEAT_MEAL else [1, 4]):
 					var label: String = "Make 1 plank" if quantity == 1 else "Make 4 planks"
 					match recipe:
 						RecipeTypesScript.RECIPE_PLANK:
@@ -8254,6 +8257,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_industrial_power_building"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")) == "discard_paused_batch":
 			_context_target["offered_discard_paused_batch"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "cook_raw_meat_once":
+			_context_target["offered_meat_meal"] = str(action.get("building_id", ""))
 		elif str(action.get("id", "")) == "production_toggle":
 			_context_target["offered_production_toggle"] = str(action.get("intent", ""))
 		if str(action.get("id", "")).begins_with("production_"):
@@ -8708,6 +8713,15 @@ func execute_context_action(action_id: String) -> Dictionary:
 			var result: Dictionary = command_selected_industrial(str(chosen.get("building_id", "")))
 			ok = bool(result.get("ok", false))
 			error = str(result.get("error", ""))
+		"cook_raw_meat_once":
+			var id := str(chosen.get("building_id", ""))
+			if id == str(_context_target.get("offered_meat_meal", "")) \
+					and _can_order_meat_meal(id, _context_target.get("tile", Vector2i.ZERO)):
+				ok = bool(colony.call("start_meat_meal", id))
+				if ok:
+					_failed_targets.erase("produce:" + id)
+			if not ok:
+				error = tr("Production order changed. Open the menu again.")
 		"production_reserve_two":
 			var result := _command_set_meal_reserve(str(chosen.get("building_id", "")))
 			ok = bool(result.get("ok", false))
@@ -11789,7 +11803,7 @@ func _pantry_deposit_offer(building_id: String, actor_id: String, wood: bool = f
 	var cargo_id := str(cargo.get("cargo_id", ""))
 	var carried := int(cargo.get("count", 0))
 	var allowed_items := [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK] if wood \
-		else [FoodConfigScript.FOOD_ITEM_ID, FoodConfigScript.MEAL_ITEM_ID]
+		else [FoodConfigScript.FOOD_ITEM_ID, FoodConfigScript.MEAL_ITEM_ID, ItemTypesScript.ID_FOOD_RAW_MEAT]
 	if ore:
 		allowed_items = [ItemTypesScript.ID_IRON_INGOT]
 		if type_id == BuildingTypesScript.TYPE_MINERAL_DEPOT:
@@ -12894,6 +12908,15 @@ func _can_name_shared_meal_batch(building_id: String, actor_id: String = "") -> 
 ## Offer an explicit one-meal order only when no work was already credited.
 ## An untouched stove and a zero-progress stopped continuous order share the
 ## same ledger state; either can start a new order after an explicit click.
+func _can_order_meat_meal(id: String, tile: Vector2i) -> bool:
+	if colony == null or id.is_empty() or tile_state(tile) != ExplorationScript.VISIBLE \
+			or not _selected_meal_at(id).is_empty():
+		return false
+	var record := building_at(tile)
+	return str(record.get("id", "")) == id and _building_visible(record) \
+		and bool(colony.call("can_start_meat_meal", id))
+
+
 func _can_start_inspected_meal(building_id: String) -> bool:
 	return colony != null and bool(colony.call("is_complete", building_id)) \
 			and str(colony.call("production_recipe_of", building_id)) == RecipeTypesScript.RECIPE_BERRY_MEAL \

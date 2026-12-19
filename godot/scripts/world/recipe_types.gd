@@ -23,12 +23,20 @@ const ActiveContent := preload("res://scripts/rules/active_content.gd")
 const RECIPE_PLANK: String = "plank"
 
 const RECIPE_BERRY_MEAL: String = "berry_meal"
+const RECIPE_MEAT_MEAL: String = "meat_meal"
 const RECIPE_IRON_INGOT: String = "iron_ingot"
 
 const _BASE: Dictionary = {
 	"berry_meal": {
 		"building": "wood_cookstove",
 		"input": {"food.berry": 1},
+		"output": {"food.meal": 1},
+		"seconds": 6.0,
+		"stage": "colony-cooking",
+	},
+	"meat_meal": {
+		"building": "wood_cookstove",
+		"input": {"food.raw_meat": 1},
 		"output": {"food.meal": 1},
 		"seconds": 6.0,
 		"stage": "colony-cooking",
