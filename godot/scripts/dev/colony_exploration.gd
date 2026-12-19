@@ -8350,8 +8350,8 @@ func _roof_repair_offer(target: Dictionary) -> Dictionary:
 				continue
 			var nearby: Dictionary = building_at(adjacent)
 			if not (colony.call("roof_at_tile", adjacent) as Dictionary).is_empty() \
-					or str(nearby.get("state", "")) == "complete" and str(nearby.get("type", "")) in [
-						BuildingTypesScript.TYPE_WOOD_WALL, BuildingTypesScript.TYPE_WOOD_DOOR]:
+					or (str(nearby.get("state", "")) == "complete" \
+					and BuildingTypesScript.is_room_boundary(str(nearby.get("type", "")))):
 				near_room = true
 				break
 		if not near_room:

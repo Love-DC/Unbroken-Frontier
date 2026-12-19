@@ -6,14 +6,15 @@ extends RefCounted
 const Coords = preload("res://scripts/world/chunk_coords.gd")
 const Ecology = preload("res://scripts/world/plant_ecology.gd")
 const Terrain = preload("res://scripts/world/chunk_generator.gd")
+const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 const REGION_SIZE: int = 32
 const SHELTER_RADIUS: int = 120
 const SENSE_RADIUS: int = 14
 const MONSTER_HP: int = 48
 const MONSTER_DAMAGE: int = 8
 const COLONIST_DAMAGE: int = 12
-const STRUCTURE_HP: int = 80
-const WALL_HP: int = 120
+const STRUCTURE_HP: int = BuildingTypesScript.DEFAULT_STRUCTURE_HP
+const WALL_HP: int = BuildingTypesScript.WOOD_WALL_HP
 const DEATH_RADIUS: int = 2
 const TICK_SECONDS: float = 1.0
 
@@ -101,7 +102,7 @@ func hit(id: String, amount: int, corrupt: Callable) -> Dictionary:
 	return {"damage": before - after, "dead": after == 0}
 
 static func structure_max(type_id: String) -> int:
-	return WALL_HP if type_id == "wood_wall" else STRUCTURE_HP
+	return BuildingTypesScript.structure_max_health(type_id)
 
 func structure_health(id: String, type_id: String) -> int:
 	return int(_damage.get(id, structure_max(type_id)))
