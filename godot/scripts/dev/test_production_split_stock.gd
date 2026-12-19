@@ -174,6 +174,17 @@ class SplitDriver extends "res://scripts/dev/production_driver.gd":
 		var f := await _prepare_split("uf_split_competition", true)
 		if f.is_empty():
 			return
+		var colony: Object = f.colony
+		# Even with two enabled producers only one resident can finish a batch.
+		for i in 2:
+			colony.call("remove_storage", f.depots[i], ORE, 1)
+			colony.call("add_cargo", [CARRIER, SECOND][i], ORE, 1)
+		var divided: Dictionary = _controller.call("production_report", f.smelter)[0]
+		_check("split_never_pools_two_residents", divided.status == "waiting for input" and divided.input_free == 0
+			and colony.call("cargo_total", ORE) == 2 and _controller.call("_production_candidates", [CARRIER, SECOND]).is_empty())
+		for i in 2:
+			colony.call("remove_cargo", [CARRIER, SECOND][i], 1)
+			colony.call("add_storage", f.depots[i], ORE, 1)
 		var offers: Array = _controller.call("_production_candidates", [CARRIER, SECOND])
 		_check("split_shared_depot_pool_offered_to_only_one_workshop", offers.size() == 1
 			and int(offers[0].get("count", 0)) == 1, str(offers))
@@ -196,13 +207,19 @@ class SplitDriver extends "res://scripts/dev/production_driver.gd":
 				and waiting.input_stored == 2, str([fetching, waiting]))
 		else:
 			_check("split_stock_rival_cannot_count_other_workshops_fetch_claim", false, str(first_claims))
+		var held_input := {"seen": false, "exclusive": true}
 		var observed := {"safe": true, "max_calls": 0}
 		var first_batch := func() -> bool:
 			_observe_production_reservations(observed)
+			if colony.call("cargo_total", ORE) == 2 and not waiting_id.is_empty():
+				held_input.seen = true
+				var rival: Dictionary = _controller.call("production_report", waiting_id)[0]
+				held_input.exclusive = held_input.exclusive and rival.status == "waiting for input" \
+					and rival.input_stored == 0 and rival.input_free == 0
 			return _ground_total(INGOT) == 1
 		var one := await _wait_until(first_batch, 2400)
+		_check("split_claimed_cargo_is_not_another_bench_input", held_input.seen and held_input.exclusive)
 		await _wait_frames(120)
-		var colony: Object = f.colony
 		_check("split_two_orders_cannot_double_spend_the_pair", one and _count_all(colony, INGOT) == 1
 			and _count_all(colony, ORE) == 0 and colony.call("production_remaining", f.smelter)
 				+ colony.call("production_remaining", f.rival) == 1)
@@ -372,12 +389,38 @@ class SplitDriver extends "res://scripts/dev/production_driver.gd":
 		_set_priority(CARRIER, WorkSettingsScript.JOB_HAULING, 1)
 		_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
 		_controller.call("command_set_production", workshop, true)
+		var before: Dictionary = _controller.call("work_dispatch_stats")
+		var ready: Dictionary = _controller.call("production_report", workshop)[0]
+		var label := Text.production_state_text(ready)
+		_check("split_resume_reports_enough_input_before_dispatch", ready.status == "waiting for worker"
+			and not label.contains(Text.waiting_input_text(ready)) and ready.input_free == 1
+			and ready.input_stored == 1 and ready.carrier == "" and ready.fetching == "", str(ready))
+		_check("split_report_does_not_dispatch_or_take_stock", before == _controller.call("work_dispatch_stats")
+			and _controller.call("work_claims").is_empty() and colony.call("cargo_of", CARRIER) == cargo
+			and colony.call("storage_total_all", ORE) == 1)
+		_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 0)
+		var off: Dictionary = _controller.call("production_report", workshop)[0]
+		_check("split_off_duty_cargo_does_not_fund_batch", off.status == "waiting for input"
+			and Text.production_state_text(off).contains(Text.waiting_input_text(off)))
+		_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
+		_controller.call("clear_resident_selection")
+		_controller.call("toggle_selected_colonist", CARRIER)
+		var guard: Object = _controller.call("_colonist_by_id", CARRIER)
+		var issued: int = _controller.call("issue_combat_position", "hold", guard.call("world_tile"))
+		var stationed: Dictionary = _controller.call("production_report", workshop)[0]
+		_check("split_stationed_worker_keeps_cargo_out_of_the_batch", issued == 1
+			and stationed.status == "waiting for input" and _controller.call("combat_mode", CARRIER) == "hold"
+			and colony.call("cargo_of", CARRIER) == cargo)
+		_controller.call("release_combat_orders")
+		_check("split_released_worker_can_supply_the_batch", _controller.call("production_report", workshop)[0].status == "waiting for worker")
 		_controller.call("set_simulation_paused", false)
 		_controller.call("debug_dispatch_now")
 		var key := "produce:%s" % workshop
 		_check("split_reachable_equal_priority_continuation_keeps_partial_cargo",
 			_controller.call("debug_claim_owner", key) == CARRIER and _budget_within(6),
 			str(_controller.call("work_claims")))
+		var fetching: Dictionary = _controller.call("production_report", workshop)[0]
+		_check("split_active_trip_takes_precedence", fetching.status == "fetching input" and fetching.fetching == CARRIER)
 		var recovered := await _wait_until(func() -> bool:
 			return _count_all(colony, INGOT) == 1 and not colony.call("production_enabled", workshop), 2400)
 		_check("split_fresh_process_completes_exactly_once", recovered
