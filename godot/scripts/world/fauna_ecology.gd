@@ -687,12 +687,27 @@ static func advance(data: Object, now: float, seed: int, ctx: Dictionary, max_sl
 	return stats
 
 
+## Diagnostic-only collector, absent in every normal game.
+static var _private_fauna_scope_probe: Object = null
+
+
+static func _scope_start() -> int:
+	return Time.get_ticks_usec() if _private_fauna_scope_probe != null else -1
+
+
+static func _scope_done(name: String, started: int, units: int = 0) -> void:
+	if started >= 0:
+		_private_fauna_scope_probe.call("capture", name, Time.get_ticks_usec() - started, units)
+
+
 ## One deterministic ecological slice.
 static func _step_slice(data: Object, slice_index: int, slice_time: float, seed: int, ctx: Dictionary, stats: Dictionary) -> void:
 	var animals: Array = data.get("fauna_animals")
 	if animals.is_empty():
 		return
+	var sort_start := _scope_start()
 	animals.sort_custom(_animal_sort)
+	_scope_done("maint", sort_start, animals.size())
 	var initial: int = animals.size()
 	# Only the individuals that existed when the slice started act. A newborn is
 	# appended below and takes its first action next slice, which is what a
@@ -724,7 +739,9 @@ static func _step_slice(data: Object, slice_index: int, slice_time: float, seed:
 			if bool(animal.get("_leaving", false)):
 				(stats.get("transfers", []) as Array).erase(animal)
 			stats["died"] = int(stats["died"]) + 1
+	var reap_start := _scope_start()
 	_reap(data, slice_time)
+	_scope_done("maint", reap_start)
 	if not animals.is_empty():
 		data.set("ecology_dirty", true)
 
@@ -821,6 +838,13 @@ static func _update_condition(animal: Dictionary, species: int, _slice_time: flo
 ## Deterministic: distance first, stable id second, and both individuals are
 ## marked so a later iteration of the same slice cannot pair them again.
 static func _try_pair(data: Object, animal: Dictionary, slice_time: float, ctx: Dictionary,
+		stats: Dictionary) -> void:
+	var t := _scope_start()
+	_try_pair_measured(data, animal, slice_time, ctx, stats)
+	_scope_done("pair", t)
+
+
+static func _try_pair_measured(data: Object, animal: Dictionary, slice_time: float, ctx: Dictionary,
 		stats: Dictionary) -> void:
 	var species: int = int(animal.get("species", 0))
 	if _count_at(data, slice_time) >= TypesScript.MAX_ANIMALS_PER_CHUNK:
@@ -948,6 +972,12 @@ static func _birth(data: Object, mother: Dictionary, cell: Vector2i, slice_time:
 ## --- movement -------------------------------------------------------------
 
 static func _move_toward(data: Object, animal: Dictionary, target: Vector2i, slice_time: float, ctx: Dictionary, stats: Dictionary) -> void:
+	var t := _scope_start()
+	_move_toward_measured(data, animal, target, slice_time, ctx, stats)
+	_scope_done("move", t)
+
+
+static func _move_toward_measured(data: Object, animal: Dictionary, target: Vector2i, slice_time: float, ctx: Dictionary, stats: Dictionary) -> void:
 	var pos: Vector2i = _pos_of(animal)
 	var dx: int = _sign(target.x - pos.x)
 	var dy: int = _sign(target.y - pos.y)
@@ -967,6 +997,12 @@ static func _move_toward(data: Object, animal: Dictionary, target: Vector2i, sli
 ## A hash-derived direction, so an animal with no food still moves. No RNG state:
 ## the choice is a pure function of (seed, id, slice index).
 static func _wander(data: Object, animal: Dictionary, slice_index: int, slice_time: float, seed: int, ctx: Dictionary, stats: Dictionary) -> void:
+	var t := _scope_start()
+	_wander_measured(data, animal, slice_index, slice_time, seed, ctx, stats)
+	_scope_done("wander", t)
+
+
+static func _wander_measured(data: Object, animal: Dictionary, slice_index: int, slice_time: float, seed: int, ctx: Dictionary, stats: Dictionary) -> void:
 	var pos: Vector2i = _pos_of(animal)
 	var pick: int = hash4(seed, id_hash(animal), slice_index, 7) % 8
 	var offsets: Array = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]]
@@ -1124,6 +1160,16 @@ static func _plant_at(data: Object, ctx: Dictionary, tile: Vector2i,
 ## to be resident or in which order the scan visited it.
 static func _find_food(data: Object, pos: Vector2i, species: int, ctx: Dictionary,
 		slice_time: float = -1.0) -> Dictionary:
+	var t := _scope_start()
+	var result: Dictionary = _find_food_measured(data, pos, species, ctx, slice_time)
+	if t >= 0:
+		var sides: int = TypesScript.activity_radius(species) * 2 + 1
+		_scope_done("seek", t, sides * sides)
+	return result
+
+
+static func _find_food_measured(data: Object, pos: Vector2i, species: int, ctx: Dictionary,
+		slice_time: float = -1.0) -> Dictionary:
 	var radius: int = TypesScript.activity_radius(species)
 	var bite: float = TypesScript.bite_biomass(species)
 	# The live streamer owns its scan context and its callback does not receive
@@ -1178,6 +1224,16 @@ static func _world_before(a: Vector2i, b: Vector2i) -> bool:
 ## gate for breeding. Bounded by the radius square, not by the chunk.
 static func _local_food(data: Object, pos: Vector2i, species: int, ctx: Dictionary,
 		slice_time: float = -1.0) -> float:
+	var t := _scope_start()
+	var result: float = _local_food_measured(data, pos, species, ctx, slice_time)
+	if t >= 0:
+		var sides: int = TypesScript.birth_food_radius(species) * 2 + 1
+		_scope_done("local", t, sides * sides)
+	return result
+
+
+static func _local_food_measured(data: Object, pos: Vector2i, species: int, ctx: Dictionary,
+		slice_time: float = -1.0) -> float:
 	var radius: int = TypesScript.birth_food_radius(species)
 	var bite: float = TypesScript.bite_biomass(species)
 	var total: float = 0.0
@@ -1197,6 +1253,14 @@ static func _local_food(data: Object, pos: Vector2i, species: int, ctx: Dictiona
 ## It refuses a cell with no plant, corrupted ground, or less than one bite, so a
 ## repeated attempt cannot over-consume or produce negative biomass.
 static func _graze(data: Object, world_tile: Vector2i, species: int, slice_time: float,
+		ctx: Dictionary) -> bool:
+	var t := _scope_start()
+	var result: bool = _graze_measured(data, world_tile, species, slice_time, ctx)
+	_scope_done("bite", t, int(result))
+	return result
+
+
+static func _graze_measured(data: Object, world_tile: Vector2i, species: int, slice_time: float,
 		ctx: Dictionary) -> bool:
 	# Every bite, including one inside the animal's owner chunk, goes through the
 	# plant owner's temporal commit path. There must not be one direct live-array

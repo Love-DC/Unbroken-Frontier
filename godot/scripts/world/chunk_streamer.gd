@@ -2319,6 +2319,16 @@ func drain_ecology_at(world_time: float, max_rounds: int = 4096) -> Dictionary:
 ## Fauna is ticked with the same round-robin budget as plants/trees, on its own
 ## cursor: a herd and a meadow have nothing to do with each other's backlog.
 const FAUNA_CHUNKS_PER_TICK: int = 2
+var _private_fauna_scope_probe: Object = null
+
+
+func _fauna_scope_start() -> int:
+	return Time.get_ticks_usec() if _private_fauna_scope_probe != null else -1
+
+
+func _fauna_scope_done(label: String, start: int, units: int = 0) -> void:
+	if start >= 0:
+		_private_fauna_scope_probe.call("capture", label, Time.get_ticks_usec() - start, units)
 
 
 ## Advance the fauna of at most FAUNA_CHUNKS_PER_TICK active chunks.
@@ -2340,7 +2350,10 @@ func update_fauna(world_time: float) -> Dictionary:
 		if data_v == null:
 			continue
 		processed += 1
+		var t := _fauna_scope_start()
+		var before_slices: int = int(stats.get("slices", 0))
 		_tick_fauna_chunk(data_v as Object, world_time, stats)
+		_fauna_scope_done("chunk1" if processed == 1 else "chunk2", t, int(stats.get("slices", 0)) - before_slices)
 	_fauna_last_stats = stats
 	return stats
 
@@ -2414,8 +2427,13 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 				/ FaunaEcologyScript.SLICE_SECONDS))))
 		var last_fauna_slice: float = fauna_cursor \
 			+ FaunaEcologyScript.SLICE_SECONDS * float(available_slices)
-		if _fauna_chunk_needs_history(data, first_fauna_slice, last_fauna_slice):
+		var need_start := _fauna_scope_start()
+		var needs := _fauna_chunk_needs_history(data, first_fauna_slice, last_fauna_slice)
+		_fauna_scope_done("history_gate", need_start, int(needs))
+		if needs:
+			var prep_start := _fauna_scope_start()
 			fauna_history = _prepare_fauna_history(data, history_cursor, world_time)
+			_fauna_scope_done("history_prepare", prep_start)
 			if fauna_history == null:
 				# Keep the animal cursor unchanged if history setup ever fails;
 				# never fall back to a future live plant projection.
@@ -2453,14 +2471,18 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 		"_prepare_fixed_timed_food_scan": Callable(self, "_prepare_fauna_food_scan").bind(data, owner_key, owner_coord),
 		"graze_at": Callable(self, "_fauna_graze_at").bind(data),
 	}
+	var advance_start := _fauna_scope_start()
 	var result: Dictionary = FaunaEcologyScript.advance(
 		data, world_time, CoordsScript.SEED, ctx, FaunaEcologyScript.MAX_SLICES_PER_TICK)
+	_fauna_scope_done("advance", advance_start, int(result.get("slices", 0)))
 	# Land the transfers in the same synchronous call that produced them: the
 	# destination is proven to have room (that is why the step was allowed at
 	# all), so an individual is never duplicated and never lost.
+	var land_start := _fauna_scope_start()
 	for animal_v in (result.get("transfers", []) as Array):
 		if not _land_fauna_transfer(animal_v as Dictionary, data, world_time):
 			_return_fauna_transfer(animal_v as Dictionary, data)
+	_fauna_scope_done("landing", land_start, (result.get("transfers", []) as Array).size())
 	stats["chunks"] = int(stats["chunks"]) + 1
 	for field in ["slices", "backlog", "coarse_slices", "initialized", "fed",
 			"born", "died", "moved", "paired", "aborted", "capped"]:
