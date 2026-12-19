@@ -148,7 +148,7 @@ func find_pile(here: Vector2i) -> Vector2i:
 	return Vector2i(100000, 100000)
 
 
-func seed(tile: Vector2i, item: String, count: int) -> bool:
+func _place_ground_stock(tile: Vector2i, item: String, count: int) -> bool:
 	return bool(game.call("debug_add_ground_items", tile, item, count).get("ok", false))
 
 
@@ -213,7 +213,7 @@ func run() -> void:
 		finish()
 		return
 	var selected: bool = await choose_actor(actor, id)
-	if not selected or not seed(tile, Logs, 4) or not seed(tile, Meat, 1):
+	if not selected or not _place_ground_stock(tile, Logs, 4) or not _place_ground_stock(tile, Meat, 1):
 		finish()
 		return
 	var stove_id := str(stove.id)
@@ -226,7 +226,7 @@ func run() -> void:
 			"mixed pile offers an explicit cooking pickup beside ordinary logs; meat is not edible"):
 		finish()
 		return
-	if not seed(tile, CROP, 1):
+	if not _place_ground_stock(tile, CROP, 1):
 		finish()
 		return
 	await click_row(row)
@@ -276,7 +276,7 @@ func run() -> void:
 			"same resident uses the meat in one chosen cooking order and finishes a normal cooked meal"):
 		finish()
 		return
-	if not seed(tile, CROP, 1):
+	if not _place_ground_stock(tile, CROP, 1):
 		finish()
 		return
 	rows = await open_site(tile)
