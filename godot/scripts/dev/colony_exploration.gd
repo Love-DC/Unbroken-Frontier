@@ -8260,6 +8260,13 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 						actions.append({"id": "retrieve_plank",
 							"label": tr("Retrieve 1 × %s") % PlayerTextScript.item_name(plank),
 							"building_id": building_id, "retrieve_item": plank})
+				if BuildingTypesScript.stage_of(str(building.get("type", ""))) == "mod":
+					for extra: String in (colony.call("storage_accepted_items", building_id) as Array):
+						if extra == item:
+							continue
+						var authored_pick := _authored_retrieval_offer(building_id, actor_id, extra)
+						if not authored_pick.is_empty():
+							actions.append(authored_pick)
 				if item == FoodConfigScript.FOOD_ITEM_ID:
 					var meal_pick := _pantry_meal_retrieval_offer(building_id, actor_id)
 					if not meal_pick.is_empty():
@@ -8936,6 +8943,10 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 		elif str(action.get("id", "")) == "retrieve":
 			_context_target["offered_retrieve_item"] = str(action.get("retrieve_item", ""))
 			_context_target["offered_retrieve_building"] = str(action.get("building_id", ""))
+		elif str(action.get("id", "")).begins_with("retrieve_authored:"):
+			var offers: Dictionary = _context_target.get("offered_retrieve_authored", {})
+			offers[str(action.id)] = action.duplicate()
+			_context_target["offered_retrieve_authored"] = offers
 		elif str(action.get("id", "")).begins_with("retrieve_batch_"):
 			var offers: Dictionary = _context_target.get("offered_retrieve_batches", {})
 			offers[str(action.id)] = action.duplicate()
@@ -9325,6 +9336,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		if not bool(result.get("ok")):
 			show_toast(PlayerTextScript.feedback(str(result.get("error", ""))))
 		return result
+	if action_id.begins_with("retrieve_authored:"):
+		return _execute_authored_retrieval(action_id)
 	if action_id == "retrieve_iron_cargo":
 		var offered: Dictionary = _context_target.get("offered_retrieve_iron_cargo", {})
 		_context_target = {}
@@ -13345,6 +13358,35 @@ func _execute_wood_retrieve_batch(action_id: String) -> Dictionary:
 	if offered.is_empty() or live != offered:
 		return {"ok": false, "error": tr("Storage contents changed. Open the menu again.")}
 	return command_retrieve_from_storage(str(live.building_id), int(live.count), str(live.retrieve_item))
+
+
+## Authored storage can offer more than one material. Record the exact choice;
+## if the former primary slot changes this choice never falls through to it.
+func _authored_retrieval_offer(building_id: String, actor_id: String, item: String) -> Dictionary:
+	if colony == null or item.is_empty() or actor_id.is_empty() or selected_colonist_ids() != [actor_id] \
+			or not bool(colony.call("is_alive", actor_id)) \
+			or not (colony.call("cargo_of", actor_id) as Dictionary).is_empty():
+		return {}
+	var record: Dictionary = colony.call("get_building", building_id)
+	if BuildingTypesScript.stage_of(str(record.get("type", ""))) != "mod" \
+			or not bool(colony.call("is_storage_building", building_id)) \
+			or not is_building_complete(building_id) or not _building_visible(record):
+		return {}
+	var gate: Dictionary = colony.call("can_remove_storage", building_id, item, RETRIEVE_UNITS)
+	if not bool(gate.get("ok", false)):
+		return {}
+	return {"id": "retrieve_authored:" + item, "actor": actor_id, "building_id": building_id,
+		"retrieve_item": item, "label": tr("Retrieve 1 × %s") % PlayerTextScript.item_name(item)}
+
+
+func _execute_authored_retrieval(action_id: String) -> Dictionary:
+	var offered: Dictionary = (_context_target.get("offered_retrieve_authored", {}) as Dictionary).get(action_id, {})
+	_context_target = {}
+	var live := _authored_retrieval_offer(str(offered.get("building_id", "")), str(offered.get("actor", "")),
+		str(offered.get("retrieve_item", "")))
+	if offered.is_empty() or live != offered:
+		return {"ok": false, "error": tr("Storage contents changed. Open the menu again.")}
+	return command_retrieve_from_storage(str(live.building_id), RETRIEVE_UNITS, str(live.retrieve_item))
 
 
 func _first_retrievable_item(building_id: String) -> String:
