@@ -35,6 +35,34 @@ static func _root(create: bool) -> DirAccess:
 	return DirAccess.open(Save.SAVE_ROOT)
 
 
+## File-manager integration is limited to the Windows system volume. Do not
+## reach a redirected profile over UNC, through a mapped drive, or a junction.
+static func _fixed_drive_folder(raw: String, system_drive: String) -> String:
+	var drive := system_drive.to_upper()
+	if drive.length() != 2 or drive[1] != ":" or not "ABCDEFGHIJKLMNOPQRSTUVWXYZ".contains(drive[0]):
+		return ""
+	var path := raw.replace("\\", "/").trim_suffix("/")
+	if not path.to_upper().begins_with(drive + "/") or path.length() <= 3 \
+			or path.substr(2).contains(":") or path.simplify_path() != path:
+		return ""
+	return path
+
+
+static func local_save_folder() -> String:
+	if OS.get_name() != "Windows":
+		return ""
+	var folder := _fixed_drive_folder(ProjectSettings.globalize_path(Save.SAVE_ROOT), OS.get_environment("SystemDrive"))
+	if folder.is_empty():
+		return ""
+	var directory := DirAccess.open(folder.left(3))
+	if directory == null:
+		return ""
+	for part in folder.substr(3).split("/", false):
+		if directory.is_link(part) or directory.change_dir(part) != OK:
+			return ""
+	return folder
+
+
 static func _has_world(dir: DirAccess, slot: String) -> bool:
 	return dir != null and _known_slot(slot) and not dir.is_link(slot) \
 		and dir.dir_exists(slot) and not dir.is_link(slot + "/world.json") \

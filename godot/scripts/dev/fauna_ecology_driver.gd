@@ -34,6 +34,7 @@ const PlantHistoryArchiveSourceScript = preload("res://scripts/world/plant_histo
 const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
 
 const REPORT_PATH: String = "user://fauna_ecology_report.json"
+const DOOR_REPORT_PATH: String = "user://fauna_door_report.json"
 const PERSIST_REPORT_PATH: String = "user://fauna_ecology_persist_report.json"
 const MIGRATION_REPORT_PATH: String = "user://fauna_ecology_migration_report.json"
 const CHRONOLOGY_REPORT_PATH: String = "user://fauna_ecology_chronology_report.json"
@@ -109,6 +110,9 @@ func _dispatch() -> void:
 		"persist_read":
 			_active_report_path = PERSIST_REPORT_PATH
 			await _run_persist_read()
+		"door":
+			_active_report_path = DOOR_REPORT_PATH
+			await _run_door()
 		"chronology":
 			_active_report_path = CHRONOLOGY_REPORT_PATH
 			await _run_chronology()
@@ -129,6 +133,19 @@ func _dispatch() -> void:
 # --------------------------------------------------------------------------
 # Focused chronological grazing review suite
 # --------------------------------------------------------------------------
+
+func _run_door() -> void:
+	await _wait_frames(3)
+	_controller.call("start_new_world", SLOT_MAIN)
+	_freeze_automatic_world_ticks()
+	await _wait_frames(3)
+	_choose_fixture()
+	var active: bool = await _wait_active(_fixture_chunk)
+	_check("fauna_door_fixture_active", active)
+	if active:
+		await _test_wildlife_door()
+	_finish(DOOR_REPORT_PATH, "FAUNA_DOOR")
+
 
 func _run_chronology() -> void:
 	await _wait_frames(3)
@@ -192,6 +209,7 @@ func _run_full() -> void:
 	await _test_starvation_and_death()
 	await _test_corruption_limits()
 	await _test_building_blocking()
+	await _test_wildlife_door()
 	await _test_cross_chunk_movement()
 	await _test_transfer_into_uninitialized_chunk()
 	await _test_migrant_history_replay()
@@ -2399,6 +2417,59 @@ func _test_building_blocking() -> void:
 		for made in created:
 			colony.call("remove_building", str(made))
 	await _wait_frames(2)
+
+
+func _test_wildlife_door() -> void:
+	await _prepare_clear_chunk()
+	var gate: Vector2i = _fixture_center()
+	var left: Vector2i = gate + Vector2i.LEFT
+	var right: Vector2i = gate + Vector2i.RIGHT
+	for tile: Vector2i in [left, gate, right]:
+		_set_terrain(tile, PlantTypesScript.TERRAIN_GRASS)
+	var colony: Object = _controller.call("colony_object")
+	var walk: Object = _controller.call("walkability_service")
+	var data: Object = _controller.call("debug_ecology_chunk", left)
+	var streamer: Object = _controller.get("_streamer")
+	if colony == null or walk == null or data == null or streamer == null:
+		_check("fauna_installed_door_scene_available", false)
+		return
+	walk.call("invalidate")
+	var blueprint: Dictionary = colony.call("place_blueprint", "wood_door", gate)
+	var id: String = _id_for(left, 79)
+	var created: bool = bool(_controller.call("debug_set_animal", left, id, FaunaTypesScript.HERBIVORE,
+		FaunaTypesScript.SEX_FEMALE, 1000.0, 0.0, 1.0))
+	var animal: Dictionary = {}
+	if created:
+		for record: Dictionary in data.get("fauna_animals"):
+			if str(record.get("id", "")) == id:
+				animal = record
+				break
+	var ctx: Dictionary = {"terrain_at": Callable(streamer, "_fauna_terrain_at"),
+		"blocked": Callable(streamer, "_fauna_blocked")}
+	var stats: Dictionary = {"moved": 0}
+	var now: float = float(_controller.call("simulation_time"))
+	var blueprint_open: bool = bool(blueprint.get("ok", false)) and not animal.is_empty() \
+		and FaunaEcologyScript._try_step(data, animal, gate, now, ctx, stats) \
+		and animal.get("pos") == [gate.x, gate.y]
+	_check("fauna_crosses_unfinished_door", blueprint_open)
+	if bool(blueprint.get("ok", false)):
+		colony.call("remove_building", str(blueprint.get("id", "")))
+	var built: Dictionary = colony.call("place_building", "wood_door", gate)
+	walk.call("invalidate")
+	var route: Dictionary = _controller.call("find_path", left, right, 64)
+	_check("resident_path_crosses_finished_door",
+		bool(built.get("ok", false)) and bool(route.get("ok", false)) and (route.get("path", []) as Array).has(gate))
+	var left_gate: bool = blueprint_open and bool(built.get("ok", false)) \
+		and FaunaEcologyScript._try_step(data, animal, right, now, ctx, stats) \
+		and animal.get("pos") == [right.x, right.y]
+	_check("fauna_can_leave_a_door_finished_under_it", left_gate)
+	_check("fauna_cannot_enter_finished_door",
+		left_gate and not FaunaEcologyScript._try_step(data, animal, gate, now, ctx, stats) \
+		and animal.get("pos") == [right.x, right.y] and int(stats.get("moved", 0)) == 2)
+	if bool(built.get("ok", false)):
+		colony.call("remove_building", str(built.get("id", "")))
+	_controller.call("debug_remove_animal", id)
+	walk.call("invalidate")
 
 
 # --------------------------------------------------------------------------

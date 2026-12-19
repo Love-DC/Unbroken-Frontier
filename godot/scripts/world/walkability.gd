@@ -138,7 +138,7 @@ func invalidate() -> void:
 
 ## Single query result. `available=false` means the caller must not treat the
 ## tile as passable; A* turns that into a distinct failure status.
-func check(tile: Vector2i) -> Dictionary:
+func check(tile: Vector2i, for_wildlife: bool = false) -> Dictionary:
 	var base := {
 		"tile": tile,
 		"walkable": false,
@@ -170,10 +170,11 @@ func check(tile: Vector2i) -> Dictionary:
 
 	var terrain: int = _terrain_id_at(tile)
 	var blocked_by_building: bool = false
-	if _colony != null and _colony.has_method("blocks_movement_at"):
-		# MVP-03-A: only a FINISHED building blocks. A blueprint owns its cells and
-		# refuses overlaps, but it has to stay walkable -- otherwise no colonist
-		# could ever reach the site to deliver materials to it or to build it.
+	if for_wildlife and _colony != null and _colony.has_method("blocks_wildlife_movement_at"):
+		blocked_by_building = bool(_colony.call("blocks_wildlife_movement_at", tile))
+	elif _colony != null and _colony.has_method("blocks_movement_at"):
+		# Only finished buildings block; blueprints reserve the site without
+		# stopping creatures or the residents delivering its materials.
 		blocked_by_building = bool(_colony.call("blocks_movement_at", tile))
 	elif _colony != null and _colony.has_method("building_at_tile"):
 		# Fallback for a colony implementation that predates the lifecycle.
@@ -211,6 +212,10 @@ func terrain_is_available(result: Dictionary) -> bool:
 
 func is_walkable(tile: Vector2i) -> bool:
 	return bool(check(tile).get("walkable", false))
+
+
+func is_walkable_for_wildlife(tile: Vector2i) -> bool:
+	return bool(check(tile, true).get("walkable", false))
 
 
 func _valid_tile(tile: Vector2i) -> bool:
