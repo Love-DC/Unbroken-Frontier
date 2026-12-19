@@ -5,13 +5,22 @@ extends RefCounted
 const Catalog := preload("res://scripts/rules/module_catalog.gd")
 const Plants := preload("res://scripts/rules/plant_extension.gd")
 const Recipes := preload("res://scripts/rules/recipe_extension.gd")
+const Buildings := preload("res://scripts/rules/building_extension.gd")
+const Fauna := preload("res://scripts/rules/fauna_extension.gd")
+const Items := preload("res://scripts/world/item_types.gd")
+const ItemDefinition := preload("res://scripts/rules/item_definition.gd")
 const Active := preload("res://scripts/rules/active_content.gd")
 const ResidentView := preload("res://scripts/mods/fog_of_war.gd")
+const FINITE_WORLD := "uf.finite_world"
+const WOOD_BATCH := "uf.batch_wood_haul"
 const INSTALLED := {
 	"uf.fog_of_war": {"provider": "visibility", "version": 1},
+	"uf.corruption": {"provider": "content", "version": 1},
+	FINITE_WORLD: {"provider": "content", "version": 1},
+	WOOD_BATCH: {"provider": "content", "version": 1},
 }
 const FIELDS := ["schema", "id", "version", "provider", "default_enabled",
-	"requires", "plants", "recipes", "visibility", "work_time_factor"]
+	"requires", "plants", "recipes", "visibility", "work_time_factor", "animals", "buildings", "items"]
 
 
 static func bind_world(rules: Dictionary, fog: Object, streamer: Object, radius: int) -> void:
@@ -49,6 +58,8 @@ static func resolve(selection: Dictionary = {}) -> Dictionary:
 
 
 static func _resolve(manifests: Dictionary, selection: Dictionary) -> Dictionary:
+	if not Items.Builtin.error().is_empty():
+		return _error(Items.Builtin.error())
 	for id in INSTALLED:
 		if not manifests.has(id):
 			return _error("Missing official mod manifest: %s" % id)
@@ -112,14 +123,76 @@ static func _resolve(manifests: Dictionary, selection: Dictionary) -> Dictionary
 		return _error("%s: %s" % [", ".join(order), problem])
 	# Resolve crop references across the entire selection but report file-local indices.
 	var crops := Active.crop_names(content.plants)
+	var food_profiles := {}
+	for row: Dictionary in content.plants:
+		if row.has("nutrition"):
+			food_profiles[row.harvest] = {"restore": float(row.nutrition)}
+	var selected_animals: Array = order.filter(func(id): return manifests[id].has("animals"))
+	if not selected_animals.is_empty():
+		var plan := Fauna.propose(selected_animals, manifests,
+				{"ok": true, "enabled": enabled, "versions": versions, "digests": digests})
+		if not plan.ok:
+			var source: String = plan.get("source", "")
+			var origin: String = plan.get("previous", "")
+			return _error(("%s: " % source if not source.is_empty() else "")
+					+ plan.error + (" (first: %s)" % origin if not origin.is_empty() else ""))
+		content.fauna = plan.rows
+	var items := {}
+	var item_sources := {}
+	for animal: Dictionary in content.get("fauna", []):
+		var drop: Dictionary = animal.get("drop", {})
+		if drop.is_empty():
+			continue
+		items[drop.item] = drop.name
+		item_sources[drop.item] = str(animal.pack_id) + ".json (animal drop)"
+		if drop.has("nutrition"):
+			food_profiles[drop.item] = {"restore": drop.nutrition}
+	for id in order:
+		var rows: Array = manifests[id].get("items", [])
+		for index in rows.size():
+			var row: Variant = rows[index]
+			var source := "%s.json items[%d]" % [id, index]
+			var entry := ItemDefinition.parse(row)
+			if entry.has("error"):
+				return _error(source + " " + entry.error)
+			var item_id: String = entry.id
+			if not item_id.begins_with("game.") or not Catalog.valid_id(item_id) \
+					or Items.is_builtin(item_id) or crops.has(item_id):
+				return _error(source + " expects a new game.* item id")
+			if items.has(item_id):
+				return _error("%s duplicate item %s (first: %s)" % [source, item_id, item_sources[item_id]])
+			if not entry.profile.is_empty():
+				food_profiles[item_id] = entry.profile
+			items[item_id] = entry.name
+			item_sources[item_id] = source
+	if not items.is_empty():
+		content.registered_items = items
+	if not food_profiles.is_empty():
+		content.food_profiles = food_profiles
+	var known_item_names := crops.merged(items)
 	var seen := {}
 	for id in order:
 		var rows: Array = manifests[id].get("recipes", [])
 		var source := "%s.json: " % id
-		problem = Recipes.validate(rows, crops, seen, source)
+		problem = Recipes.validate(rows, known_item_names, seen, source)
 		if not problem.is_empty():
 			return _error(source + problem)
 		content.recipes.append_array(rows)
+	var variants := []
+	# Only a declared variant may take these registered materials. Never
+	# widen any base cabinet or infer a food intake policy from this field.
+	var registered_materials := items.duplicate()
+	for food_id in food_profiles:
+		registered_materials.erase(food_id)
+	var building_claimed := seen.duplicate()
+	for id in order:
+		var rows: Array = manifests[id].get("buildings", [])
+		problem = Buildings.validate(rows, building_claimed, id + ".json", registered_materials)
+		if not problem.is_empty():
+			return _error(problem)
+		variants.append_array(rows)
+	if not variants.is_empty():
+		content.buildings = variants
 	return {"ok": true, "error": "", "enabled": enabled, "versions": versions,
 		"order": order, "content": content, "visibility": visibility, "digests": digests}
 
@@ -139,7 +212,8 @@ static func _validate(id: String, data: Variant) -> String:
 	if not data.get("default_enabled") is bool or not data.get("provider") is String:
 		return "Missing boolean default_enabled or provider"
 	if INSTALLED.has(id):
-		if data.version != INSTALLED[id].version or data.provider != INSTALLED[id].provider:
+		if data.version != INSTALLED[id].version or data.provider != INSTALLED[id].provider \
+				or (id in [FINITE_WORLD, WOOD_BATCH] and data.default_enabled):
 			return "Unexpected official version or provider"
 	elif data.default_enabled or not Catalog.valid_id(id):
 		return "Community modules must be opt-in"
@@ -148,7 +222,9 @@ static func _validate(id: String, data: Variant) -> String:
 	for dep in data.get("requires", {}):
 		if not _version(data.requires[dep]):
 			return "Invalid dependency version"
-	for field in ["plants", "recipes"]:
+	if data.has("items") and data.provider != "content":
+		return "Only content modules can declare items"
+	for field in ["plants", "recipes", "buildings", "items"]:
 		if not data.get(field, []) is Array:
 			return "%s must be an array" % field
 	var factor: Variant = data.get("work_time_factor", 1.0)

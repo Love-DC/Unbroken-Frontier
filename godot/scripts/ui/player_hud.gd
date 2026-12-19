@@ -13,11 +13,19 @@ extends CanvasLayer
 ## without parsing drawn pixels.
 
 const Text = preload("res://scripts/ui/player_text.gd")
+const FoodConfig = preload("res://scripts/world/food_config.gd")
 const ArchitectMenuScript = preload("res://scripts/world/architect_menu.gd")
 const LocaleScript = preload("res://scripts/ui/player_locale.gd")
 const MapCanvas = preload("res://scripts/ui/world_map_canvas.gd")
 const MapMemory = preload("res://scripts/world/exploration_state.gd")
 const UI_THEME = preload("res://resources/themes/unbroken_frontier.tres")
+
+const COMBAT_BUTTON_LABELS: Dictionary = {
+	"rally": "Rally all",
+	"hold": "Hold position",
+	"retreat": "Retreat",
+	"release": "Release all tactical orders",
+}
 
 const REFRESH_INTERVAL: float = 0.25
 const GUIDE_SEEN_PATH: String = "user://player_guide_seen.json"
@@ -32,6 +40,7 @@ var _controller: Object = null
 var _colony_label: Label = null
 var _colonist_label: Label = null
 var _sites_label: Label = null
+var _focus_blueprint_button: Button = null
 var _hint_label: Label = null
 var _ground_label: Label = null
 ## Issue #70: visible entry points to the existing Architect and Colonists/Work
@@ -43,12 +52,14 @@ var _management_panel: PanelContainer = null
 var _management_build_button: Button = null
 var _management_work_button: Button = null
 var _map_button: Button = null
+var _center_view_button: Button = null
 var _map_panel: PanelContainer = null
 var _map_canvas: Control = null
 var _map_title: Label = null
 var _map_legend: Label = null
 var _map_home: Button = null
 var _map_focus: Button = null
+var _map_pause: Button = null
 var _map_close: Button = null
 var _map_bound_memory: Object = null
 ## Player-selected time controls are runtime UI state, not save data.
@@ -60,13 +71,18 @@ var _time_speed_group: ButtonGroup = null
 ## work_report() remains the only source of colonist activity and order.
 var _colonist_strip_panel: PanelContainer = null
 var _colonist_strip_scroll: ScrollContainer = null
+var _deselect_residents: Button = null
+var _control_groups_menu: MenuButton = null
 var _colonist_strip_rows: HBoxContainer = null
 var _colonist_strip_buttons: Dictionary = {}
-var _colonist_button_group: ButtonGroup = null
 ## UX-01: the inspect target is independent of the command actor. This panel
 ## never writes world state; every fact comes from the controller's read-only
 ## inspect_target() projection.
 var _inspect_panel: PanelContainer = null
+var _inspect_body: Label = null
+var _inspect_contents: VBoxContainer = null
+var _inspect_cook_button: Button = null
+var _inspect_cook_building: String = ""
 var _context_panel: PanelContainer = null
 var _context_rows: VBoxContainer = null
 var _context_actions: Array = []
@@ -76,7 +92,13 @@ var _context_menu_open: bool = false
 var _guide_panel: PanelContainer = null
 var _help_panel: PanelContainer = null
 var _architect_panel: PanelContainer = null
+var _architect_menu: VBoxContainer = null
+var _architect_placement_box: VBoxContainer = null
+var _architect_placement_hint: Label = null
+var _architect_batch_button: Button = null
+var _architect_categories: HFlowContainer = null
 var _architect_scroll: ScrollContainer = null
+var _architect_category: String = ""
 var _architect_choices: VBoxContainer = null
 var _architect_choice_signature: String = ""
 ## Issue #52: colonist roster and shared work identities.
@@ -102,7 +124,14 @@ var _roster_feedback: String = ""
 var _roster_scroll: ScrollContainer = null
 var _roster_rows: VBoxContainer = null
 var _roster_row_labels: Array = []
+var _work_mouse_scope: Label
+var _work_mouse_job: Button
+var _work_mouse_personal: Button
+var _work_mouse_assign: Button
+var _work_mouse_levels: Array[Button] = []
 var _farm_order_buttons: Dictionary = {}
+var _sowing_pause_button: Button
+var _sowing_pause_hint: Label
 ## Line the viewport must reveal, -1 when nothing is pending.
 var _roster_reveal_line: int = -1
 ## Frames left to re-apply that reveal. The container lays rows out after
@@ -115,6 +144,8 @@ var _rename_edit: LineEdit = null
 var _renaming: bool = false
 var _elapsed: float = 0.0
 var _guide_open: bool = false
+var _guide_start_button: Button = null
+var _guide_skip_mine_button: Button = null
 var _help_open: bool = false
 var _guide_step: int = 0
 ## F1 from the first-entry guide opens help without consuming the guide: the
@@ -147,6 +178,16 @@ func _ready() -> void:
 	_sites_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_sites_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_sites_label.add_theme_stylebox_override("normal", _status_background())
+	_focus_blueprint_button = _management_button("FocusVisibleBlueprint", "Locate blueprint", Vector2(130, 28))
+	add_child(_focus_blueprint_button)
+	_focus_blueprint_button.anchor_left = 1.0
+	_focus_blueprint_button.anchor_right = 1.0
+	_focus_blueprint_button.offset_left = -190
+	_focus_blueprint_button.offset_right = -16
+	_focus_blueprint_button.offset_top = 12
+	_focus_blueprint_button.offset_bottom = 44
+	_focus_blueprint_button.hide()
+	_focus_blueprint_button.pressed.connect(_on_focus_blueprint_pressed)
 	_hint_label = _make_label(Vector2(0, 0), 13, DIM_COLOR)
 	_hint_label.name = "HintLine"
 	_hint_label.anchor_top = 1.0
@@ -186,7 +227,17 @@ func _ready() -> void:
 	_inspect_panel.offset_right = 400
 	_inspect_panel.offset_top = -330
 	_inspect_panel.offset_bottom = -58
-	(_inspect_panel.get_node("Body") as Label).add_theme_color_override("font_color", TEXT_COLOR)
+	_inspect_body = _inspect_panel.get_node("Body") as Label
+	_inspect_contents = VBoxContainer.new()
+	_inspect_panel.add_child(_inspect_contents)
+	_inspect_body.reparent(_inspect_contents, false)
+	_inspect_cook_button = Button.new()
+	_inspect_cook_button.name = "CookOneMeal"
+	_inspect_cook_button.text = tr("Cook 1 meal")
+	_inspect_cook_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_inspect_cook_button.hide()
+	_inspect_cook_button.pressed.connect(_cook_one_from_inspect)
+	_inspect_contents.add_child(_inspect_cook_button)
 	# Context menu is a small stack of real Buttons. Its input ownership is
 	# handled in _input(), so a click that opens, chooses or cancels it can never
 	# fall through to the world underneath.
@@ -204,7 +255,29 @@ func _ready() -> void:
 		old_body.queue_free()
 	_context_panel.add_child(_context_rows)
 	_guide_panel = _make_panel("FirstEntryGuide")
+	var guide_body := _guide_panel.get_node("Body") as Label
+	guide_body.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_guide_start_button = _management_button("GuideStartButton", "Start playing", Vector2(140, 36))
+	_guide_start_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_guide_start_button.size_flags_vertical = Control.SIZE_SHRINK_END
+	_guide_start_button.focus_mode = Control.FOCUS_ALL
+	_guide_start_button.pressed.connect(dismiss_guide)
+	_guide_panel.add_child(_guide_start_button)
+	# The ore lesson is optional. Offer the same action to mouse-only players.
+	_guide_skip_mine_button = _management_button("GuideSkipMineButton", "Skip optional mining", Vector2(140, 36))
+	_guide_skip_mine_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_guide_skip_mine_button.size_flags_vertical = Control.SIZE_SHRINK_END
+	_guide_skip_mine_button.visible = false
+	_guide_skip_mine_button.pressed.connect(_skip_guide_step)
+	_guide_panel.add_child(_guide_skip_mine_button)
+	_guide_panel.visibility_changed.connect(_focus_guide_start.call_deferred)
 	_help_panel = _make_panel("HelpPanel")
+	# Long camera bindings should wrap instead of growing beyond the window.
+	var help_body := _help_panel.get_node("Body") as Label
+	help_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	help_body.add_theme_constant_override("line_spacing", 3)
+	_layout_help_panel()
+	get_viewport().size_changed.connect(_layout_help_panel)
 	# The build panel sits on the left, clear of the centred guide/help overlay,
 	# so the player can read the reason while the red footprint is under the cursor.
 	_architect_panel = _make_panel("ArchitectPanel")
@@ -216,13 +289,37 @@ func _ready() -> void:
 	_architect_panel.offset_right = 430
 	_architect_panel.offset_top = 162
 	_architect_panel.offset_bottom = 518
+	_architect_placement_box = VBoxContainer.new()
+	_architect_placement_box.name = "PlacementControls"
+	_architect_placement_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_architect_placement_box.visible = false
+	_architect_panel.add_child(_architect_placement_box)
+	_architect_placement_hint = _architect_panel.get_node("Body").duplicate() as Label
+	_architect_placement_hint.name = "PlacementHint"
+	_architect_placement_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_architect_placement_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_architect_placement_box.add_child(_architect_placement_hint)
+	_architect_batch_button = _management_button("MouseBatchPlacement", "Batch placement", Vector2(148, 32))
+	_architect_batch_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_architect_batch_button.toggle_mode = true
+	_architect_batch_button.pressed.connect(_on_architect_batch_pressed)
+	_architect_placement_box.add_child(_architect_batch_button)
+
+	_architect_menu = VBoxContainer.new()
+	_architect_menu.name = "Menu"
+	_architect_menu.visible = false
+	_architect_panel.add_child(_architect_menu)
+	_architect_categories = HFlowContainer.new()
+	_architect_categories.name = "Categories"
+	_architect_menu.add_child(_architect_categories)
 	_architect_scroll = ScrollContainer.new()
+	_architect_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_architect_scroll.name = "Scroll"
 	_architect_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_architect_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	_architect_scroll.mouse_force_pass_scroll_events = false
 	_architect_scroll.visible = false
-	_architect_panel.add_child(_architect_scroll)
+	_architect_menu.add_child(_architect_scroll)
 	_architect_choices = VBoxContainer.new()
 	_architect_choices.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_architect_choices.name = "Choices"
@@ -279,6 +376,8 @@ func _ready() -> void:
 	for passive in [_colony_label, _colonist_label, _sites_label, _hint_label,
 			_ground_label, _inspect_panel]:
 		_set_mouse_through(passive as Control)
+	# The readout stays click-through; only its explicit action takes input.
+	_inspect_cook_button.mouse_filter = Control.MOUSE_FILTER_STOP
 	_fill_guide()
 	_fill_help()
 	_help_panel.visible = false
@@ -311,16 +410,19 @@ func _build_management_controls() -> void:
 	management_row.mouse_filter = Control.MOUSE_FILTER_STOP
 	_management_panel.add_child(management_row)
 
-	_management_build_button = _management_button("BuildButton", "Build", Vector2(126, 32))
+	_management_build_button = _management_button("BuildButton", "Build", Vector2(88, 32))
 	_management_build_button.pressed.connect(_on_management_build_pressed)
 	management_row.add_child(_management_build_button)
 	_management_work_button = _management_button(
-		"ColonistsWorkButton", "Colonists / Work", Vector2(178, 32))
+		"ColonistsWorkButton", "Colonists / Work", Vector2(146, 32))
 	_management_work_button.pressed.connect(_on_management_work_pressed)
 	management_row.add_child(_management_work_button)
-	_map_button = _management_button("MapButton", "Map", Vector2(70, 32))
+	_map_button = _management_button("MapButton", "Map", Vector2(58, 32))
 	_map_button.pressed.connect(toggle_world_map)
 	management_row.add_child(_map_button)
+	_center_view_button = _management_button("CenterViewButton", "Center view", Vector2(82, 32))
+	_center_view_button.pressed.connect(_on_center_view_pressed)
+	management_row.add_child(_center_view_button)
 
 	_colonist_strip_panel = _make_panel("ColonistStripPanel")
 	var strip_body: Label = _colonist_strip_panel.get_node_or_null("Body") as Label
@@ -345,7 +447,25 @@ func _build_management_controls() -> void:
 	_colonist_strip_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_colonist_strip_scroll.mouse_force_pass_scroll_events = false
 	_colonist_strip_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
-	_colonist_strip_panel.add_child(_colonist_strip_scroll)
+	var strip_line := HBoxContainer.new()
+	strip_line.name = "ResidentActions"
+	# ScrollContainer does not contribute its children's 46px portrait height
+	# to VBox minimum size. Keep the original resident row fully clickable.
+	strip_line.custom_minimum_size.y = 46
+	strip_line.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	strip_line.add_theme_constant_override("separation", 6)
+	var strip_column := VBoxContainer.new()
+	strip_column.add_theme_constant_override("separation", 3)
+	_colonist_strip_panel.add_child(strip_column)
+	strip_column.add_child(strip_line)
+	_colonist_strip_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	strip_line.add_child(_colonist_strip_scroll)
+	_deselect_residents = _management_button("DeselectResidentsButton", "Deselect", Vector2(80, 32))
+	_deselect_residents.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_deselect_residents.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_deselect_residents.add_theme_font_size_override("font_size", 14)
+	_deselect_residents.pressed.connect(_on_deselect_residents_pressed)
+	strip_line.add_child(_deselect_residents)
 	_colonist_strip_rows = HBoxContainer.new()
 	_colonist_strip_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_colonist_strip_rows.name = "Rows"
@@ -353,7 +473,26 @@ func _build_management_controls() -> void:
 	_colonist_strip_rows.add_theme_constant_override("separation", 6)
 	_colonist_strip_rows.mouse_filter = Control.MOUSE_FILTER_PASS
 	_colonist_strip_scroll.add_child(_colonist_strip_rows)
-	_colonist_button_group = ButtonGroup.new()
+	_control_groups_menu = MenuButton.new()
+	_control_groups_menu.name = "ControlGroupsMenu"
+	_control_groups_menu.theme = UI_THEME
+	# The full-size theme adds 12px padding on each side of a button.
+	# This auxiliary row uses compact vertical padding without changing it globally.
+	for style_name: StringName in [&"normal", &"hover", &"pressed", &"disabled", &"focus"]:
+		var compact := _control_groups_menu.get_theme_stylebox(style_name).duplicate() as StyleBox
+		compact.set_content_margin(SIDE_TOP, 3.0)
+		compact.set_content_margin(SIDE_BOTTOM, 3.0)
+		_control_groups_menu.add_theme_stylebox_override(style_name, compact)
+	_control_groups_menu.get_popup().theme = UI_THEME
+	_control_groups_menu.add_theme_font_size_override("font_size", 14)
+	_control_groups_menu.custom_minimum_size.y = 22
+	_control_groups_menu.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_control_groups_menu.focus_mode = Control.FOCUS_NONE
+	_control_groups_menu.mouse_filter = Control.MOUSE_FILTER_STOP
+	_control_groups_menu.about_to_popup.connect(_fill_control_groups_menu)
+	_control_groups_menu.get_popup().id_pressed.connect(_on_control_group_chosen)
+	_control_groups_menu.hide()
+	strip_column.add_child(_control_groups_menu)
 	_build_time_controls()
 	_build_combat_controls()
 
@@ -382,9 +521,11 @@ func _build_combat_controls() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 4)
 	column.add_child(row)
-	for pair in [["rally", "Rally all"], ["hold", "Hold position"], ["retreat", "Retreat"], ["release", "Resume work"]]:
-		var button: Button = _management_button("Combat_" + str(pair[0]), str(pair[1]), Vector2(76, 26))
-		button.pressed.connect(_on_combat_button.bind(str(pair[0])))
+	for mode: String in COMBAT_BUTTON_LABELS:
+		var button: Button = _management_button("Combat_" + mode, COMBAT_BUTTON_LABELS[mode], Vector2(76, 26))
+		if mode == "release":
+			button.tooltip_text = tr("Ends tactical orders for the whole colony. Does not cancel priority work.")
+		button.pressed.connect(_on_combat_button.bind(mode))
 		row.add_child(button)
 	_combat_label = Label.new()
 	_combat_label.add_theme_font_size_override("font_size", 12)
@@ -411,7 +552,7 @@ func _refresh_combat_controls() -> void:
 	var mode: String = str(_controller.call("combat_mode", id))
 	var pending: String = str(_controller.call("combat_pending"))
 	if pending != "":
-		_combat_label.text = tr("Right-click visible ground for combat order")
+		_combat_label.text = tr("%s: right-click visible ground · Esc cancels") % tr(COMBAT_BUTTON_LABELS.get(pending, pending))
 	elif mode != "":
 		_combat_label.text = tr("Combat: %s") % tr(mode)
 	else:
@@ -455,6 +596,9 @@ func _build_world_map() -> void:
 	_map_focus = _management_button("MapFocus", "Selected colonist", Vector2(0, 36))
 	_map_focus.pressed.connect(_focus_from_map)
 	row.add_child(_map_focus)
+	_map_pause = _management_button("MapPause", "Pause", Vector2(0, 36))
+	_map_pause.pressed.connect(_on_time_pause_pressed)
+	row.add_child(_map_pause)
 	_map_close = _management_button("MapClose", "Close map", Vector2(0, 36))
 	_map_close.pressed.connect(close_world_map)
 	row.add_child(_map_close)
@@ -498,12 +642,17 @@ func _refresh_world_map() -> void:
 	if _controller == null or _controller.call("map_memory") != _map_bound_memory:
 		close_world_map()
 		return
-	_map_title.text = tr("Exploration map - time continues")
+	var paused: bool = bool(_controller.call("is_simulation_paused"))
+	_map_title.text = tr("Exploration map - time paused") if paused else tr("Exploration map - time continues")
+	_map_pause.text = tr("Resume") if paused else tr("Pause")
+	_map_pause.disabled = _controller.has_method("actor_location_restore_pending") \
+		and bool(_controller.call("actor_location_restore_pending"))
 	_map_legend.text = tr("Dark: last seen | Purple: corruption | Pink: iron | Orange: copper | Gold: start | Cyan: colonists | White: camera") + "\n" + tr("Wheel: zoom | Right drag: pan | Click known land: visit")
 	_map_home.text = tr("Starting land")
-	_map_focus.text = tr("Selected colonist")
+	var selection: Array = _controller.call("selected_colonist_ids")
+	_map_focus.text = tr("Center selected group") if selection.size() > 1 else tr("Selected colonist")
 	_map_close.text = tr("Close map")
-	_map_focus.disabled = str(_controller.call("selected_colonist_id")) == ""
+	_map_focus.disabled = selection.is_empty()
 	var positions: Array = _controller.call("colonist_positions")
 	var ids: Array = _controller.call("colonist_ids")
 	var markers: Array[Vector2i] = []
@@ -522,10 +671,49 @@ func _jump_from_map(tile: Vector2i) -> void:
 		return
 	if not bool(_map_canvas.call("is_jump_allowed", tile)):
 		return
+	_pan_to_map_tile(tile)
+	close_world_map()
+
+
+func _pan_to_map_tile(tile: Vector2i) -> void:
 	var target: Vector2 = MapMemory.tile_center_world(tile)
 	var previous: Vector2 = _controller.call("camera_position")
 	_controller.call("pan_camera", target - previous)
-	close_world_map()
+
+
+func _can_center_on_starting_land() -> bool:
+	if _controller == null or not _controller.has_method("map_memory"):
+		return false
+	var memory: Object = _controller.call("map_memory")
+	return memory != null and bool(memory.call("is_explored", Vector2i.ZERO))
+
+
+func _refresh_center_view_button(blocked: bool) -> void:
+	var selection: Array = _controller.call("selected_colonist_ids")
+	var can_focus := not selection.is_empty()
+	var restoring: bool = _controller.has_method("actor_location_restore_pending") \
+		and bool(_controller.call("actor_location_restore_pending"))
+	_center_view_button.disabled = blocked or restoring or (not can_focus and not _can_center_on_starting_land())
+	var focus_label := tr("Center selected group") if selection.size() > 1 else tr("Selected colonist")
+	_center_view_button.tooltip_text = "%s (%s)" % [focus_label, Text._shortcut("focus_selected_colonist", "F")] \
+		if can_focus else tr("Starting land")
+
+
+func _on_focus_blueprint_pressed() -> void:
+	if not _focus_blueprint_button.is_visible_in_tree() or _context_menu_open or _guide_open \
+			or _help_open or _renaming or _roster_open or world_map_open():
+		return
+	_controller.call("focus_first_visible_blueprint")
+
+
+func _on_center_view_pressed() -> void:
+	if _controller == null or _center_view_button.disabled or world_map_open():
+		return
+	var selection: Array = _controller.call("selected_colonist_ids")
+	if not selection.is_empty():
+		_controller.call("focus_selected")
+	elif _can_center_on_starting_land():
+		_pan_to_map_tile(Vector2i.ZERO)
 
 
 func _focus_from_map() -> void:
@@ -580,8 +768,14 @@ func _build_time_controls() -> void:
 		row.add_child(speed_button)
 
 
+func _time_pause_allowed() -> bool:
+	return _controller != null and _controller.has_method("set_simulation_paused") \
+		and (not _controller.has_method("can_toggle_simulation_pause") \
+			or bool(_controller.call("can_toggle_simulation_pause")))
+
+
 func _on_time_pause_pressed() -> void:
-	if _controller == null or not _controller.has_method("set_simulation_paused"):
+	if not _time_pause_allowed():
 		return
 	var paused: bool = bool(_controller.call("is_simulation_paused"))
 	_controller.call("set_simulation_paused", not paused)
@@ -606,12 +800,18 @@ func _refresh_time_controls() -> void:
 	_time_controls_panel.visible = not modal_open
 	if _time_controls_panel.visible:
 		_layout_responsive_panels()
+	# During cold restoration the controller intentionally refuses world input.
+	var restore_pending: bool = _controller.has_method("actor_location_restore_pending") \
+		and bool(_controller.call("actor_location_restore_pending"))
+	_time_pause_button.disabled = restore_pending or not _time_pause_allowed()
+	_time_pause_button.tooltip_text = Text._shortcut("toggle_simulation_pause", "Space")
 	var paused: bool = bool(_controller.call("is_simulation_paused"))
 	_time_pause_button.text = tr("Resume") if paused else tr("Pause")
 	var speed: float = float(_controller.call("player_simulation_speed"))
 	for speed_label in _time_speed_buttons.keys():
 		var button: Button = _time_speed_buttons[speed_label] as Button
 		var button_speed: float = float(button.get_meta("simulation_speed", 1.0))
+		button.disabled = restore_pending
 		button.button_pressed = is_equal_approx(speed, button_speed)
 		button.tooltip_text = tr("Simulation speed")
 
@@ -715,10 +915,30 @@ func _refresh_management_controls() -> void:
 	_management_work_button.text = tr("Colonists / Work")
 	_map_button.text = tr("Map")
 	_map_button.tooltip_text = Text._shortcut("toggle_world_map", "M")
+	_center_view_button.text = tr("Center view")
 	var modal_open: bool = _context_menu_open or _guide_open or _help_open or _renaming
 	_management_panel.visible = not modal_open
+	_refresh_center_view_button(modal_open or _roster_open or world_map_open())
+	if modal_open or _roster_open:
+		# The modal (including the full Work roster) owns the interface.
+		# Keep time controls current, but rebuild strip rows only when shown.
+		_colonist_strip_panel.visible = false
+		_refresh_time_controls()
+		return
 
-	var selected_id: String = str(_controller.call("selected_colonist_id"))
+	_control_groups_menu.text = tr("Control groups")
+	_control_groups_menu.visible = _controller.has_method("session_control_group_options") \
+		and not (_controller.call("session_control_group_options") as Array).is_empty()
+	var selection: Array = _controller.call("selected_colonist_ids")
+	var queue_status: Dictionary = _controller.call("selected_group_walk_queue_counts") \
+		if _controller.has_method("selected_group_walk_queue_counts") else {}
+	var queue_counts: Dictionary = queue_status.get("counts", {})
+	var queue_capacity := int(queue_status.get("capacity", 0))
+	_deselect_residents.text = tr("Deselect")
+	_deselect_residents.tooltip_text = tr("Clear resident selection without stopping orders")
+	_deselect_residents.disabled = selection.is_empty() or not _controller.has_method("clear_resident_selection") \
+		or (_controller.has_method("actor_location_restore_pending") \
+			and bool(_controller.call("actor_location_restore_pending")))
 	var rows: Array = _controller.call("work_report") as Array
 	var present: Dictionary = {}
 	for row_v in rows:
@@ -733,13 +953,15 @@ func _refresh_management_controls() -> void:
 			button.theme = UI_THEME
 			button.name = "ColonistButton%d" % button.get_instance_id()
 			button.toggle_mode = true
-			button.button_group = _colonist_button_group
 			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			button.custom_minimum_size = Vector2(136, 46)
+			button.clip_text = true
+			button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			button.add_theme_font_size_override("font_size", 12)
 			button.focus_mode = Control.FOCUS_NONE
 			button.mouse_filter = Control.MOUSE_FILTER_STOP
 			button.pressed.connect(_on_colonist_strip_button_pressed.bind(button))
+			button.gui_input.connect(_on_colonist_strip_button_input.bind(button))
 			_colonist_strip_buttons[colonist_id] = button
 			_colonist_strip_rows.add_child(button)
 		var display_row: Dictionary = row.duplicate(true)
@@ -748,13 +970,28 @@ func _refresh_management_controls() -> void:
 			if building_id != "" and _controller.has_method("building_record") else {}
 		display_row["building_type"] = str(building.get("type", ""))
 		var activity: String = Text.job_label(display_row)
-		var button_text: String = "%s\n%s" % [colonist_id, activity]
+		var resident_name := str(row.get("display_name", colonist_id))
+		var queue_hint := ""
+		var pending := -1
+		if queue_counts.has(colonist_id):
+			pending = int(queue_counts[colonist_id])
+			queue_hint = tr("Waypoints %d/%d") % [pending, queue_capacity]
+		var status_line := activity if queue_hint.is_empty() else "%s · %s" % [queue_hint, activity]
+		var button_text: String = "%s\n%s" % [resident_name, status_line]
 		if button.text != button_text:
 			button.text = button_text
-		button.tooltip_text = "%s — %s" % [colonist_id, activity]
+		var identity := resident_name if resident_name == colonist_id else "%s (%s)" % [resident_name, colonist_id]
+		button.tooltip_text = "%s — %s" % [identity, activity]
+		if not queue_hint.is_empty():
+			button.tooltip_text += "\n" + queue_hint + " — " + tr("Waiting waypoints; current move not counted")
+			if pending == queue_capacity:
+				button.tooltip_text += "\n" + tr("Movement queue is full")
+		if str(row.get("state", "")) != "dead":
+			button.tooltip_text += "\n" + tr("Shift-click: add or remove from selection")
+			button.tooltip_text += "\n" + tr("Double-click: focus colonist")
 		button.set_meta("colonist_id", colonist_id)
 		button.set_meta("colonist_index", int(row.get("index", -1)))
-		var should_be_pressed: bool = colonist_id == selected_id
+		var should_be_pressed: bool = selection.has(colonist_id)
 		if button.button_pressed != should_be_pressed:
 			button.button_pressed = should_be_pressed
 
@@ -767,7 +1004,7 @@ func _refresh_management_controls() -> void:
 		stale.queue_free()
 		_colonist_strip_buttons.erase(colonist_id)
 
-	_colonist_strip_panel.visible = not modal_open and not _roster_open and not rows.is_empty()
+	_colonist_strip_panel.visible = not rows.is_empty()
 	_refresh_time_controls()
 
 
@@ -791,18 +1028,84 @@ func _on_management_work_pressed() -> void:
 	refresh_now()
 
 
+func _fill_control_groups_menu() -> void:
+	var popup := _control_groups_menu.get_popup()
+	popup.clear()
+	if _controller == null or not _controller.has_method("session_control_group_options"):
+		return
+	var groups: Array = _controller.call("session_control_group_options")
+	for row: Dictionary in groups:
+		var slot := int(row["slot"])
+		popup.add_item(tr("Group %d (%d living)") % [slot, int(row["living"])], slot)
+
+
+func _on_control_group_chosen(slot: int) -> void:
+	if _controller == null or not _control_groups_menu.is_visible_in_tree() \
+			or _roster_open or _renaming or _context_menu_open or not _controller.has_method("recall_session_control_group"):
+		return
+	_controller.call("recall_session_control_group", slot)
+	refresh_now()
+
+
+func _on_deselect_residents_pressed() -> void:
+	if _controller == null or _deselect_residents.disabled or not _controller.has_method("clear_resident_selection"):
+		return
+	_controller.call("clear_resident_selection")
+	refresh_now()
+
+
 func _on_colonist_strip_button_pressed(button: Button) -> void:
 	if _controller == null or button == null:
 		return
 	var colonist_id: String = str(button.get_meta("colonist_id", ""))
+	var additive := bool(button.get_meta("shift_selection_press", false))
+	button.set_meta("shift_selection_press", false)
+	if additive:
+		_controller.call("toggle_selected_colonist", colonist_id)
+		refresh_now()
+		return
 	var ids: Array = _controller.call("colonist_ids") as Array
 	var colonist_index: int = ids.find(colonist_id)
 	if colonist_index < 0:
 		refresh_now()
 		return
-	# This is selection only. Camera focus remains the separate one-shot F action.
+	# A second button release on the same sole selection must not issue
+	# another select action; a regular click on a selected member still reduces a group.
+	var selected: Array = _controller.call("selected_colonist_ids")
+	if selected == [colonist_id] and str(_controller.call("selected_colonist_id")) == colonist_id:
+		# The button can toggle itself before pressed; follow the actual selection.
+		refresh_now()
+		return
 	_controller.call("select_colonist", colonist_index)
 	refresh_now()
+
+
+func _on_colonist_strip_button_input(event: InputEvent, button: Button) -> void:
+	if _controller == null or not is_instance_valid(button) or button.disabled or not button.is_visible_in_tree():
+		return
+	if not event is InputEventMouseButton or not event.pressed:
+		return
+	if event.button_index == MOUSE_BUTTON_RIGHT:
+		if not (_context_menu_open or _guide_open or _help_open or _roster_open or _renaming or world_map_open()) \
+				and _controller.has_method("movement_portrait_context"):
+			var resident := str(button.get_meta("colonist_id", ""))
+			var payload: Dictionary = _controller.call("movement_portrait_context", resident)
+			if not payload.is_empty():
+				button.accept_event()
+				open_context_menu(payload, button.get_global_rect().get_center())
+		return
+	if event.button_index != MOUSE_BUTTON_LEFT:
+		return
+	# BaseButton emits pressed on release. Keep the modifier from this press
+	# so releasing Shift before the mouse cannot collapse a group.
+	button.set_meta("shift_selection_press", event.shift_pressed)
+	if event.shift_pressed or not event.double_click:
+		return
+	var id: String = str(button.get_meta("colonist_id", ""))
+	# Only focus the same living, sole selection made by the first click.
+	# A stale second click cannot focus somebody selected in the meantime.
+	if str(_controller.call("selected_colonist_id")) == id and _controller.call("selected_colonist_ids") == [id]:
+		_controller.call("focus_selected")
 
 
 func management_button_rect(which: String) -> Rect2:
@@ -935,6 +1238,30 @@ func _input(event: InputEvent) -> void:
 		# Joypad, actions and any other event type are not menu commands.
 		get_viewport().set_input_as_handled()
 		return
+	# Architect-launched zone tools temporarily hide the build panel. An
+	# explicit cancel goes one level back, before the template pause menu or
+	# the world can interpret the same gesture.
+	if not (_guide_open or _help_open or _roster_open or _renaming or world_map_open() or get_tree().paused) \
+			and _controller != null and _controller.has_method("consume_architect_zone_cancel"):
+		var zone_cancel: bool = (event is InputEventKey and event.pressed and not event.echo \
+				and event.keycode == KEY_ESCAPE) or (event is InputEventMouseButton and event.pressed \
+				and event.button_index == MOUSE_BUTTON_RIGHT)
+		if zone_cancel and bool(_controller.call("consume_architect_zone_cancel")):
+			refresh_now()
+			get_viewport().set_input_as_handled()
+			return
+	# The building-placement controller owns the first right click. Once
+	# it has returned to the Architect menu, right click backs out like Esc
+	# before the GUI or world can interpret this same press as another action.
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT \
+			and not (_guide_open or _help_open or _roster_open or _renaming or world_map_open()) \
+			and _controller != null and _controller.has_method("architect_status") \
+			and _controller.has_method("consume_architect_escape"):
+		var architect_status: Dictionary = _controller.call("architect_status")
+		if architect_status.get("state") == "menu" and bool(_controller.call("consume_architect_escape")):
+			refresh_now()
+			get_viewport().set_input_as_handled()
+			return
 	if not (event is InputEventKey):
 		return
 	var kb: InputEventKey = event as InputEventKey
@@ -964,6 +1291,27 @@ func _input(event: InputEvent) -> void:
 	# editing an identity cannot also issue work orders.
 	if _roster_open:
 		press_roster_key(kb.keycode, kb.shift_pressed)
+		get_viewport().set_input_as_handled()
+		return
+	# Space also serves the template's ui_accept and jump actions. Only
+	# the ordinary, live colony view claims the exact unmodified binding.
+	if kb.is_action_pressed("toggle_simulation_pause", false, true) \
+			and not (_guide_open or _help_open or get_tree().paused) and _time_pause_allowed():
+		var focus: Control = get_viewport().gui_get_focus_owner()
+		var architect_view: Dictionary = _controller.call("architect_status") \
+			if _controller.has_method("architect_status") else {}
+		var modal_architect: bool = str(architect_view.get("state", "")) == "menu"
+		if not (focus is LineEdit or focus is TextEdit or focus is BaseButton) and not modal_architect:
+			_on_time_pause_pressed()
+			get_viewport().set_input_as_handled()
+			return
+	# The visible placement prompt owns Esc before the template opens its
+	# pause menu in _unhandled_input. Cancelling does not change clock state.
+	if kb.keycode == KEY_ESCAPE and not (_guide_open or _help_open) \
+			and _controller != null and _controller.has_method("cancel_combat_position") \
+			and str(_controller.call("combat_pending")) != "":
+		_controller.call("cancel_combat_position")
+		_refresh_combat_controls()
 		get_viewport().set_input_as_handled()
 		return
 	if kb.is_action_pressed("toggle_controls_help"):
@@ -1002,7 +1350,7 @@ func _input(event: InputEvent) -> void:
 func _layout_inspect_panel() -> void:
 	if _inspect_panel == null:
 		return
-	var body: Label = _inspect_panel.get_node("Body") as Label
+	var body: Label = _inspect_body
 	if body == null:
 		return
 	var view: Rect2 = get_viewport().get_visible_rect()
@@ -1012,10 +1360,38 @@ func _layout_inspect_panel() -> void:
 		# `size.y` is one layout pass behind a text change; the line count is
 		# authoritative. 24px overestimates the 15px theme line, so the card can
 		# never grow into the inspection panel between two refreshes.
-		card_height = maxf(_colonist_label.size.y, float(lines) * 24.0)
+		card_height = maxf(_colonist_label.size.y, _colonist_label.get_combined_minimum_size().y)
+		# Reserve one extra wrapped line while the card is settling after a
+		# work/activity change; its actual minimum can arrive a frame later.
+		card_height = maxf(card_height, float(lines) * 24.0 + 32.0)
 	var bottom_abs: float = view.size.y - 52.0 - card_height - 8.0
-	var panel_height: float = maxf(body.get_combined_minimum_size().y + 32.0, 64.0)
+	var panel_height: float = maxf(_inspect_contents.get_combined_minimum_size().y + 32.0, 64.0)
 	var min_top_abs: float = 56.0
+	var left_top := min_top_abs
+	var left_right := _colonist_label.get_rect().end.x
+	for control: Control in [_colonist_strip_panel, _combat_panel]:
+		if is_instance_valid(control) and control.visible:
+			left_top = maxf(left_top, maxf(control.offset_bottom, control.get_rect().end.y) + 8.0)
+			left_right = maxf(left_right, control.get_rect().end.x)
+	# On compact windows the left toolbars and colonist card can leave less
+	# vertical space than this readout needs. Keep the whole readout in the
+	# right column when it fits between local storage and the clock controls.
+	var right_left := maxf(view.size.x - 400.0, left_right + 8.0)
+	var right_width := view.size.x - 16.0 - right_left
+	if bottom_abs - panel_height < left_top and not _roster_open and right_width >= maxf(300.0, body.get_combined_minimum_size().x + 32.0):
+		var right_top := 16.0
+		if _sites_label.visible:
+			right_top = maxf(right_top, _sites_label.position.y + maxf(
+				_sites_label.size.y, _sites_label.get_combined_minimum_size().y) + 8.0)
+		var right_bottom := view.size.y - 56.0
+		if _time_controls_panel.visible:
+			right_bottom = minf(right_bottom, _time_controls_panel.get_rect().position.y - 8.0)
+		if right_top + panel_height <= right_bottom:
+			_inspect_panel.offset_left = right_left
+			_inspect_panel.offset_right = view.size.x - 16.0
+			_inspect_panel.offset_top = right_top - view.size.y
+			_inspect_panel.offset_bottom = right_top + panel_height - view.size.y
+			return
 	# Only clamp when a real viewport can fit both cards. A 64x64 headless
 	# window has negative bottom offsets; shrinking the panel there would push
 	# it back into the colonist card.
@@ -1036,9 +1412,17 @@ func _refresh() -> void:
 	_colonist_label.text = _colonist_text()
 	_sites_label.text = _sites_text()
 	_sites_label.visible = _sites_label.text != ""
+	_focus_blueprint_button.text = tr("Locate blueprint")
+	_focus_blueprint_button.tooltip_text = tr("Center on the first currently visible blueprint")
+	_focus_blueprint_button.visible = _sites_label.visible and not (_context_menu_open or _guide_open \
+			or _help_open or _renaming or _roster_open or world_map_open()) \
+			and _controller.has_method("has_visible_blueprint_to_focus") \
+			and bool(_controller.call("has_visible_blueprint_to_focus"))
+	_sites_label.offset_top = 48 if _focus_blueprint_button.visible else 12
 	_hint_label.text = _toast_or_hint()
 	var arch_text: String = _architect_text()
 	(_architect_panel.get_node("Body") as Label).text = arch_text
+	_architect_placement_hint.text = arch_text
 	_architect_panel.visible = arch_text != ""
 	_refresh_architect_choices()
 	# The expanded colonist details and Architect menu share the left column.
@@ -1050,10 +1434,12 @@ func _refresh() -> void:
 	_ground_label.visible = _ground_label.text != ""
 	# The architect menu owns the left-hand column while it is open; showing the
 	# inspection card on top of it was the overlap the UX-01 review caught.
-	var inspect_body: Label = _inspect_panel.get_node("Body") as Label
-	var inspect_message: String = _inspect_text()
-	inspect_body.text = inspect_message
+	var target: Dictionary = _inspection_target()
+	var inspect_message: String = Text.inspection_lines(target) if not target.is_empty() else ""
+	_inspect_body.text = inspect_message
 	_inspect_panel.visible = not inspect_message.is_empty() and not _architect_panel.visible
+	_inspect_cook_building = str(target.get("id", "")) if bool(target.get("can_cook_one", false)) else ""
+	_inspect_cook_button.visible = _inspect_panel.visible and not _inspect_cook_building.is_empty()
 	if _inspect_panel.visible:
 		_layout_inspect_panel()
 	if _roster_open:
@@ -1075,6 +1461,13 @@ func _toast_or_hint() -> String:
 	if _controller.has_method("player_context"):
 		var ctx: Dictionary = _controller.call("player_context") as Dictionary
 		if not ctx.is_empty():
+			if bool(ctx.get("placing", false)) and _controller.has_method("architect_status"):
+				var status: Dictionary = _controller.call("architect_status") as Dictionary
+				var drag_feedback := _architect_drag_feedback()
+				if not drag_feedback.is_empty():
+					return drag_feedback
+				if not _architect_can_place(str(status.get("status", "")), _architect_preview_report()):
+					return tr("RMB/Esc: back   %s: close") % Text._shortcut("open_architect", "B")
 			return Text.context_hint(ctx)
 	return tr("B build   F5 save   F1 help")
 
@@ -1091,8 +1484,16 @@ func _refresh_architect_choices() -> void:
 		if _controller.has_method("architect_status") else {}
 	var menu_open: bool = str(status.get("state", "")) == "menu"
 	var body: Label = _architect_panel.get_node("Body") as Label
-	body.visible = not menu_open
+	var show_batch: bool = bool(status.get("supports_batch", false))
+	body.visible = not menu_open and not show_batch
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_architect_placement_box.visible = show_batch
+	var armed: bool = bool(status.get("mouse_batch_armed", false))
+	_architect_batch_button.set_pressed_no_signal(armed)
+	_architect_batch_button.disabled = bool(status.get("batch_dragging", false))
+	_architect_batch_button.text = tr("Batch placement ready") if armed else tr("Batch placement")
+	_architect_batch_button.tooltip_text = tr("Click, then drag once to place a batch.")
+	_architect_menu.visible = menu_open
 	_architect_scroll.visible = menu_open
 	_architect_choices.visible = menu_open
 	_architect_panel.mouse_filter = Control.MOUSE_FILTER_STOP if menu_open else Control.MOUSE_FILTER_IGNORE
@@ -1104,6 +1505,13 @@ func _refresh_architect_choices() -> void:
 	if signature == _architect_choice_signature:
 		return
 	_architect_choice_signature = signature
+	var category: String = str(status.get("category", ""))
+	if category != _architect_category:
+		_architect_category = category
+		_architect_scroll.scroll_vertical = 0
+	for child in _architect_categories.get_children():
+		_architect_categories.remove_child(child)
+		child.queue_free()
 	for child in _architect_choices.get_children():
 		_architect_choices.remove_child(child)
 		child.queue_free()
@@ -1111,17 +1519,30 @@ func _refresh_architect_choices() -> void:
 	heading.text = tr("ARCHITECT MENU")
 	heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_architect_choices.add_child(heading)
-	# Two current categories; a flow container also wraps when new groups arrive.
-	var categories := HFlowContainer.new()
-	categories.name = "Categories"
-	_architect_choices.add_child(categories)
+	# Categories stay available while the player scrolls the building list.
 	for category_v in status.get("categories", []):
 		var category_id: String = str(category_v)
 		var button: Button = _management_button("Category_" + category_id, tr(ArchitectMenuScript.category_label(category_id)), Vector2(90, 30))
 		button.toggle_mode = true
 		button.set_pressed_no_signal(category_id == str(status.get("category", "")))
 		button.pressed.connect(_on_architect_category_pressed.bind(category_id))
-		categories.add_child(button)
+		_architect_categories.add_child(button)
+	if status.get("category") == "zones":
+		for erase in [false, true]:
+			var button := _management_button("ClearStockpile" if erase else "MarkStockpile",
+				tr("Clear stockpile zone") if erase else tr("Stockpile zone"), Vector2(0, 30))
+			button.pressed.connect(func(): _controller.call("begin_stockpile_order", erase))
+			_architect_choices.add_child(button)
+		for erase in [false, true]:
+			var button := _management_button("ClearTimberPriority" if erase else "MarkTimberPriority",
+				tr("Clear timber priority") if erase else tr("Prioritize timber"), Vector2(0, 30))
+			button.pressed.connect(func(): _controller.call("begin_timber_order", erase))
+			_architect_choices.add_child(button)
+		var instructions := Label.new()
+		instructions.text = tr("Colonists with Hauling enabled bring logs and berries to marked ground.")
+		instructions.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_architect_choices.add_child(instructions)
+		return
 	var rows: Array = status.get("rows", []) as Array
 	var first := _page_start(int(status.get("selected_index", 0)))
 	var end := mini(first + PAGE_SIZE, rows.size())
@@ -1188,6 +1609,13 @@ func _on_architect_category_pressed(category_id: String) -> void:
 	_refresh()
 
 
+func _on_architect_batch_pressed() -> void:
+	if _controller == null or not _controller.has_method("toggle_architect_mouse_batch"):
+		return
+	_controller.call("toggle_architect_mouse_batch")
+	refresh_now()
+
+
 func _on_architect_building_pressed(type_id: String) -> void:
 	if _controller == null or not _controller.has_method("choose_building"):
 		return
@@ -1200,6 +1628,22 @@ func _architect_row_label(index: int, row: Dictionary) -> String:
 	if index < 9:
 		prefix = "[%s] " % Text._digit_range_hint(index + 1, index + 1)
 	return "%s%s   %s" % [prefix, tr(str(row.get("label", ""))), str(row.get("cost", ""))]
+
+
+func _architect_preview_report() -> Dictionary:
+	return _controller.call("preview_report") as Dictionary if _controller.has_method("preview_report") else {}
+
+
+func _architect_can_place(status_line: String, report: Dictionary) -> bool:
+	return not (status_line.contains("blocked:") or status_line.contains(tr("blocked:"))) \
+		and (not bool(report.get("drawn", false)) or bool(report.get("valid", false)))
+
+
+func _architect_drag_feedback() -> String:
+	var mode: Object = _controller.get("architect")
+	if mode == null or not mode.has_method("dragging") or not bool(mode.call("dragging")):
+		return ""
+	return tr("Release LMB: place batch   RMB: cancel drag   Esc: back")
 
 
 func _architect_text() -> String:
@@ -1237,17 +1681,23 @@ func _architect_text() -> String:
 		lines.append(tr("PLACING %s (%s)") % [Text.building_name(type_id), ArchitectMenuScript.cost_text(type_id)])
 		var status_line: String = str(status.get("status", ""))
 		lines.append(status_line)
-		if status_line.contains("blocked:") or status_line.contains(tr("blocked:")):
-			lines.append(tr("Cannot place here"))
-		else:
-			lines.append(tr("Can place here - left click to place"))
-		var preview_error: String = ""
-		if _controller.has_method("preview_report"):
-			preview_error = str((_controller.call("preview_report") as Dictionary).get("error", ""))
+		var drag_feedback := _architect_drag_feedback()
+		if not drag_feedback.is_empty():
+			lines.append(drag_feedback)
+			return "\n".join(lines)
+		if bool(status.get("can_undo_single", false)):
+			lines.append(tr("Ctrl+Z: cancel last blueprint"))
+		var report := _architect_preview_report()
+		var valid := _architect_can_place(status_line, report)
+		var preview_error := str(report.get("error", ""))
+		lines.append(tr("Can place here - left click to place") if valid else tr("Cannot place here"))
 		if preview_error != "" and not status_line.contains(preview_error):
 			lines.append(tr("Reason: %s") % Text.feedback(preview_error))
-		lines.append(tr("LMB: place   RMB/Esc: back   %s: close") % Text._shortcut(
-			"open_architect", "B"))
+		if valid:
+			lines.append(tr("LMB: place   RMB/Esc: back   %s: close") % Text._shortcut(
+				"open_architect", "B"))
+		else:
+			lines.append(tr("RMB/Esc: back   %s: close") % Text._shortcut("open_architect", "B"))
 	else:
 		return ""
 	return "\n".join(lines)
@@ -1270,18 +1720,23 @@ func _ground_text() -> String:
 
 # ---------------------------------------------------------------- UX-01 inspect
 
-func _inspect_text() -> String:
+func _inspection_target() -> Dictionary:
 	if _controller == null or not _controller.has_method("inspect_target"):
-		return ""
-	var target: Dictionary = _controller.call("inspect_target") as Dictionary
-	if target.is_empty():
-		return ""
-	return Text.inspection_lines(target)
+		return {}
+	return _controller.call("inspect_target") as Dictionary
+
+
+func _cook_one_from_inspect() -> void:
+	if not _inspect_cook_button.is_visible_in_tree() or _context_menu_open \
+			or _controller == null or not _controller.has_method("command_cook_one_inspected"):
+		return
+	_controller.call("command_cook_one_inspected", _inspect_cook_building)
+	_refresh()
 
 
 ## Test-facing exact wording of the inspection panel.
 func inspect_text() -> String:
-	return (_inspect_panel.get_node("Body") as Label).text if _inspect_panel != null else ""
+	return _inspect_body.text if _inspect_body != null else ""
 
 
 func context_menu_open() -> bool:
@@ -1406,6 +1861,8 @@ func _on_context_action(action_id: String) -> void:
 	var result: Dictionary = _controller.call("execute_context_action", action_id) as Dictionary
 	if not bool(result.get("ok", false)):
 		show_controller_toast(Text.feedback(str(result.get("error", ""))))
+	elif not str(result.get("work_resident", "")).is_empty():
+		_open_work_for_resident(str(result.work_resident))
 	refresh_now()
 
 
@@ -1456,7 +1913,7 @@ func _colonist_text() -> String:
 		lines.append(tr("Identity: %s") % identity)
 	# MVP-04A: the selected colonist's satiety is a first-class player-facing
 	# value, read from the same authoritative row as the work state.
-	lines.append(tr("Food %d%%") % int(round(float(row.get("food", 100.0)))))
+	lines.append(Text.colonist_food_status(row))
 	# MVP-04B: energy sits next to food, same authority (ColonyState), same row.
 	lines.append(tr("Energy %d%%") % int(round(float(row.get("energy", 100.0)))))
 	lines.append(tr("Health %d%%") % int(round(float(row.get("health", 100.0)))))
@@ -1468,6 +1925,9 @@ func _colonist_text() -> String:
 	if not cargo.is_empty() and int(cargo.get("count", 0)) > 0:
 		lines.append(tr("Carrying %d %s") % [int(cargo.get("count", 0)),
 			Text.item_name(str(cargo.get("item_type_id", "")))])
+		if str(cargo.get("item_type_id", "")) == FoodConfig.FOOD_ITEM_ID \
+				and (_controller.call("selected_colonist_ids") as Array).size() == 1:
+			lines.append(tr("Planting: right-click suitable ground (1 berry)"))
 	var job_parts: Array = []
 	if int(row.get("mining", 0)) > 0:
 		job_parts.append(tr("mining %d") % int(row["mining"]))
@@ -1587,7 +2047,9 @@ func _site_number(row: Dictionary) -> String:
 ## source of truth, so "fetching", "carrying", "working", "waiting" and the
 ## paused/unfinished cases cannot disagree with `production_report()`.
 func _production_state_text(row: Dictionary) -> String:
-	return Text.production_state_text(row)
+	var shared := Text.production_state_text(row)
+	var personal := Text.personal_meal_text(row)
+	return shared if personal.is_empty() else tr("Shared order: %s") % shared + "\n" + personal
 
 
 # -------------------------------------------------------------- guide / help
@@ -1714,7 +2176,7 @@ func visible_text() -> String:
 		if label != null and label.visible:
 			parts.append(label.text)
 	if _inspect_panel != null and _inspect_panel.visible:
-		parts.append((_inspect_panel.get_node("Body") as Label).text)
+		parts.append(_inspect_body.text)
 	if _management_panel != null and _management_panel.visible:
 		parts.append(_management_build_button.text)
 		parts.append(_management_work_button.text)
@@ -1972,6 +2434,28 @@ func toggle_roster() -> void:
 	_reset_roster_scroll()
 	_fill_roster()
 	_refresh_management_controls()
+
+
+## A blueprint may explain why a named resident cannot be sent for logs.
+## Use the existing roster and focus its exact row; no work policy is written.
+func _open_work_for_resident(id: String) -> void:
+	if _controller == null:
+		return
+	var ids: Array = _controller.call("colonist_ids")
+	var index := ids.find(id)
+	if index < 0:
+		return
+	if not _roster_open:
+		_on_management_work_pressed()
+	if not _roster_open:
+		return
+	_roster_selection.clear()
+	_roster_focus = "colonists"
+	_roster_job_index = maxi(0, Text.JOB_ORDER.find("hauling"))
+	var settings: Object = _controller.call("work_settings_object")
+	if settings != null:
+		_move_work_profile_cursor(str(settings.call("profile_of", id)))
+	_toggle_colonist(index)
 
 
 func close_roster() -> void:
@@ -2283,6 +2767,11 @@ func _fill_roster() -> void:
 		var button: Button = _farm_order_buttons[label]
 		button.text = tr(str(label))
 		button.tooltip_text = button.text
+	if _sowing_pause_button != null and _controller.work_settings != null:
+		_sowing_pause_button.text = tr("Colony: resume automatic sowing") if _controller.work_settings.sowing_paused \
+			else tr("Colony: pause automatic sowing")
+		_sowing_pause_hint.text = tr("Mature crops and manual planting continue.")
+		_sowing_pause_button.tooltip_text = _sowing_pause_hint.text
 	var rows: Array = _roster_lines()
 	# The body shrinks when identities are deleted, so surplus row labels go away
 	# instead of lingering as empty lines that still take vertical space.
@@ -2301,7 +2790,21 @@ func _fill_roster() -> void:
 		# player is reading four times a second.
 		if label.text != text:
 			label.text = text
-		label.set_meta("tag", str(record.get("tag", "")))
+		var tag: String = str(record.get("tag", ""))
+		var identity: bool = tag.begins_with("identity:")
+		# An identity row can list every job. Wrap instead of hiding the last
+		# priorities; the existing vertical scroll reveals the entire row.
+		var wrap := TextServer.AUTOWRAP_WORD_SMART if identity else TextServer.AUTOWRAP_OFF
+		var overrun := TextServer.OVERRUN_NO_TRIMMING if identity else TextServer.OVERRUN_TRIM_ELLIPSIS
+		if label.autowrap_mode != wrap:
+			label.autowrap_mode = wrap
+		if label.clip_text == identity:
+			label.clip_text = not identity
+		if label.text_overrun_behavior != overrun:
+			label.text_overrun_behavior = overrun
+		label.set_meta("tag", tag)
+		label.mouse_filter = Control.MOUSE_FILTER_STOP if identity or tag.begins_with("colonist:") else Control.MOUSE_FILTER_IGNORE
+	_refresh_work_mouse_controls()
 	_reveal_roster_row(rows)
 
 
@@ -2319,6 +2822,7 @@ func _roster_row_label(index: int) -> Label:
 		label.clip_text = true
 		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label.gui_input.connect(_on_work_roster_row_input.bind(label))
 		_roster_rows.add_child(label)
 		_roster_row_labels.append(label)
 	return _roster_row_labels[index] as Label
@@ -2335,7 +2839,7 @@ func _roster_lines() -> Array:
 	var activity: Dictionary = {}
 	for entry_v in (_controller.call("work_report") as Array):
 		var entry: Dictionary = entry_v as Dictionary
-		activity[str(entry.get("id", ""))] = Text.job_label(entry)
+		activity[str(entry.get("id", ""))] = Text.roster_activity(entry)
 	rows.append(_roster_line(tr("COLONISTS") + "   " + (tr("%s: colonist roster") % Text._shortcut(
 		"toggle_colonist_roster", "P"))))
 	var cursor: int = clampi(_roster_colonist_cursor, 0, maxi(ids.size() - 1, 0))
@@ -2404,7 +2908,11 @@ func _attach_roster_scroll(panel: PanelContainer) -> void:
 	_roster_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_roster_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	_roster_scroll.follow_focus = false
-	panel.add_child(_roster_scroll)
+	_roster_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var contents := VBoxContainer.new()
+	panel.add_child(contents)
+	_build_work_mouse_controls(contents)
+	contents.add_child(_roster_scroll)
 	_roster_rows = VBoxContainer.new()
 	_roster_rows.theme = UI_THEME
 	_roster_rows.name = "Rows"
@@ -2432,6 +2940,140 @@ func _attach_roster_scroll(panel: PanelContainer) -> void:
 			button.pressed.connect(_on_farm_order_pressed.bind(int(spec[2]), bool(spec[3])))
 			row.add_child(button)
 			_farm_order_buttons[label] = button
+	_sowing_pause_button = _management_button("ToggleAutomaticSowing", "Colony: pause automatic sowing", Vector2(0, 30))
+	_sowing_pause_button.clip_text = true
+	_sowing_pause_button.pressed.connect(_on_sowing_pause_pressed)
+	orders.add_child(_sowing_pause_button)
+	_sowing_pause_hint = Label.new()
+	_sowing_pause_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	orders.add_child(_sowing_pause_hint)
+
+
+func _build_work_mouse_controls(parent: VBoxContainer) -> void:
+	_work_mouse_scope = Label.new()
+	_work_mouse_scope.name = "WorkPriorityScope"
+	_work_mouse_scope.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(_work_mouse_scope)
+	var row := HFlowContainer.new()
+	row.name = "WorkPriorityMouse"
+	parent.add_child(row)
+	_work_mouse_job = _management_button("WorkPriorityJob", "Job", Vector2(118, 29))
+	_work_mouse_job.pressed.connect(func() -> void: press_roster_key(KEY_J, false))
+	row.add_child(_work_mouse_job)
+	for level in range(5):
+		var button := _management_button("WorkPriority%d" % level, str(level), Vector2(37, 29))
+		button.toggle_mode = true
+		button.pressed.connect(_set_level.bind(level))
+		_work_mouse_levels.append(button)
+		row.add_child(button)
+	_work_mouse_personal = _management_button("WorkPersonalCopy", "Only this colonist: copy and assign", Vector2(170, 29))
+	_work_mouse_personal.pressed.connect(_copy_selected_work_identity)
+	row.add_child(_work_mouse_personal)
+	_work_mouse_assign = _management_button("WorkAssignSelected", "Assign selected (%d)", Vector2(132, 29))
+	_work_mouse_assign.pressed.connect(_assign_selected)
+	row.add_child(_work_mouse_assign)
+
+
+func _refresh_work_mouse_controls() -> void:
+	if _work_mouse_scope == null or _controller == null:
+		return
+	var profile := _cursor_profile_id()
+	var settings: Object = _controller.call("work_settings_object")
+	var members: Array = settings.call("member_ids", profile) if settings != null else []
+	var names := PackedStringArray()
+	for i in mini(members.size(), 2):
+		names.append(str(members[i]))
+	_work_mouse_scope.text = tr("Editing %s affects %d: %s") % [
+		_staring_name(profile), members.size(), ", ".join(names)]
+	var job := marked_job()
+	_work_mouse_job.text = "%s: %s" % [tr("Job"), Text.job_name(job)]
+	_work_mouse_job.tooltip_text = tr("Click to change job")
+	var current: int = int(settings.call("profile_priority", profile, job)) if settings != null and not profile.is_empty() else -1
+	for level in _work_mouse_levels.size():
+		var button := _work_mouse_levels[level]
+		button.text = "0" if level == 0 else str(level)
+		button.tooltip_text = Text.priority_level(level)
+		button.disabled = profile.is_empty() or _renaming
+		button.set_pressed_no_signal(level == current)
+	_work_mouse_job.disabled = profile.is_empty() or _renaming
+	_work_mouse_personal.text = tr("Only this colonist: copy and assign")
+	_work_mouse_personal.disabled = _personal_work_source().is_empty()
+	_work_mouse_assign.text = tr("Assign selected (%d)") % _roster_selection.size()
+	_work_mouse_assign.tooltip_text = tr("Assign selected residents to %s") % _staring_name(profile)
+	_work_mouse_assign.disabled = _roster_selection.is_empty() or profile.is_empty() or _renaming
+
+
+func _move_work_profile_cursor(profile: String) -> void:
+	var profiles: Array = _controller.call("work_profile_report")
+	for i in profiles.size():
+		if str((profiles[i] as Dictionary).get("id", "")) == profile:
+			_roster_cursor = i
+			return
+
+
+func _on_work_roster_row_input(event: InputEvent, row: Label) -> void:
+	if not _roster_open or _renaming or not event is InputEventMouseButton \
+			or event.button_index != MOUSE_BUTTON_LEFT or not event.pressed:
+		return
+	var tag := str(row.get_meta("tag", ""))
+	if tag.begins_with("colonist:"):
+		var index := int(tag.trim_prefix("colonist:"))
+		var ids: Array = _controller.call("colonist_ids")
+		if index < 0 or index >= ids.size():
+			return
+		var settings: Object = _controller.call("work_settings_object")
+		if settings != null:
+			_move_work_profile_cursor(str(settings.call("profile_of", str(ids[index]))))
+		_roster_focus = "colonists"
+		_toggle_colonist(index)
+	elif tag.begins_with("identity:"):
+		_roster_cursor = int(tag.trim_prefix("identity:"))
+		_roster_focus = "identities"
+		_fill_roster()
+	else:
+		return
+	row.accept_event()
+
+
+func _personal_work_source() -> String:
+	if not _roster_open or _renaming or _roster_selection.size() != 1:
+		return ""
+	var id := str(_roster_selection[0])
+	var settings: Object = _controller.call("work_settings_object")
+	if settings == null or not bool((_controller.call("health_state", id) as Dictionary).get("alive", false)):
+		return ""
+	var profile := str(settings.call("profile_of", id))
+	# The highlighted identity can differ from this resident's assignment.
+	# Never make the explicit personal-copy action appear to use the wrong one.
+	return profile if profile == _cursor_profile_id() and int(settings.call("member_count", profile)) > 1 else ""
+
+
+func _copy_selected_work_identity() -> void:
+	var source := _personal_work_source()
+	if source.is_empty():
+		return
+	var id := str(_roster_selection[0])
+	var copied: Dictionary = _controller.call("duplicate_work_profile", source)
+	if not bool(copied.get("ok", false)):
+		_roster_feedback = Text.identity_error(str(copied.get("error", "")))
+		_fill_roster()
+		return
+	var copied_id := str(copied.get("id", ""))
+	var result: Dictionary = _controller.call("assign_work_profile", [id], copied_id)
+	if not bool(result.get("ok", false)):
+		_controller.call("delete_work_profile", copied_id)
+		_roster_feedback = Text.identity_error(str(result.get("error", "")))
+	else:
+		_move_work_profile_cursor(copied_id)
+		_roster_feedback = tr("Assigned %d colonists to %s") % [1, str(result.get("name", ""))]
+	_fill_roster()
+
+
+func _on_sowing_pause_pressed() -> void:
+	if not _roster_open or _renaming or _controller.work_settings == null:
+		return
+	_controller.set_sowing_paused(not _controller.work_settings.sowing_paused)
+	_fill_roster()
 
 
 func _on_farm_order_pressed(key: int, erase: bool) -> void:
@@ -2514,9 +3156,31 @@ func _apply_roster_reveal() -> void:
 
 # -------------------------------------------------------------------- layout
 
+func _focus_guide_start() -> void:
+	if is_instance_valid(_guide_start_button) and _guide_start_button.is_visible_in_tree():
+		_guide_start_button.grab_focus()
+
+
 func _fill_guide() -> void:
 	var body: Label = _guide_panel.get_node("Body") as Label
 	body.text = _guide_body_text()
+	if _guide_start_button != null:
+		_guide_start_button.text = tr("Start playing")
+	if _guide_skip_mine_button != null:
+		_guide_skip_mine_button.text = tr("Skip optional mining")
+		_guide_skip_mine_button.visible = Text.guide_action(_guide_step) == "mine"
+
+
+func _layout_help_panel() -> void:
+	if _help_panel == null:
+		return
+	var bounds := get_viewport().get_visible_rect().size
+	var half_width := minf(380.0, maxf(1.0, (bounds.x - 32.0) * 0.5))
+	var half_height := minf(250.0, maxf(1.0, (bounds.y - 24.0) * 0.5))
+	_help_panel.offset_left = -half_width
+	_help_panel.offset_right = half_width
+	_help_panel.offset_top = -half_height
+	_help_panel.offset_bottom = half_height
 
 
 func _fill_help() -> void:

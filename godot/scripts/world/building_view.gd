@@ -372,9 +372,7 @@ func _colony_signature() -> String:
 
 ## Texture used for a type, or null when the type has no art wired yet.
 func texture_for(type_id: String) -> Texture2D:
-	if BuildingTypesScript.workshop_name(type_id) != "":
-		return TEXTURES[BuildingTypesScript.TYPE_WOOD_WORKSHOP]
-	return TEXTURES.get(type_id, null) as Texture2D
+	return TEXTURES.get(BuildingTypesScript.visual_template(type_id), null) as Texture2D
 
 
 func has_texture(type_id: String) -> bool:
@@ -478,6 +476,8 @@ func _draw_building(batch: Batch, type_id: String, origin: Vector2i, is_blueprin
 				batch.draw_texture_rect(CONTACT, Rect2(rect.position + Vector2(0, rect.size.y - 7), Vector2(rect.size.x, 7)), false)
 			var tint: Color = BLUEPRINT_TINT if is_blueprint else Color.WHITE
 			match type_id:
+				"copper_isolator":
+					tint *= Color(1.0, 0.70, 0.44)
 				"mineral_depot":
 					tint *= Color(0.68, 0.79, 0.9)
 				"iron_smelter":

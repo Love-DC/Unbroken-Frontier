@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "garden.leaf_meal",
+  "version": 1,
+  "provider": "content",
+  "default_enabled": false,
+  "requires": {
+    "garden.tableleaf": 1
+  },
+  "recipes": [
+    {
+      "id": "garden.leaf_meal",
+      "name": "Leaf meal",
+      "station": "wood_cookstove",
+      "input": {
+        "crop.tableleaf": 1
+      },
+      "output": {
+        "food.meal": 1
+      },
+      "seconds": 6
+    }
+  ]
+}

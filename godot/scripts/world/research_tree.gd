@@ -12,12 +12,20 @@ extends RefCounted
 
 const TECH_DEEP_DRILLING: String = "deep_drilling"
 const TECH_SCANNER: String = "ground_penetrating_scanner"
+const TECH_STOCK_PLANNING: String = "stock_planning"
 
 const _NODES: Dictionary = {
 	"deep_drilling": {
 		"prereq": [],
 		"seconds": 3.0,
 		"display": "Deep Drilling",
+	},
+	"stock_planning": {
+		"prereq": [],
+		"seconds": 6.0,
+		"display": "Stock Planning",
+		"manual_only": true,
+		"reward": "Maintain four planks at one wood workshop",
 	},
 	"ground_penetrating_scanner": {
 		"prereq": ["deep_drilling"],
@@ -36,6 +44,14 @@ static func all_ids() -> Array:
 	var ids: Array = _NODES.keys()
 	ids.sort()
 	return ids
+
+
+static func is_manual_only(tech_id: String) -> bool:
+	return bool(_NODES.get(tech_id, {}).get("manual_only", false))
+
+
+static func reward_label(tech_id: String) -> String:
+	return str(_NODES.get(tech_id, {}).get("reward", ""))
 
 
 static func prereqs(tech_id: String) -> Array:

@@ -81,6 +81,10 @@ func _ready() -> void:
 		await _run_broken()
 	elif _mode == "process":
 		await _run_process()
+	elif _mode == "shelter_choice":
+		await _run_shelter_choice()
+	elif _mode == "sealed_room_beds":
+		await _run_sealed_room_beds()
 	elif _mode == "gui":
 		await _run_gui()
 	else:
@@ -1277,3 +1281,206 @@ func _finish(path: String, tag: String) -> void:
 		f.close()
 	print("[%s] total=%d failed=%d ok=%s" % [tag, _order.size(), failed, str(_report["ok"])])
 	get_tree().quit(0 if failed == 0 else 1)
+
+
+## Controlled geometry for the actual bed assignment, not a player build.
+func _run_sealed_room_beds() -> void:
+	var profile := OS.get_environment("APPDATA" if OS.get_name() == "Windows" else "XDG_DATA_HOME").replace("\\", "/").simplify_path().trim_suffix("/")
+	var app := ProjectSettings.globalize_path("user://").replace("\\", "/").simplify_path()
+	if OS.get_name() == "Windows":
+		profile = profile.to_lower()
+		app = app.to_lower()
+	if not profile.is_absolute_path() or not profile.get_file().begins_with("uf-bed-sealed-") or not app.begins_with(profile + "/"):
+		get_tree().quit(2)
+		return
+	await _wait_frames(4)
+	for mode in ["nearest", "second", "same_room", "all_sealed", "inside"]:
+		await _sealed_room_bed_case(mode)
+	await _wait_frames(60)
+	_finish("user://sealed_room_beds.json", "SEALED_ROOM_BEDS_RESULT")
+
+
+func _sealed_room_bed_case(mode: String) -> void:
+	_controller.set_process(true)
+	if not _shelter_check("new_" + mode, bool(_controller.call("start_new_world", "sealed_room_" + mode)), mode):
+		return
+	if not _shelter_check("active_" + mode, await _wait_active(Vector2i.ZERO), mode):
+		return
+	_controller.set_process(false)
+	_controller.set("simulation_scale", 1.0)
+	_reset_world()
+	var terrain: Object = _controller.call("chunk_data", Vector2i.ZERO)
+	for x in range(5, 28):
+		for y in range(6, 29):
+			var tile := Vector2i(x, y)
+			terrain.call("set_tile", tile, 2)
+			_controller.call("debug_set_tree", tile, 0, 0, false)
+			_controller.call("debug_set_plant", tile, 0, 0.0, false)
+			_controller.call("debug_set_surface_ore", tile, 0, 0)
+	var start := Vector2i(16, 16)
+	var backup := Vector2i(16, 23)
+	var first := Vector2i(14, 16)
+	var sealed_beds: Array[Vector2i] = []
+	if mode == "second":
+		sealed_beds = [Vector2i(19, 14)]
+	elif mode in ["same_room", "all_sealed", "inside"]:
+		sealed_beds = [Vector2i(19, 14), Vector2i(20, 14), Vector2i(21, 14), Vector2i(22, 14)]
+	var placed: Array[Vector2i] = sealed_beds.duplicate()
+	if mode == "nearest":
+		placed.append(first)
+	if mode != "all_sealed":
+		placed.append(backup)
+	var complete_setup := true
+	for tile: Vector2i in placed:
+		complete_setup = bool(_controller.call("place_building", "wood_bed", tile).get("ok", false)) and complete_setup
+	if not sealed_beds.is_empty():
+		for x in range(17, 25):
+			for y in range(12, 18):
+				if x in [17, 24] or y in [12, 17]:
+					complete_setup = bool(_controller.call("place_building", "wood_wall", Vector2i(x, y)).get("ok", false)) and complete_setup
+	if not _shelter_check("fixture_built_" + mode, complete_setup):
+		return
+	if mode == "inside":
+		start = Vector2i(18, 16)
+	_controller.call("teleport_colonist", 0, _tile_center(start))
+	_refresh_fog()
+	await _wait_frames(2)
+	_controller.call("_sync_navigation_bindings")
+	# An occupant may face a temporary local obstruction even though the next
+	# bed in the same room is reachable. This cannot blacklist their own room.
+	if mode == "inside" and not _shelter_check("inside_nearest_tile_is_temporarily_blocked",
+			bool(_controller.call("debug_block_tile", sealed_beds[0]))):
+		return
+	var ledger: Object = _controller.call("colony_object")
+	var layout_valid := true
+	for tile: Vector2i in sealed_beds:
+		var room: Dictionary = ledger.call("room_at", tile)
+		var path: Dictionary = _controller.call("find_path", start, tile, 4096)
+		layout_valid = layout_valid and room.get("enclosed", false) and int(room.get("doors", -1)) == 0 \
+			and bool(path.get("ok", false)) == (mode == "inside" and tile != sealed_beds[0])
+		if mode != "inside":
+			layout_valid = layout_valid and start.distance_squared_to(tile) < start.distance_squared_to(backup)
+	if mode != "all_sealed":
+		var backup_path: Dictionary = _controller.call("find_path", start, backup, 4096)
+		layout_valid = layout_valid and bool(backup_path.get("ok", false)) == (mode != "inside")
+	if not _shelter_check("real_paths_and_geometry_" + mode, layout_valid):
+		return
+	_controller.call("debug_set_energy", _id0(), 24.0)
+	_advance(1, 0.5)
+	var actor: Object = _node(0)
+	var travel: bool = str(actor.get("work_source")) == "rest_travel"
+	var goal: Vector2i = actor.get("path_goal_tile")
+	if mode == "all_sealed":
+		_check("all_sealed_floor_rest", not travel and _resting(_id0()) and actor.call("world_tile") == start,
+			str(goal))
+		return
+	var want: Vector2i = first if mode == "nearest" else (sealed_beds[1] if mode == "inside" else backup)
+	_check("picked_bed_" + mode, travel and goal == want, str([goal, want]))
+	var arrived := _advance_until(func(): return _resting(_id0()) and bool(_controller.call("energy_state", _id0()).get("in_bed", false)), 120, 0.5)
+	_check("actually_slept_" + mode, arrived and actor.call("world_tile") == want, str(actor.call("world_tile")))
+
+
+func _run_shelter_choice() -> void:
+	var p := OS.get_environment("XDG_DATA_HOME").simplify_path()
+	if not p.is_absolute_path() or not p.get_file().begins_with("uf-bed-shelter-") or not ProjectSettings.globalize_path("user://").simplify_path().begins_with(p + "/"):
+		get_tree().quit(2)
+		return
+	await _wait_frames(4)
+	for mode in ["tie", "further", "blocked", "budget"]:
+		await _shelter_case(mode)
+	_finish("user://shelter_choice.json", "SHELTER_CHOICE_RESULT")
+
+func _shelter_case(mode: String) -> void:
+	_controller.set_process(true)
+	if not _shelter_check("new_" + mode, bool(_controller.call("start_new_world", "shelter_choice_" + mode)), mode):
+		return
+	if not _shelter_check("active_" + mode, await _wait_active(Vector2i.ZERO), mode):
+		return
+	_controller.set_process(false)
+	_controller.set("simulation_scale", 1.0)
+	_reset_world()
+	var terrain: Object = _controller.call("chunk_data", Vector2i.ZERO)
+	var start := Vector2i(16,16)
+	for x in range(5,28):
+		for y in range(6,29):
+			var tile := Vector2i(x,y)
+			terrain.call("set_tile", tile, 2)
+			_controller.call("debug_set_tree", tile, 0, 0, false)
+			_controller.call("debug_set_plant", tile, 0, 0.0, false)
+			_controller.call("debug_set_surface_ore", tile, 0, 0)
+	var ledger: Object = _controller.call("colony_object")
+	var beds: Array[Vector2i] = [start+Vector2i(-5,0), start+Vector2i(5,0)]
+	if mode == "budget":
+		beds.append_array([start+Vector2i(0,-5), start+Vector2i(0,5), start+Vector2i(0,10)])
+	for tile in beds:
+		if not _shelter_check("bed_" + mode + str(tile), bool(_controller.call("place_building", "wood_bed", tile).get("ok", false)), str(tile)):
+			return
+	var tiles: Array[Vector2i] = []
+	for id in ledger.call("buildings_of_type", "wood_bed"):
+		tiles.append(ledger.call("building_origin", id))
+	tiles.sort_custom(func(u: Vector2i, v: Vector2i) -> bool: return start.distance_squared_to(u) < start.distance_squared_to(v))
+	var outdoor: Vector2i = tiles[0]
+	var indoor: Vector2i = tiles[1]
+	if mode == "budget":
+		for i in 4:
+			if not _shelter_build(tiles[i], Vector2i.ZERO, mode):
+				return
+		outdoor = tiles[4]
+	else:
+		var door := Vector2i.LEFT if indoor.x > start.x else Vector2i.RIGHT
+		if mode == "blocked":
+			door = Vector2i.ZERO
+		if not _shelter_build(indoor, door, mode):
+			return
+	var from_tile := start
+	if mode == "further":
+		from_tile += Vector2i(-1,0) if outdoor.x < start.x else Vector2i.RIGHT
+	_controller.call("teleport_colonist", 0, _tile_center(from_tile))
+	_refresh_fog()
+	await _wait_frames(2)
+	_controller.call("_sync_navigation_bindings")
+	print("SHELTER_FIXTURE_BOUND ", mode, " wall ", _controller.call("building_at", indoor+Vector2i.LEFT), " walkable=", _controller.call("tile_walkability", indoor+Vector2i.LEFT))
+	var a: Dictionary = _controller.call("find_path", from_tile, outdoor, 4096)
+	var b: Dictionary = _controller.call("find_path", from_tile, indoor, 4096)
+	if not _shelter_check("outdoor_valid_" + mode, bool(a.get("ok", false)) and not bool(ledger.call("room_at", outdoor).get("sheltered", false)), str(a)):
+		return
+	var costs := false
+	match mode:
+		"tie":
+			costs = bool(b.get("ok", false)) and is_equal_approx(float(a.cost), float(b.cost))
+		"further":
+			costs = bool(b.get("ok", false)) and float(b.cost)>float(a.cost)
+		"blocked":
+			costs = not bool(b.get("ok", false))
+		_:
+			costs = true
+			for i in 4:
+				var dead: Dictionary = _controller.call("find_path", from_tile, tiles[i], 4096)
+				costs = costs and not bool(dead.get("ok", false))
+	if not _shelter_check("measured_paths_" + mode, costs and bool(ledger.call("room_at", indoor).get("sheltered", false)), str([a,b,indoor,outdoor])):
+		return
+	_controller.call("debug_set_energy", _id0(), 24.0)
+	_advance(1,0.5)
+	var actor: Object = _node(0)
+	var goal: Vector2i = actor.get("path_goal_tile")
+	var travel := str(actor.get("work_source")) == "rest_travel"
+	if mode == "budget":
+		_check("no_fifth_bed_probe", not travel and _resting(_id0()), str([goal,outdoor]))
+	else:
+		var want := indoor if mode == "tie" else outdoor
+		_check("actual_sleeper_target_" + mode, travel and goal == want, str([goal,want]))
+		var arrived := _advance_until(func(): return _resting(_id0()) and bool(_controller.call("energy_state", _id0()).get("in_bed", false)), 120, 0.5)
+		_check("actually_sleeping_at_" + mode, arrived and actor.call("world_tile") == want, str(actor.call("world_tile")))
+
+func _shelter_build(p: Vector2i, door: Vector2i, mode: String) -> bool:
+	for edge: Vector2i in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i(-1,1),Vector2i(1,1),Vector2i(0,2)]:
+		if not _shelter_check("ring_" + mode + str(p+edge), bool(_controller.call("place_building", "wood_door" if edge == door else "wood_wall", p+edge).get("ok", false)), str(edge)):
+			return false
+	for tile: Vector2i in [p,p+Vector2i.DOWN]:
+		if not _shelter_check("roof_" + mode + str(tile), bool(_controller.call("place_building", "wood_roof", tile).get("ok", false)), str(tile)):
+			return false
+	return true
+
+func _shelter_check(name: String, ok: bool, detail: String = "") -> bool:
+	_check(name,ok,detail)
+	return ok

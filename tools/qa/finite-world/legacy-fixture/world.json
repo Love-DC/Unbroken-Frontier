@@ -1,0 +1,156 @@
+{
+  "camera_chunk": [
+    0,
+    0
+  ],
+  "chunk_size": 32,
+  "colony_state": {
+    "buildings": [],
+    "cargo": {
+      "held": [],
+      "next_cargo_id": 1
+    },
+    "energy": {
+      "values": [
+        [
+          "Colonist0",
+          99.9997534911111
+        ],
+        [
+          "Colonist1",
+          99.9997534911111
+        ]
+      ]
+    },
+    "food": {
+      "values": [
+        [
+          "Colonist0",
+          99.9994864398148
+        ],
+        [
+          "Colonist1",
+          99.9994864398148
+        ]
+      ]
+    },
+    "frontier_threats": {
+      "damage": {},
+      "monsters": []
+    },
+    "health": {
+      "values": [
+        [
+          "Colonist0",
+          100.0
+        ],
+        [
+          "Colonist1",
+          100.0
+        ]
+      ]
+    },
+    "next_building_id": 1,
+    "population": [
+      {
+        "id": "Colonist0",
+        "joined_at": 0.0,
+        "name": "Colonist0",
+        "origin": "founder"
+      },
+      {
+        "id": "Colonist1",
+        "joined_at": 0.0,
+        "name": "Colonist1",
+        "origin": "founder"
+      }
+    ],
+    "production": {
+      "entries": []
+    },
+    "research": {
+      "progress": {
+        "deep_drilling": 0.0,
+        "ground_penetrating_scanner": 0.0
+      },
+      "unlocked": []
+    },
+    "scanner_states": {},
+    "schema_version": 10,
+    "storage": {
+      "entries": []
+    },
+    "underground_deposits": []
+  },
+  "ecology_generator_version": 2,
+  "ecology_version": 1,
+  "ecs_backend": "vecs",
+  "ecs_snapshot": {},
+  "exploration": {
+    "cells": [],
+    "version": 4
+  },
+  "fauna_version": 1,
+  "format": "uf_world",
+  "generator_version": 1,
+  "item_version": 1,
+  "modified_chunks": [],
+  "official_mods": {
+    "digests": {
+      "fixture.workrate": "d1bb9d50fa1c93637a298d52f744d579448209ed26af544bfb3346d32ca79e42"
+    },
+    "enabled": {
+      "fixture.workrate": true,
+      "uf.fog_of_war": false
+    },
+    "version": 2,
+    "versions": {
+      "fixture.workrate": 1
+    }
+  },
+  "plant_history_archive_manifest": {
+    "chunks": {},
+    "version": 3
+  },
+  "plant_history_archive_version": 3,
+  "seed": 20261130,
+  "surface_resource_generator_version": 1,
+  "tile_size": 16,
+  "tree_version": 2,
+  "version": 5,
+  "work_settings": {
+    "assignments": {
+      "Colonist0": "work_profile_1",
+      "Colonist1": "work_profile_1"
+    },
+    "berries": {
+      "emergency": true,
+      "farms": [],
+      "marks": []
+    },
+    "jobs": [
+      "chopping",
+      "construction",
+      "foraging",
+      "hauling",
+      "mining",
+      "production",
+      "research"
+    ],
+    "profiles": {
+      "work_profile_1": {
+        "name": "默认身份",
+        "priorities": {
+          "chopping": 4,
+          "construction": 1,
+          "foraging": 4,
+          "hauling": 2,
+          "mining": 4,
+          "production": 3
+        }
+      }
+    },
+    "version": 5
+  },
+  "world_time": 0.147905333333333
+}

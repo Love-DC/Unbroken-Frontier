@@ -20,6 +20,10 @@ const TYPE_WOOD_TABLE: String = "wood_table"
 const TYPE_WOOD_COOKSTOVE: String = "wood_cookstove"
 const TYPE_WOOD_FOOD_BIN: String = "wood_food_bin"
 const TYPE_WOOD_WALL: String = "wood_wall"
+const TYPE_REINFORCED_WALL: String = "reinforced_wall"
+const REPAIR_WOODEN_WALL: Dictionary = {"item": "wood.log", "seconds": 2.0, "max_hp": 60}
+const DEFAULT_STRUCTURE_HP: int = 80
+const WOOD_WALL_HP: int = 120
 const TYPE_WOOD_FLOOR: String = "wood_floor"
 const TYPE_WOOD_ROOF: String = "wood_roof"
 const TYPE_WOOD_DOOR: String = "wood_door"
@@ -38,6 +42,7 @@ const TYPE_REINFORCED_STOREHOUSE: String = "reinforced_storehouse"
 ## MVP-02C-B power network and underground equipment.
 const TYPE_BASIC_GENERATOR: String = "basic_generator"
 const TYPE_POWER_CONDUIT: String = "power_conduit"
+const TYPE_COPPER_ISOLATOR: String = "copper_isolator"
 const TYPE_UNDERGROUND_SCANNER: String = "underground_scanner"
 const TYPE_DEEP_DRILLER: String = "deep_driller"
 
@@ -93,6 +98,7 @@ const _BASE: Dictionary = {
 		"blocks_movement": false,
 		"materials": {"wood.log": 3},
 		"build_seconds": 5.0,
+		"room_boundary": true,
 	},
 	"wood_roof": {
 		"footprint": [1, 1],
@@ -125,6 +131,23 @@ const _BASE: Dictionary = {
 		"blocks_movement": true,
 		"materials": {"wood.log": 2},
 		"build_seconds": 4.0,
+		"room_boundary": true,
+		"structure_hp": WOOD_WALL_HP,
+		"repair": REPAIR_WOODEN_WALL,
+	},
+	"reinforced_wall": {
+		"footprint": [1, 1],
+		"interact_offset": [0, 0],
+		"unlock": "",
+		"stage": "industrial-materials",
+		"category": "structure",
+		"blocks_movement": true,
+		"materials": {"wood.log": 2, "metal.iron": 1},
+		"build_seconds": 4.0,
+		"room_boundary": true,
+		"structure_hp": 180,
+		"repair": REPAIR_WOODEN_WALL,
+		"visual_template": TYPE_WOOD_WALL,
 	},
 	"wood_chair": {
 		"footprint": [1, 1],
@@ -169,7 +192,7 @@ const _BASE: Dictionary = {
 		"materials": {"wood.log": 4},
 		"build_seconds": 6.0,
 		"storage_capacity": 60,
-		"storage_items": ["food.berry", "food.meal"],
+		"storage_items": ["food.berry", "food.meal", "food.raw_meat"],
 	},
 	"wood_storage": {
 		"footprint": [1, 1],
@@ -229,7 +252,7 @@ const _BASE: Dictionary = {
 		"materials": {"wood.log": 6},
 		"build_seconds": 8.0,
 		"storage_capacity": 160,
-		"storage_items": ["ore.iron", "ore.copper", "metal.iron"],
+		"storage_items": ["ore.iron", "ore.copper", "metal.iron", "metal.copper"],
 	},
 	"iron_smelter": {
 		"footprint": [2, 1],
@@ -252,7 +275,7 @@ const _BASE: Dictionary = {
 		"materials": {"wood.plank": 4, "metal.iron": 2},
 		"build_seconds": 14.0,
 		"storage_capacity": 360,
-		"storage_items": ["wood.log", "wood.plank", "ore.iron", "ore.copper", "metal.iron"],
+		"storage_items": ["wood.log", "wood.plank", "ore.iron", "ore.copper", "metal.iron", "metal.copper"],
 	},
 	"basic_generator": {
 		"footprint": [2, 2],
@@ -279,6 +302,20 @@ const _BASE: Dictionary = {
 		"build_seconds": 0.0,
 		"conduit": true,
 		"prototype_free": true,
+		"interaction_marker": false,
+	},
+	"copper_isolator": {
+		"footprint": [1, 1],
+		"interact_offset": [0, 0],
+		"unlock": "ground_penetrating_scanner",
+		"stage": "industrial-materials",
+		"category": "structure",
+		"blocks_movement": false,
+		"materials": {"metal.copper": 1},
+		"build_seconds": 3.0,
+		"conduit": true,
+		"circuit_isolator": true,
+		"visual_template": TYPE_POWER_CONDUIT,
 		"interaction_marker": false,
 	},
 	"underground_scanner": {
@@ -314,17 +351,21 @@ const _BASE: Dictionary = {
 ## footprint and interaction offset. Rebuild only on a world-content swap.
 static var _source: Array = []
 static var _plant_source: Array = []
+static var _building_source: Array = []
 static var _DEFINITIONS: Dictionary = _BASE:
 	get:
-		if not is_same(_source, ActiveContent.recipes) or not is_same(_plant_source, ActiveContent.plants):
+		if not is_same(_source, ActiveContent.recipes) or not is_same(_plant_source, ActiveContent.plants) \
+				or not is_same(_building_source, ActiveContent.buildings):
 			_source = ActiveContent.recipes
 			_plant_source = ActiveContent.plants
+			_building_source = ActiveContent.buildings
 			_DEFINITIONS = _BASE.duplicate()
 			var needs_fibre := false
 			for row in _source:
-				_DEFINITIONS[row.id] = _BASE[TYPE_WOOD_WORKSHOP].merged({
-					"production_recipe": row.id, "name": row.name, "stage": "mod",
-				}, true)
+				if not row.has("station"):
+					_DEFINITIONS[row.id] = _BASE[TYPE_WOOD_WORKSHOP].merged({
+						"production_recipe": row.id, "name": row.name, "stage": "mod",
+					}, true)
 				if row.input.has("plant.material") or row.output.has("plant.material"):
 					needs_fibre = true
 			var extra: Array = ActiveContent.crops.keys()
@@ -334,11 +375,25 @@ static var _DEFINITIONS: Dictionary = _BASE:
 				for type_id in [TYPE_WOOD_STORAGE, TYPE_WOOD_STOREHOUSE]:
 					var items: Array = _BASE[type_id].storage_items + extra
 					_DEFINITIONS[type_id] = _BASE[type_id].merged({"storage_items": items}, true)
+			for row in _building_source:
+				var variant: Dictionary = _BASE[TYPE_WOOD_STORAGE].merged({
+					"name": row.name, "stage": "mod", "storage_items": row.accepts.duplicate(),
+					"visual_template": TYPE_WOOD_STORAGE,
+				}, true)
+				if row.has("materials"):
+					variant["materials"] = row.materials.duplicate()
+				_DEFINITIONS[row.id] = variant
 		return _DEFINITIONS
 
 
 static func workshop_name(type_id: String) -> String:
 	return str(_DEFINITIONS.get(type_id, {}).get("name", ""))
+
+
+static func visual_template(type_id: String) -> String:
+	if is_production_type(type_id) and workshop_name(type_id) != "":
+		return TYPE_WOOD_WORKSHOP
+	return str(_DEFINITIONS.get(type_id, {}).get("visual_template", type_id))
 
 
 ## True when a finished building of this type owns a storage ledger.
@@ -366,6 +421,10 @@ static func storage_accepted_items(type_id: String) -> Array:
 		var item_id: String = str(item_v)
 		if item_id != "" and not out.has(item_id):
 			out.append(item_id)
+	if type_id == TYPE_WOOD_FOOD_BIN:
+		for item_id: String in ActiveContent.food_profiles:
+			if not out.has(item_id):
+				out.append(item_id)
 	out.sort()
 	return out
 
@@ -391,6 +450,19 @@ static func power_supply(type_id: String) -> int:
 	return maxi(0, int((_DEFINITIONS[type_id] as Dictionary).get("power_supply", 0)))
 
 
+static func can_switch_industrial_power(type_id: String) -> bool:
+	return type_id in [TYPE_UNDERGROUND_SCANNER, TYPE_DEEP_DRILLER]
+
+
+## Opening an isolator removes its electrical cell; turning off a load does not.
+static func is_power_isolator(type_id: String) -> bool:
+	return is_power_conduit(type_id) and bool(_DEFINITIONS.get(type_id, {}).get("circuit_isolator", false))
+
+
+static func can_toggle_power_setting(type_id: String) -> bool:
+	return can_switch_industrial_power(type_id) or is_power_isolator(type_id)
+
+
 static func power_demand(type_id: String) -> int:
 	if not _DEFINITIONS.has(type_id):
 		return 0
@@ -401,6 +473,19 @@ static func is_power_conduit(type_id: String) -> bool:
 	if not _DEFINITIONS.has(type_id):
 		return false
 	return bool((_DEFINITIONS[type_id] as Dictionary).get("conduit", false))
+
+
+static func is_room_boundary(type_id: String) -> bool:
+	return bool(_DEFINITIONS.get(type_id, {}).get("room_boundary", false))
+
+
+static func repair_profile(type_id: String) -> Dictionary:
+	var profile: Dictionary = _DEFINITIONS.get(type_id, {}).get("repair", {})
+	return profile.duplicate()
+
+
+static func structure_max_health(type_id: String) -> int:
+	return int(_DEFINITIONS.get(type_id, {}).get("structure_hp", DEFAULT_STRUCTURE_HP))
 
 
 static func is_known(type_id: String) -> bool:

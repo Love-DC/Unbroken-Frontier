@@ -24,6 +24,7 @@ const RECIPE_PLANK: String = "plank"
 
 const RECIPE_BERRY_MEAL: String = "berry_meal"
 const RECIPE_IRON_INGOT: String = "iron_ingot"
+const RECIPE_COPPER_INGOT: String = "copper_ingot"
 
 const _BASE: Dictionary = {
 	"berry_meal": {
@@ -33,10 +34,28 @@ const _BASE: Dictionary = {
 		"seconds": 6.0,
 		"stage": "colony-cooking",
 	},
+	"meat_meal": {
+		"building": "wood_cookstove",
+		"station": "wood_cookstove",
+		"name": "Meat meal",
+		"input": {"food.raw_meat": 1},
+		"output": {"food.meal": 1},
+		"seconds": 6.0,
+		"stage": "colony-cooking",
+	},
 	"iron_ingot": {
 		"building": "iron_smelter",
 		"input": {"ore.iron": 2},
 		"output": {"metal.iron": 1},
+		"seconds": 10.0,
+		"stage": "industrial-materials",
+	},
+	"copper_ingot": {
+		"building": "iron_smelter",
+		"station": "iron_smelter",
+		"name": "Smelt copper",
+		"input": {"ore.copper": 2},
+		"output": {"metal.copper": 1},
 		"seconds": 10.0,
 		"stage": "industrial-materials",
 	},
@@ -60,7 +79,9 @@ static var _DEFINITIONS: Dictionary = _BASE:
 			_source = ActiveContent.recipes
 			_DEFINITIONS = _BASE.duplicate()
 			for recipe in _source:
-				_DEFINITIONS[recipe.id] = recipe.merged({"building": recipe.id, "stage": "mod"})
+				_DEFINITIONS[recipe.id] = recipe.merged({
+					"building": recipe.get("station", recipe.id), "stage": "mod",
+				})
 		return _DEFINITIONS
 
 
@@ -81,6 +102,23 @@ static func all_ids() -> Array:
 static func recipe_for_building(type_id: String) -> String:
 	# BuildingTypes already indexes the one production record per building.
 	return BuildingTypes.production_recipe(type_id)
+
+
+## Optional choices leave the station's implicit/default recipe unchanged.
+static func is_alternate_for(recipe_id: String, type_id: String) -> bool:
+	return not type_id.is_empty() and _DEFINITIONS.get(recipe_id, {}).get("station", "") == type_id
+
+
+static func alternatives_for(type_id: String) -> Array:
+	var alternatives: Array = []
+	for id: String in all_ids():
+		if is_alternate_for(id, type_id):
+			alternatives.append(id)
+	return alternatives
+
+
+static func alternative_name(id: String) -> String:
+	return str(_DEFINITIONS.get(id, {}).get("name", ""))
 
 
 ## Building type that owns the recipe, or "" for an unknown id.

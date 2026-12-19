@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "garden.log_crate",
+  "version": 1,
+  "provider": "content",
+  "default_enabled": false,
+  "buildings": [
+    {"id": "garden.log_crate", "name": "Log Crate",
+     "template": "wood_storage", "accepts": ["wood.log"]}
+  ]
+}

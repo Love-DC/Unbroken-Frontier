@@ -26,12 +26,16 @@ extends RefCounted
 ## historical provider.
 
 const CoordsScript = preload("res://scripts/world/chunk_coords.gd")
+const BoundsScript := preload("res://scripts/world/world_chunk_bounds.gd")
 const ChunkDataScript = preload("res://scripts/world/chunk_data.gd")
 const ChunkGeneratorScript = preload("res://scripts/world/chunk_generator.gd")
 const PlantEcologyScript = preload("res://scripts/world/plant_ecology.gd")
 const TypesScript = preload("res://scripts/world/plant_types.gd")
 
 var _seed: int = 0
+## Pinned at construction for absent chunks. Registered data stays authoritative.
+var _generate_corruption: bool = true
+var _world_bounds: BoundsScript.Finite = null
 var _chunks: Dictionary = {}
 var _events_by_chunk: Dictionary = {}
 ## Default production views point at the ChunkData-owned sorted event array.
@@ -68,8 +72,11 @@ var _tick_slices: int = 0
 var _tick_budget_exhausted: bool = false
 
 
-func _init(seed: int = CoordsScript.SEED) -> void:
+func _init(seed: int = CoordsScript.SEED, generate_corruption: bool = true,
+		world_bounds: BoundsScript.Finite = null) -> void:
 	_seed = seed
+	_generate_corruption = generate_corruption
+	_world_bounds = world_bounds
 
 
 ## Register the deterministic origin state of one chunk. `data` may be a
@@ -80,6 +87,8 @@ func add_chunk(data: Object, start_time: float = 0.0,
 	if data == null or not is_finite(start_time) or start_time < 0.0:
 		return
 	var coord: Vector2i = data.coord
+	if _world_bounds != null and not _world_bounds.contains_chunk(coord):
+		return
 	var key: String = CoordsScript.chunk_key(coord)
 	if _chunks.is_empty():
 		_clock = start_time
@@ -206,6 +215,11 @@ func cell_at(world_tile: Vector2i, at_time: float) -> Dictionary:
 	if not is_finite(at_time) or at_time < 0.0:
 		return _empty_cell()
 	var coord: Vector2i = CoordsScript.world_to_chunk(world_tile)
+	if _world_bounds != null and not _world_bounds.contains_chunk(coord):
+		var outside := _empty_cell()
+		outside["available"] = false
+		outside["reason"] = "world_boundary"
+		return outside
 	var key: String = CoordsScript.chunk_key(coord)
 	if not _chunks.has(key):
 		return _baseline_cell_at(world_tile, at_time)
@@ -490,7 +504,7 @@ func _baseline_cell_at(world_tile: Vector2i, _at_time: float) -> Dictionary:
 	var key: String = CoordsScript.chunk_key(coord)
 	var baseline_v: Variant = _baseline_cache.get(key, null)
 	if baseline_v == null:
-		baseline_v = ChunkGeneratorScript.generate(coord, _seed)
+		baseline_v = ChunkGeneratorScript.generate(coord, _seed, {}, _generate_corruption)
 		_baseline_cache[key] = baseline_v
 	var baseline: Object = baseline_v as Object
 	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)

@@ -118,20 +118,18 @@ func _build_placeholder_tileset() -> void:
 func _atlas_cell(world_tile: Vector2i, terrain: int) -> Vector2i:
 	if terrain < 0 or terrain >= TERRAIN_COUNT:
 		return Vector2i(-1, -1)
+	var st: int = int(_fog_state.call("get_state", world_tile)) if _fog_state != null else 2
+	# An unexplored tile always uses the same black atlas cell. Skip the
+	# coordinate hash entirely, including all 1024 tiles of an unseen chunk.
+	if st == 0:
+		return Vector2i(0, UNEXPLORED_ROW)
 	var variant: int = variant_for(world_tile)
-	if _fog_state == null:
-		return Vector2i(variant, terrain)
-	var st: int = int(_fog_state.call("get_state", world_tile))
-	match st:
-		0: # UNEXPLORED -- never reveal real terrain, not even a variant
-			return Vector2i(0, UNEXPLORED_ROW)
-		1: # EXPLORED, currently hidden -- dimmed remembered terrain
-			var remembered: int = int(_fog_state.call("get_remembered_terrain", world_tile))
-			if remembered < 0 or remembered >= TERRAIN_COUNT:
-				remembered = terrain
-			return Vector2i(variant, DIM_ROW_OFFSET + remembered)
-		_: # VISIBLE
-			return Vector2i(variant, terrain)
+	if st == 1: # EXPLORED, currently hidden -- dimmed remembered terrain
+		var remembered: int = int(_fog_state.call("get_remembered_terrain", world_tile))
+		if remembered < 0 or remembered >= TERRAIN_COUNT:
+			remembered = terrain
+		return Vector2i(variant, DIM_ROW_OFFSET + remembered)
+	return Vector2i(variant, terrain)
 
 
 ## Legacy shape of the old single-row atlas: the flat id equals the row index.
@@ -156,13 +154,23 @@ func apply_chunk(data: Object) -> int:
 	var mask := PackedByteArray()
 	var known := 0
 	var stride := size + 2
+	# Ordinary fog can prove there is no visible or remembered cell in this
+	# chunk. Providers, previews and mixed chunks keep per-tile authority.
+	var wholly_unexplored: bool = _fog_state != null \
+		and _fog_state.has_method("can_skip_unobserved_chunk") \
+		and bool(_fog_state.call("can_skip_unobserved_chunk", data.coord))
 	if _paint != null:
 		mask.resize(stride * stride)
 	for ly in size:
 		for lx in size:
 			var world_tile := Vector2i(origin.x + lx, origin.y + ly)
 			var terrain: int = data.get_tile(Vector2i(lx, ly))
-			var row := _set_world_tile(world_tile, terrain)
+			var row: int
+			if wholly_unexplored and terrain >= 0 and terrain < TERRAIN_COUNT:
+				row = UNEXPLORED_ROW
+				set_cell(world_tile, 0, Vector2i(0, row), 0)
+			else:
+				row = _set_world_tile(world_tile, terrain)
 			if _paint != null and row >= 0 and row != UNEXPLORED_ROW:
 				mask[(ly + 1) * stride + lx + 1] = row + 1
 				known += 1
