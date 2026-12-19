@@ -169,7 +169,7 @@ const _BASE: Dictionary = {
 		"materials": {"wood.log": 4},
 		"build_seconds": 6.0,
 		"storage_capacity": 60,
-		"storage_items": ["food.berry", "food.meal"],
+		"storage_items": ["food.berry", "food.meal", "food.raw_meat"],
 	},
 	"wood_storage": {
 		"footprint": [1, 1],
@@ -325,9 +325,10 @@ static var _DEFINITIONS: Dictionary = _BASE:
 			_DEFINITIONS = _BASE.duplicate()
 			var needs_fibre := false
 			for row in _source:
-				_DEFINITIONS[row.id] = _BASE[TYPE_WOOD_WORKSHOP].merged({
-					"production_recipe": row.id, "name": row.name, "stage": "mod",
-				}, true)
+				if not row.has("station"):
+					_DEFINITIONS[row.id] = _BASE[TYPE_WOOD_WORKSHOP].merged({
+						"production_recipe": row.id, "name": row.name, "stage": "mod",
+					}, true)
 				if row.input.has("plant.material") or row.output.has("plant.material"):
 					needs_fibre = true
 			var extra: Array = ActiveContent.crops.keys()
