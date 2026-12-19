@@ -1,6 +1,6 @@
 extends SceneTree
 
-## Controlled smelter/mineral stock; real shared bill, named fetch and iron output.
+## Controlled smelter and ore; real mouse actions for preserving, cancelling and completing a named single batch.
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const World := preload("res://scripts/world/exploration_state.gd")
 const Settings := preload("res://scripts/world/work_settings.gd")
@@ -30,7 +30,7 @@ func ck(value: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_START_SINGLE_IRON passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 5 else 1)
+	quit(0 if passed == total and total == 6 else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -253,6 +253,35 @@ func run() -> void:
 		"native click creates exactly one new order reserved by A, without inventing ore or output"):
 		finish()
 		return
+	rows = await open_site(smelter_tile)
+	row = row_index(rows, "cancel_selected_shared_iron")
+	if row < 0:
+		finish()
+		return
+	await click_row(row)
+	game.call("set_work_priority", other_id, "production", 4)
+	game.call("set_simulation_paused", false)
+	await frames(120)
+	game.call("set_simulation_paused", true)
+	if not ck(not bool(colony.call("production_enabled", smelter_id))
+		and int(colony.call("production_remaining", smelter_id)) == 1 and str(scheduler.call("owner_of", key)).is_empty()
+		and int(colony.call("storage_total", store_id, IRON)) == 2 and ingots(interaction) == start_ingots
+		and (colony.call("cargo_of", id) as Dictionary).is_empty() and (colony.call("cargo_of", other_id) as Dictionary).is_empty(),
+		"native cancellation pauses the fresh order without handing it to eligible B"):
+		finish()
+		return
+	rows = await open_site(smelter_tile)
+	row = row_index(rows, "discard_paused_batch")
+	if row < 0:
+		finish()
+		return
+	await click_row(row)
+	rows = await open_site(smelter_tile)
+	row = row_index(rows, ACTION)
+	if row < 0:
+		finish()
+		return
+	await click_row(row)
 	game.call("set_simulation_paused", false)
 	var really_carried := false
 	for frame in 1500:

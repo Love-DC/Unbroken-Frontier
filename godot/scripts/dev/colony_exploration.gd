@@ -7798,7 +7798,8 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				var cancel_iron := _named_plank_cancel_offer(building_id, tile, "named_iron_ticket")
 				if not cancel_iron.is_empty():
 					actions.append({"id": "cancel_selected_shared_iron", "offer": cancel_iron,
-						"label": tr("Cancel this resident's iron task")})
+						"label": (tr("Cancel personal iron task and pause this order") if bool(cancel_iron.get("fresh_single", false))
+							else tr("Cancel this resident's iron task"))})
 				var fresh_iron := not production_order_enabled(building_id)
 				var iron := _named_iron_order(building_id, actor_id, tile, fresh_iron)
 				if not iron.is_empty() and not _named_iron_trip(iron).is_empty():
@@ -12461,6 +12462,7 @@ func _execute_named_iron(fresh := false) -> Dictionary:
 						_release_auto(actor)
 						return started
 					fixed["remaining"] = 1
+					fixed["fresh_single"] = true
 				fixed["source"] = str(trip.get("storage", ""))
 				_named_plank_ticket += 1
 				_auto_assignments[id]["named_iron_ticket"] = _named_plank_ticket
@@ -12534,7 +12536,12 @@ func _named_plank_cancel_offer(workshop: String, tile: Vector2i,
 			or str(actor.get("work_building_id")) != workshop \
 			or str(actor.get("work_kind")) not in ["produce", "produce_fetch"]:
 		return {}
-	return {"actor": id, "workshop": workshop, "ticket": ticket}
+	var offer := {"actor": id, "workshop": workshop, "ticket": ticket}
+	var fixed: Dictionary = trip.get("named_iron", {})
+	if ticket_key == "named_iron_ticket" and bool(fixed.get("fresh_single", false)) \
+			and int(colony.call("production_remaining", workshop)) == 1:
+		offer["fresh_single"] = true
+	return offer
 
 
 func _execute_cancel_named_plank(iron: bool = false) -> Dictionary:
@@ -12546,6 +12553,10 @@ func _execute_cancel_named_plank(iron: bool = false) -> Dictionary:
 	if offer.is_empty() or _named_plank_cancel_offer(offer.workshop, tile, ticket_key) != offer:
 		return {"ok": false, "error": tr("Iron ingot order or available ore changed. Open the menu again.") if iron
 			else tr("Plank order changed. Open the menu again.")}
+	if iron and bool(offer.get("fresh_single", false)):
+		# A bill created for this worker must not silently dispatch to someone else.
+		# Pausing preserves any credited work and carried ore.
+		return command_set_production(str(offer.workshop), false)
 	var actor := _colonist_by_id(str(offer.actor))
 	# Stop this transient assignment only. The bill, credited work and each
 	# physical ledger (including the former worker's backpack) stay as-is.
