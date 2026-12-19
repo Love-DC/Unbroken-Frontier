@@ -11286,9 +11286,11 @@ func _apply_industrial_cycle(worker: Node, tile: Vector2i) -> void:
 func _write_drill_output(item: String, count: int, building_id: String) -> bool:
 	var origin: Vector2i = colony.call("building_origin", building_id)
 	var marked: Array[Vector2i] = []
+	var neighbour_cells: Array[Vector2i] = []
 	var unmarked: Array[Vector2i] = []
 	for offset in [Vector2i(0, -1), Vector2i(1, -1), Vector2i(-1, 0), Vector2i(-1, 1), Vector2i(2, 0), Vector2i(2, 1), Vector2i(0, 2), Vector2i(1, 2)]:
 		var tile: Vector2i = origin + offset
+		neighbour_cells.append(tile)
 		if work_settings != null and work_settings.stockpile_tiles.has(tile):
 			# Do not disturb a player's pickup claim or inspect an unseen marked cell.
 			if not _stockpile_rejects_nonwood(tile, item) \
@@ -11297,10 +11299,42 @@ func _write_drill_output(item: String, count: int, building_id: String) -> bool:
 				marked.append(tile)
 		else:
 			unmarked.append(tile)
-	# Preference changes only the order of the drill's original adjacent cells.
-	# Each preferred cell must still pass the ordinary output/stack checks.
-	marked.append_array(unmarked)
-	for tile in marked:
+	# Keep a player's valid marked discharge position ahead of any implicit
+	# depot; storage is an option only in the same original output footprint.
+	if _try_drill_ground_output(item, count, marked):
+		return true
+	if _try_drill_depot_output(item, count, neighbour_cells):
+		return true
+	return _try_drill_ground_output(item, count, unmarked)
+
+
+func _try_drill_depot_output(item: String, count: int, cells: Array[Vector2i]) -> bool:
+	if item not in [ItemTypesScript.ID_IRON_ORE, ItemTypesScript.ID_COPPER_ORE]:
+		return false
+	var checked: Dictionary = {}
+	for tile: Vector2i in cells:
+		if tile_state(tile) != ExplorationScript.VISIBLE:
+			continue
+		var building := building_at(tile)
+		if str(building.get("type", "")) != BuildingTypesScript.TYPE_MINERAL_DEPOT:
+			continue
+		var depot := str(building.get("id", ""))
+		if depot.is_empty() or checked.has(depot):
+			continue
+		checked[depot] = true
+		# Preflight the full load because the shared storage API can accept
+		# only part of a transfer. The commit is synchronous with this check.
+		var gate: Dictionary = colony.call("can_accept_storage", depot, item, count)
+		if not bool(gate.get("ok", false)) or int(gate.get("accepted", 0)) != count:
+			continue
+		var result: Dictionary = colony.call("add_storage", depot, item, count)
+		if bool(result.get("ok", false)) and int(result.get("accepted", 0)) == count:
+			return true
+	return false
+
+
+func _try_drill_ground_output(item: String, count: int, cells: Array[Vector2i]) -> bool:
+	for tile: Vector2i in cells:
 		if not is_tile_walkable(tile) or not building_at(tile).is_empty() or _colonist_on_tile(tile) != null:
 			continue
 		var info: Dictionary = ground_items_at(tile)
