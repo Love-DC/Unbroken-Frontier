@@ -3743,7 +3743,8 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 					selected_fetch = alternate
 	else:
 		plan = _plan_direct(from_tile, target_tile, WORK_PATH_BUDGET, ctx)
-	if record_ground_refusal and candidate.has("ground_pickup") and not plan.get("ok", false):
+	if record_ground_refusal and candidate.has("ground_pickup") \
+			and not bool(candidate.get("stockpile_plank_source", false)) and not plan.get("ok", false):
 		var status := str(plan.get("reason", "")).get_slice(":", 0)
 		if status in [NavigationServiceScript.STATUS_NO_PATH, NavigationServiceScript.STATUS_TARGET_BLOCKED]:
 			_zoned_berry_after[str(candidate.building)] = target_tile
@@ -4472,6 +4473,17 @@ func _production_candidates(ids: Array, only_dormant: String = "", visible_sourc
 	var ownership: Dictionary = {}
 	var shared_pool_offered: Dictionary = {}
 	var continuation_offered: Dictionary = {}
+	# At most one resident-chunk timber search per automatic production pass.
+	# Rotate eligible benches already inside the existing candidate window.
+	var finite_plank_benches: Array[String] = []
+	if only_dormant.is_empty() and not work_settings.stockpile_tiles.is_empty():
+		for candidate: String in window:
+			if int(colony.call("production_remaining", candidate)) > 0 \
+					and str(colony.call("production_recipe_of", candidate)) == RecipeTypesScript.RECIPE_PLANK:
+				finite_plank_benches.append(candidate)
+	var ground_bench := ""
+	if not finite_plank_benches.is_empty():
+		ground_bench = finite_plank_benches[_dispatch_passes % finite_plank_benches.size()]
 	for offset in window.size():
 		var workshop: String = str(window[offset])
 		var inputs: Dictionary = recipes[workshop] as Dictionary
@@ -4532,6 +4544,8 @@ func _production_candidates(ids: Array, only_dormant: String = "", visible_sourc
 						offer.fallback.count, offer.fallback.storage, partial_carrier)
 				if not partial_carrier.is_empty():
 					continuation_offered[partial_carrier] = true
+			elif partial_carrier.is_empty() and workshop == ground_bench:
+				head = _stockpile_plank_candidate(workshop, "", true)
 			elif partial_carrier.is_empty() and _is_zoned_berry_recipe(workshop, input_item, input_count):
 				head = _zoned_berry_fetch_candidate(workshop, key, input_count)
 				if head.is_empty() and visible_sources_only:
@@ -5085,8 +5099,9 @@ func _assign_work(colonist: Object, colonist_id: String, sample: Dictionary) -> 
 		_auto_assignments[colonist_id]["item"] = sample.item
 	if ground_pickup != "":
 		_auto_assignments[colonist_id].merge({"ground_pickup": ground_pickup, "reserved": sample.count})
-		if bool(sample.get("named_stockpile_plank", false)):
-			_auto_assignments[colonist_id]["named_stockpile_plank"] = true
+		if bool(sample.get("stockpile_plank_source", false)):
+			_auto_assignments[colonist_id]["stockpile_plank_source"] = true
+			_auto_assignments[colonist_id]["shared_stockpile_plank"] = bool(sample.get("shared_stockpile_plank", false))
 	if sample.has("storage"):
 		_auto_assignments[colonist_id].merge({
 			"storage": sample.storage, "item": sample.item, "reserved": sample.count})
@@ -11838,7 +11853,7 @@ func _named_reserved_ground_log_owner(tile: Vector2i) -> String:
 	var owner := str(scheduler.call("owner_of", _ground_pickup_key(tile))) if scheduler != null else ""
 	var trip: Dictionary = _auto_assignments.get(owner, {})
 	return owner if trip.get("fixed_blueprint_logs", {}).get("ground_tile") == tile \
-		or (bool(trip.get("named_stockpile_plank", false)) and trip.get("tile") == tile) else ""
+		or (bool(trip.get("stockpile_plank_source", false)) and trip.get("tile") == tile) else ""
 
 
 func _blueprint_ground_log_unclaimed(tile: Vector2i) -> bool:
@@ -12790,22 +12805,14 @@ func _resident_display_name(id: String) -> String:
 
 func _named_plank_trip(order: Dictionary) -> Dictionary:
 	var ordinary := _named_production_trip(order)
-	if not ordinary.is_empty() or _streamer == null or work_settings.stockpile_tiles.is_empty():
+	if not ordinary.is_empty():
 		return ordinary
 	var id := str(order.actor_id)
-	var workshop := str(order.workshop)
 	if not (colony.call("cargo_of", id) as Dictionary).is_empty():
 		return {}
-	var finish_at: Vector2i = colony.call("building_interact_tile", workshop)
-	var stack: Dictionary = _streamer.call("find_ground_stack", ItemTypesScript.ID_WOOD_LOG,
-		finish_at, HAUL_SEARCH_CHUNK_RADIUS, [], Callable(self, "_named_plank_stockpile_source"))
-	if stack.is_empty():
+	var sample := _stockpile_plank_candidate(str(order.workshop), id, false)
+	if sample.is_empty():
 		return {}
-	var source: Vector2i = stack.tile
-	var sample := {"key": "produce:" + workshop, "job": WorkSettings.JOB_PRODUCTION,
-		"work_kind": "produce_fetch", "item": ItemTypesScript.ID_WOOD_LOG, "count": 1,
-		"tile": source, "building": workshop, "destination": finish_at, "carrier": id,
-		"ground_pickup": _ground_pickup_key(source), "named_stockpile_plank": true}
 	var actor := _colonist_by_id(id)
 	var probe := _probe_candidate(actor, sample, {"calls": 0, "limit": WORK_MAX_PATH_ATTEMPTS},
 		WORK_MAX_PATH_ATTEMPTS, false)
@@ -12813,6 +12820,22 @@ func _named_plank_trip(order: Dictionary) -> Dictionary:
 		return {}
 	sample["plan"] = probe.plan
 	return sample
+
+
+func _stockpile_plank_candidate(workshop: String, resident: String, shared: bool) -> Dictionary:
+	if _streamer == null or work_settings == null or work_settings.stockpile_tiles.is_empty():
+		return {}
+	var finish_at: Vector2i = colony.call("building_interact_tile", workshop)
+	var stack: Dictionary = _streamer.call("find_ground_stack", ItemTypesScript.ID_WOOD_LOG,
+		finish_at, HAUL_SEARCH_CHUNK_RADIUS, [], Callable(self, "_named_plank_stockpile_source"))
+	if stack.is_empty():
+		return {}
+	var source: Vector2i = stack.tile
+	return {"key": "produce:" + workshop, "job": WorkSettings.JOB_PRODUCTION,
+		"work_kind": "produce_fetch", "item": ItemTypesScript.ID_WOOD_LOG, "count": 1,
+		"tile": source, "building": workshop, "destination": finish_at, "carrier": resident,
+		"ground_pickup": _ground_pickup_key(source), "stockpile_plank_source": true,
+		"shared_stockpile_plank": shared, "needs_empty_cargo": true}
 
 
 func _named_plank_stockpile_source(tile: Vector2i) -> bool:
@@ -14137,7 +14160,7 @@ func _apply_production_fetch_cycle(colonist: Node, tile: Vector2i) -> void:
 	var workshop: String = str(colonist.get("work_building_id"))
 	var here: Vector2i = colonist.call("world_tile")
 	var trip: Dictionary = _auto_assignments.get(colonist_id, {})
-	if bool(trip.get("named_stockpile_plank", false)) and trip.has("ground_pickup"):
+	if bool(trip.get("stockpile_plank_source", false)) and trip.has("ground_pickup"):
 		_apply_named_stockpile_plank_fetch(colonist, workshop, tile, here, trip)
 		return
 	if trip.has("ground_pickup"):
@@ -14209,7 +14232,9 @@ func _apply_named_stockpile_plank_fetch(colonist: Node, workshop: String, tile: 
 	var key := _ground_pickup_key(tile)
 	var item := ItemTypesScript.ID_WOOD_LOG
 	if here != tile or trip.get("tile") != tile or trip.get("ground_pickup") != key \
-			or int(trip.get("selected_plank_ticket", 0)) <= 0 or int(trip.get("reserved", 0)) != 1 \
+			or int(trip.get("reserved", 0)) != 1 \
+			or (int(trip.get("selected_plank_ticket", 0)) <= 0 and (not bool(trip.get("shared_stockpile_plank", false)) \
+				or int(colony.call("production_remaining", workshop)) <= 0)) \
 			or scheduler.owner_of(key) != id or scheduler.owner_of("produce:" + workshop) != id \
 			or not is_building_complete(workshop) or not production_order_enabled(workshop) \
 			or str(colony.call("production_recipe_of", workshop)) != RecipeTypesScript.RECIPE_PLANK \
@@ -14318,10 +14343,15 @@ func _take_stock(colonist: Node, storage: String, item: String, need: int, purpo
 ## workshop that nobody is standing on, so the plank is a ground stack the player
 ## can see instead of an icon hidden under the worker. The interaction cell is
 ## only the fallback, because it is standable by construction.
-func _production_output_tile(workshop: String, fallback: Vector2i) -> Vector2i:
+func _production_output_tile(workshop: String, fallback: Vector2i,
+		output_item: String = "", output_count: int = 0) -> Vector2i:
 	var interact: Vector2i = fallback
 	if colony != null and workshop != "":
 		interact = colony.call("building_interact_tile", workshop)
+	var group_material := output_item != "" and output_count > 0 \
+		and FoodConfigScript.restore_for(output_item) <= 0.0
+	var first_legal: Variant = null
+	var empty_spot: Variant = null
 	for tile: Vector2i in _production_output_cells(interact):
 		if not is_tile_walkable(tile):
 			continue
@@ -14329,9 +14359,37 @@ func _production_output_tile(workshop: String, fallback: Vector2i) -> Vector2i:
 			continue
 		if _colonist_on_tile(tile) != null:
 			continue
-		return tile
-	return interact
-
+		if not group_material:
+			return tile
+		if first_legal == null:
+			first_legal = tile
+		# Ranking may not query unseen contents or redirect output into a
+		# reserved pickup or a marked stockpile that cannot accept this load.
+		if tile_state(tile) != ExplorationScript.VISIBLE or (scheduler != null \
+				and str(scheduler.call("owner_of", _ground_pickup_key(tile))) != ""):
+			continue
+		if work_settings != null and work_settings.stockpile_tiles.has(tile) \
+				and _stockpile_room(tile, output_item) < output_count:
+			continue
+		var ground := ground_items_at(tile)
+		if not bool(ground.get("available", false)):
+			continue
+		var items: Array = ground.get("items", [])
+		var same := true
+		var units := 0
+		for item: Dictionary in items:
+			if str(item.get("item_type_id", "")) != output_item:
+				same = false
+				break
+			units += int(item.get("count", 0))
+		if same and units + output_count <= ItemTypesScript.MAX_STACK_COUNT:
+			if not items.is_empty():
+				return tile
+			if empty_spot == null:
+				empty_spot = tile
+	if empty_spot is Vector2i:
+		return empty_spot
+	return first_legal if first_legal is Vector2i else interact
 
 func _production_output_cells(interact: Vector2i) -> Array[Vector2i]:
 	var result: Array[Vector2i] = [interact]
@@ -14430,7 +14488,7 @@ func _apply_production_cycle(colonist: Node, tile: Vector2i) -> void:
 			# Still working: keep the assignment, nothing is released, so the next
 			# cycle continues the same unit exactly where this one stopped.
 			return
-	var out_tile: Vector2i = _production_output_tile(workshop, interact)
+	var out_tile: Vector2i = _production_output_tile(workshop, interact, output_item, output_count)
 	var removed: Dictionary = {"ok": false, "error": "injected input removal failure"}
 	if _inject_transfer_fault != "produce_input":
 		removed = colony.call("remove_cargo", colonist_id, need)
