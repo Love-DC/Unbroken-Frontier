@@ -79,7 +79,7 @@ func run() -> void:
 		quit(2)
 		return
 	var resolve := Mods.resolve({MOD: true})
-	if not ck(resolve.ok and resolve.content.get("food_profiles", {}).get(CROP, {}).get("restore", 0.0) == 18.0
+	if not ck(resolve.ok and resolve.content.get("item_definitions", {}).get(CROP, {}).get("profile", {}).get("restore", 0.0) == 18.0
 		and Food.restore_for(CROP) == 0.0
 		and not Plants.validate([{"id": 12, "name": "Tableleaf", "color": "#81af50", "weight": 0.35, "nutrition": 18}]).is_empty()):
 		finish()
