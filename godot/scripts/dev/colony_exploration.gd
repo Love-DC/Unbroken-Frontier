@@ -4232,7 +4232,8 @@ func _stockpile_holds_source(tile: Vector2i) -> bool:
 
 
 func _stockpile_item_allowed(item: String) -> bool:
-	return item in [ItemTypesScript.ID_WOOD_LOG, FoodConfigScript.FOOD_ITEM_ID, ItemTypesScript.ID_FOOD_RAW_MEAT]
+	return item in [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_FOOD_RAW_MEAT] \
+		or (item != FoodConfigScript.MEAL_ITEM_ID and FoodConfigScript.restore_for(item) > 0.0)
 
 
 ## The ground itself determines a cell's role. An empty cell accepts a
@@ -4266,7 +4267,7 @@ func _stockpile_room(tile: Vector2i, item: String = ItemTypesScript.ID_WOOD_LOG)
 ## Respect that reservation both while offering a haul and on the source turn.
 func _stockpile_can_take_source(tile: Vector2i, item: String) -> bool:
 	return tile_state(tile) == ExplorationScript.VISIBLE and not _stockpile_holds_source(tile) \
-		and (item != FoodConfigScript.FOOD_ITEM_ID or scheduler.owner_of(_food_target_key(tile)) == "")
+		and (FoodConfigScript.restore_for(item) <= 0.0 or scheduler.owner_of(_food_target_key(tile)) == "")
 
 
 func _append_stockpile_candidates(out: Array, ids: Array, reserved_tiles: Dictionary,
@@ -4275,6 +4276,10 @@ func _append_stockpile_candidates(out: Array, ids: Array, reserved_tiles: Dictio
 	if marks.is_empty() or out.size() >= MAX_HAUL_CANDIDATES:
 		return
 	var tiles: Array = work_settings.stockpile_tile_order()
+	var types: Array = [ItemTypesScript.ID_WOOD_LOG, FoodConfigScript.FOOD_ITEM_ID, ItemTypesScript.ID_FOOD_RAW_MEAT]
+	for registered_item: String in FoodConfigScript.pantry_order():
+		if _stockpile_item_allowed(registered_item) and not types.has(registered_item):
+			types.append(registered_item)
 	# The fixed window advances by its full span each pass and wraps. Filled,
 	# blocked or unseen marks consume inspection slots too; no failed mark can
 	# turn a dispatch into a historical map scan, or starve later marks.
@@ -4288,7 +4293,7 @@ func _append_stockpile_candidates(out: Array, ids: Array, reserved_tiles: Dictio
 		var intake := _stockpile_intake(tile)
 		if intake.is_empty() or int(intake.room) <= 0:
 			continue
-		for item: String in [ItemTypesScript.ID_WOOD_LOG, FoodConfigScript.FOOD_ITEM_ID, ItemTypesScript.ID_FOOD_RAW_MEAT]:
+		for item: String in types:
 			if intake.item not in ["", item]:
 				continue
 			_append_stockpile_item_offer(out, ids, reserved_tiles.get(item, []), reserved_carriers,
@@ -13357,7 +13362,7 @@ func _apply_pickup_cycle(colonist: Node, tile: Vector2i) -> void:
 		if stockpile_request:
 			max_pickup = mini(max_pickup, _stockpile_room(assignment.stockpile_destination, item))
 			if max_pickup <= 0 or not _stockpile_can_take_source(tile, item) \
-					or (item == FoodConfigScript.FOOD_ITEM_ID and scheduler.owner_of(_ground_pickup_key(tile)) != colonist_id):
+					or (item != ItemTypesScript.ID_WOOD_LOG and scheduler.owner_of(_ground_pickup_key(tile)) != colonist_id):
 				_fail_work_target(colonist, "stockpile no longer accepts this pickup", false)
 				return
 		if key.begins_with("haulstore:") and _stockpile_item_allowed(item) and _stockpile_holds_source(tile):
@@ -13621,6 +13626,8 @@ func _apply_haul_cycle(colonist: Node, tile: Vector2i) -> void:
 			else "berries delivered to stockpile"
 		if carried_item == ItemTypesScript.ID_FOOD_RAW_MEAT:
 			delivered_note = tr("Raw meat delivered to stockpile")
+		elif carried_item != ItemTypesScript.ID_WOOD_LOG and carried_item != FoodConfigScript.FOOD_ITEM_ID:
+			delivered_note = PlayerTextScript.item_name(carried_item)
 		_release_auto(colonist, delivered_note)
 		return
 	var building_id: String = str(colonist.get("work_building_id"))
