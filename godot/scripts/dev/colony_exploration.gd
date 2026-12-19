@@ -7607,7 +7607,7 @@ func _apply_feed_downed_cycle(helper: Node, tile: Vector2i) -> void:
 	var patient_id := str(helper.get("work_tech"))
 	var patient := _colonist_by_id(patient_id)
 	var key := "aid:food:" + patient_id
-	var aid_ok := str(_manual_claims.get(id, "")) == key and str(scheduler.call("owner_of", key)) == id \
+	var aid_ok: bool = str(_manual_claims.get(id, "")) == key and str(scheduler.call("owner_of", key)) == id \
 		and is_instance_valid(patient) and patient.call("world_tile") == tile \
 		and _is_adjacent_to(helper.call("world_tile"), tile) and tile_state(tile) == ExplorationScript.VISIBLE
 	if aid_ok and bool(colony.call("feed_downed_from_cargo", id, patient_id, str(helper.get_meta("food_aid_cargo", "")))):
