@@ -721,6 +721,7 @@ Timber marks changed: %d,Timber marks changed: %d,砍树优先标记变更：%d,
 Eat one cooked meal from here,Eat one cooked meal from here,吃这里的一份熟食,吃這裡的一份熟食,Manger un repas de ce garde-manger
 This meal order changed. Open the pantry menu again.,This meal order changed. Open the pantry menu again.,进食命令已变更，请重新打开食品仓菜单。,進食命令已變更，請重新打開食品倉選單。,L’ordre de repas a changé. Rouvrez le menu du garde-manger.
 Remove this floor tile (keep furniture),Remove this floor tile (keep furniture),拆除此格地板（保留家具）,拆除此格地板（保留家具）,Retirer ce sol (garder le mobilier)
+"Cancel this floor blueprint (keep furniture)","Cancel this floor blueprint (keep furniture)","取消此地板蓝图（保留家具）","取消此地板藍圖（保留家具）","Annuler le plan de sol (garder le mobilier)"
 Floor changed. Open the menu again.,Floor changed. Open the menu again.,地板已变化。请重新打开菜单。,地板已變化。請重新開啟選單。,Le sol a changé. Rouvrez le menu.
 Eat one raw berry from here,Eat one raw berry from here,吃这里的一份生浆果,吃這裡的一份生漿果,Manger une baie crue de ce garde-manger
 Auto-build this site first,Auto-build this site first,自动建造优先,自動建造優先,Construire ce chantier en priorité
@@ -882,6 +883,8 @@ Deposit or build site changed. Open the menu again.,Deposit or build site change
 Observe this animal,Observe this animal,观察这只动物,觀察這隻動物,Observer cet animal
 Stop observing this animal,Stop observing this animal,停止观察这只动物,停止觀察這隻動物,Arrêter d’observer cet animal
 Wild animal is no longer visible.,Wild animal is no longer visible.,这只野生动物已离开视野。,這隻野生動物已離開視野。,L’animal sauvage n’est plus visible.
+This ore pile is reserved for a named smelting batch,This ore pile is reserved for a named smelting batch,此矿堆已预约给指定的熔炼批次,此礦堆已預約給指定熔煉批次,Ce tas est réservé à un lot de fonte
+The stockpile or smelting order changed. Open the menu again.,The stockpile or smelting order changed. Open the menu again.,矿堆或熔炼单已变化。请重新打开菜单。,礦堆或熔煉單已變更。請重新開啟選單。,Le tas ou la commande a changé. Rouvrez le menu.
 Choose a resting spot,Choose a resting spot,选择休息点,選擇休息點,Choisir un lieu de repos
 Cancel trip to rest spot,Cancel trip to rest spot,取消前往休息点,取消前往休息點,Annuler le trajet vers le lieu de repos
 This nearby resting spot is no longer available,This nearby resting spot is no longer available,这个附近休息点已不可用,這個附近休息點已不可用,Ce lieu de repos proche n’est plus disponible
