@@ -23,17 +23,63 @@ func _layout_near(here: Vector2i) -> Dictionary:
 	return {}
 
 
-func _open_row(tile: Vector2i, chair: String) -> bool:
-	game.call("debug_move_camera", World.tile_center_world(tile))
+func _aim(world: Vector2) -> Vector2:
+	game.call("debug_move_camera", world)
 	await frames(5)
-	var point: Vector2 = root.get_canvas_transform() * World.tile_center_world(tile)
-	var popup: Dictionary = game.call("context_actions_at_screen", point)
-	if str((popup.get("target", {}) as Dictionary).get("id", "")) != chair:
+	var pos: Vector2 = game.call("camera_position")
+	var zoom: float = game.call("camera_zoom")
+	var wanted := root.get_visible_rect().get_center() + Vector2(92.0, -35.0)
+	game.call("debug_move_camera", pos + (root.get_canvas_transform() * world - wanted) / zoom)
+	await frames(5)
+	return root.get_canvas_transform() * world
+
+
+func _pointer(at: Vector2, which: MouseButton) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = at
+	motion.global_position = at
+	Input.parse_input_event(motion)
+	await process_frame
+	for down in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.position = at
+		event.global_position = at
+		event.button_index = which
+		event.pressed = down
+		if down:
+			event.button_mask = MOUSE_BUTTON_MASK_LEFT if which == MOUSE_BUTTON_LEFT else MOUSE_BUTTON_MASK_RIGHT
+		Input.parse_input_event(event)
+		await process_frame
+	await frames(4)
+
+
+func _action_button() -> Button:
+	return game.find_child("Action_" + ACTION, true, false) as Button
+
+
+func _open_row(tile: Vector2i, chair: String) -> bool:
+	var at := await _aim(World.tile_center_world(tile))
+	var hit: Dictionary = game.call("world_hit_at_screen", at)
+	if str(hit.get("id", "")) != chair:
+		print("UF_CHOSEN_DINING_TRACE hit=0 offer=0 shown=0")
 		return false
-	for action: Dictionary in popup.get("actions", []):
-		if action.get("id") == ACTION:
-			return true
-	return false
+	var offer := false
+	var planned: Dictionary = game.call("context_actions_for_target", hit)
+	for action: Dictionary in planned.get("actions", []):
+		offer = offer or action.get("id") == ACTION
+	await _pointer(at, MOUSE_BUTTON_RIGHT)
+	var row := _action_button()
+	var shown := is_instance_valid(row) and row.is_visible_in_tree()
+	print("UF_CHOSEN_DINING_TRACE hit=1 offer=%d shown=%d" % [int(offer), int(shown)])
+	return shown
+
+
+func _commit_row() -> bool:
+	var row := _action_button()
+	if not is_instance_valid(row) or not row.is_visible_in_tree() or row.disabled:
+		return false
+	await _pointer(row.get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
+	return true
 
 
 func _cargo_for(resident: String) -> int:
@@ -74,7 +120,11 @@ func verify() -> bool:
 	var far_chair := place(CHAIR, far_site)
 	var near_chair := place(CHAIR, near_site)
 	var added: Dictionary = colony.call("add_cargo", id, MEAL, 2)
-	game.call("select_colonist", 0)
+	game.get_node("HUD").call("dismiss_guide")
+	game.call("select_colonist", -1)
+	await _pointer(await _aim(eater.global_position), MOUSE_BUTTON_LEFT)
+	if game.call("selected_colonist_ids") != [id]:
+		return false
 	game.call("debug_set_food", id, 55.0)
 	var scheduler: Object = game.get("scheduler")
 	var key_far := "eat:chair:" + far_chair
@@ -83,14 +133,16 @@ func verify() -> bool:
 			"controlled table, two chairs, and real carried food"):
 		return false
 	var occupied_offer := await _open_row(far_site, far_chair)
+	game.get_node("HUD").call("close_context_menu")
 	scheduler.call("release", key_far, other)
 	if not check(not occupied_offer and await _open_row(far_site, far_chair),
 			"a reserved seat has no offer but the released seat does"):
 		return false
-	var ordered: Dictionary = game.call("execute_context_action", ACTION)
-	if not check(ordered.get("ok", false) and game.call("debug_claim_owner", key_far) == id
+	if not await _commit_row():
+		return false
+	if not check(game.call("debug_claim_owner", key_far) == id
 			and _cargo_for(id) == 2 and eater.call("world_tile") != far_site,
-			"reserves the exact farther seat without eating before travel"):
+			"reserves the exact chosen seat without eating before travel"):
 		return false
 	game.call("set_simulation_paused", false)
 	for i in 600:
@@ -104,9 +156,10 @@ func verify() -> bool:
 		return false
 	if not await _open_row(near_site, near_chair):
 		return false
-	ordered = game.call("execute_context_action", ACTION)
+	if not await _commit_row():
+		return false
 	var key_near := "eat:chair:" + near_chair
-	if not check(ordered.get("ok", false) and game.call("debug_claim_owner", key_near) == id
+	if not check(game.call("debug_claim_owner", key_near) == id
 			and colony.call("remove_building", near_chair), "second order loses its original exact chair"):
 		return false
 	var replacement := place(CHAIR, near_site)

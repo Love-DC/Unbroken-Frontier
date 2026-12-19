@@ -465,8 +465,12 @@ static func is_power_isolator(type_id: String) -> bool:
 	return is_power_conduit(type_id) and bool(_DEFINITIONS.get(type_id, {}).get("circuit_isolator", false))
 
 
+static func can_switch_generator(type_id: String) -> bool:
+	return type_id == TYPE_BASIC_GENERATOR
+
+
 static func can_toggle_power_setting(type_id: String) -> bool:
-	return can_switch_industrial_power(type_id) or is_power_isolator(type_id)
+	return can_switch_industrial_power(type_id) or is_power_isolator(type_id) or can_switch_generator(type_id)
 
 
 static func power_demand(type_id: String) -> int:

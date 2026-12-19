@@ -115,15 +115,17 @@ static func evaluate_records(records: Array) -> Dictionary:
 				if tile_owner.has(key):
 					return _empty_result("power footprints overlap at (%d,%d)" % [tile.x, tile.y])
 				tile_owner[key] = building_id
-		# An off load retains precisely the existing conductive footprint.
-		var switched_off: bool = BuildingTypesScript.can_switch_industrial_power(type_id) \
-			and record.get("power_disabled", false) == true
+		# A stopped machine or generator is still physically wired; only
+		# an opened isolator above cuts a conductive cell out of the circuit.
+		var disabled: bool = record.get("power_disabled", false) == true
+		var load_off := disabled and BuildingTypesScript.can_switch_industrial_power(type_id)
+		var generator_off := disabled and BuildingTypesScript.can_switch_generator(type_id)
 		metadata_by_id[building_id] = {
 			"type": type_id,
-			"supply": supply,
-			"demand": 0 if switched_off else demand,
+			"supply": 0 if generator_off else supply,
+			"demand": 0 if load_off else demand,
 			"conduit": conduit,
-			"switched_off": switched_off,
+			"switched_off": load_off or generator_off,
 		}
 
 	var visited: Dictionary = {}
