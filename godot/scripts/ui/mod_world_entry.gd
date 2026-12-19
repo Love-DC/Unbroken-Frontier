@@ -1,5 +1,8 @@
 extends "res://addons/maaacks_game_template/base/nodes/menus/main_menu/main_menu.gd"
 
+const RuleSnapshot := preload("res://scripts/rules/official_mod_save.gd")
+const BoundsSnapshot := preload("res://scripts/world/world_bounds_save.gd")
+
 ## Enable on the scene only alongside the matching ColonyWorld consumer.
 ## Inert for older builds and for the existing isolated --uf-save-slot harness.
 @export var world_launch_version := 0
@@ -214,64 +217,56 @@ func _finish_fog_request(request: Dictionary, reply: Dictionary) -> void:
 		return
 	var label: Label = request.summary.get_ref()
 	if request.serial == _fog_serial and is_instance_valid(label) and is_instance_valid(_picker) and _picker.is_ancestor_of(label):
-		var fog: int = reply.get("fog", -1)
+		var rules: Dictionary = reply.get("rules", {})
 		var value := _t("Fog of war: unknown", "战争迷雾：无法读取")
-		if fog == 1:
-			value = _t("Fog of war: on", "战争迷雾：开启")
-		elif fog == 0:
-			value = _t("Fog of war: off", "战争迷雾：关闭")
-		label.text = "%s — %s" % [request.label, value]
+		var corruption := _t("Corruption: unknown", "腐化：无法读取")
+		var extent := _t("World size: unknown", "世界范围：无法读取")
+		if not rules.is_empty():
+			value = _t("Fog of war: on", "战争迷雾：开启") if rules.fog else _t("Fog of war: off", "战争迷雾：关闭")
+			corruption = _t("Corruption: on", "腐化：开启") if rules.corruption else _t("Corruption: off", "腐化：关闭")
+			extent = _t("World size: finite (288 × 288)", "世界范围：有限（288 × 288）") if rules.finite else _t("World size: infinite", "世界范围：无限")
+		label.text = "%s — %s · %s · %s" % [request.label, value, corruption, extent]
 	_run_fog_requests()
 
 
 static func _read_fog_summary(slot: String, reply: Dictionary) -> void:
-	reply["fog"] = _saved_fog_choice(slot)
+	reply["rules"] = _saved_world_rules(slot)
+
+
+static func _saved_world_rules(slot: String) -> Dictionary:
+	const MAX_SUMMARY_BYTES := 8 * 1024 * 1024
+	if not Launch._has_world(Launch._root(false), slot):
+		return {}
+	var file := FileAccess.open(Launch.Save.new(slot).save_path(), FileAccess.READ)
+	if file == null:
+		return {}
+	var length := file.get_length()
+	if length <= 0 or length > MAX_SUMMARY_BYTES:
+		return {}
+	var raw := file.get_buffer(length)
+	if raw.size() != length:
+		return {}
+	var json := JSON.new()
+	if json.parse(raw.get_string_from_utf8()) != OK:
+		return {}
+	var data: Variant = json.data
+	if not data is Dictionary or data.get("format") != Launch.Save.FORMAT:
+		return {}
+	var extent := BoundsSnapshot.from_world(data)
+	if not extent.ok:
+		return {}
+	var finite: bool = extent.bounds != null
+	if finite and extent.payload != BoundsSnapshot.encode_finite(Launch.Save.FINITE_FIRST, Launch.Save.FINITE_STOP).payload:
+		return {}
+	var rules := RuleSnapshot.from_world(data)
+	if not rules.ok:
+		return {}
+	return {"fog": rules.enabled["uf.fog_of_war"], "corruption": rules.enabled[RuleSnapshot.CORRUPTION], "finite": finite}
 
 
 static func _saved_fog_choice(slot: String) -> int:
-	const UNKNOWN := -1
-	const MAX_SUMMARY_BYTES := 8 * 1024 * 1024
-	const FOG := "uf.fog_of_war"
-	if not Launch._has_world(Launch._root(false), slot):
-		return UNKNOWN
-	var file := FileAccess.open(Launch.Save.new(slot).save_path(), FileAccess.READ)
-	if file == null:
-		return UNKNOWN
-	var length := file.get_length()
-	if length <= 0 or length > MAX_SUMMARY_BYTES:
-		return UNKNOWN
-	var raw := file.get_buffer(length)
-	if raw.size() != length:
-		return UNKNOWN
-	var json := JSON.new()
-	if json.parse(raw.get_string_from_utf8()) != OK:
-		return UNKNOWN
-	var data: Variant = json.data
-	if not data is Dictionary or data.get("format") != Launch.Save.FORMAT:
-		return UNKNOWN
-	var raw_version: Variant = data.get("version")
-	if not (raw_version is int or raw_version is float):
-		return UNKNOWN
-	var version := float(raw_version)
-	var fog: Variant
-	if version in [1.0, 2.0, 3.0, 4.0] and not data.has("official_mods"):
-		fog = true
-	elif version == 5:
-		var snapshot: Variant = data.get("official_mods")
-		if not snapshot is Dictionary:
-			return UNKNOWN
-		var snapshot_version: Variant = snapshot.get("version")
-		if not (snapshot_version is int or snapshot_version is float) or not float(snapshot_version) in [1.0, 2.0, 3.0, 4.0]:
-			return UNKNOWN
-		var enabled: Variant = snapshot.get("enabled")
-		if not enabled is Dictionary:
-			return UNKNOWN
-		if float(snapshot_version) in [3.0, 4.0] and not enabled.get("uf.corruption") is bool:
-			return UNKNOWN
-		fog = enabled.get(FOG)
-	if not fog is bool:
-		return UNKNOWN
-	return int(fog)
+	var rules := _saved_world_rules(slot)
+	return -1 if rules.is_empty() else int(rules.fog)
 
 
 func _card(title: String) -> VBoxContainer:
