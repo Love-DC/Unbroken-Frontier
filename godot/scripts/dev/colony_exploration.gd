@@ -8079,10 +8079,36 @@ func _wall_repair_order_offer(wall: String, id: String, tile: Vector2i) -> Dicti
 		"gain": gain, "cargo_id": str(cargo.get("cargo_id", ""))} if gain > 0 else {}
 
 
-func _execute_wall_repair_order() -> Dictionary:
-	var offer: Dictionary = _context_target.get("offered_repair_wood_wall", {})
+func _wall_repair_sequence_offer(single: Dictionary) -> Dictionary:
+	if single.is_empty() or str(single.wall_kind) not in [
+			BuildingTypesScript.TYPE_WOOD_WALL, BuildingTypesScript.TYPE_REINFORCED_WALL]:
+		return {}
+	var actor := _colonist_by_id(str(single.actor))
+	if not is_instance_valid(actor) or _visible_threat_near_rest(actor.call("world_tile")) \
+			or _visible_threat_near_rest(single.tile):
+		return {}
+	var profile := BuildingTypesScript.repair_profile(str(single.wall_kind))
+	var hp_cap := int(profile.max_hp)
+	var missing := FrontierRules.structure_max(str(single.wall_kind)) - int(single.hp)
+	var cargo: Dictionary = colony.call("cargo_of", str(single.actor))
+	var cap := mini(int(cargo.get("count", 0)), ceili(float(missing) / hp_cap))
+	if cap <= 1:
+		return {}
+	var result := single.duplicate()
+	result["repair_logs"] = cap
+	return result
+
+
+func _execute_wall_repair_order(repeat: bool = false) -> Dictionary:
+	var offer_key := "offered_repair_wall_repeat" if repeat else "offered_repair_wood_wall"
+	var offer: Dictionary = _context_target.get(offer_key, {})
 	_context_target = {}
-	if not offer.is_empty() and _wall_repair_order_offer(offer.wall, offer.actor, offer.tile) == offer:
+	if offer.is_empty():
+		return {"ok": false, "error": tr("Wall repair is no longer available")}
+	var fresh := _wall_repair_order_offer(offer.wall, offer.actor, offer.tile)
+	if repeat:
+		fresh = _wall_repair_sequence_offer(fresh)
+	if fresh == offer:
 		var id := str(offer.actor)
 		var actor := _colonist_by_id(id)
 		var tile: Vector2i = offer.tile
@@ -8090,10 +8116,11 @@ func _execute_wall_repair_order() -> Dictionary:
 		if plan.get("ok", false) and _claim_manual(id, "repair:" + str(offer.wall)):
 			var approach: Vector2i = plan.goal
 			if bool(actor.call("command_work_path", plan.path, ExplorationScript.tile_center_world(approach),
-					approach, "repair_wall", tile, offer.wall, "", MOVE_PATH_BUDGET, "manual")):
+					approach, "repair_wall", tile, offer.wall, "repair_repeat" if repeat else "", MOVE_PATH_BUDGET, "manual")):
 				actor.set_meta("wood_wall_repair_cargo", offer.cargo_id)
 				actor.set_meta("wall_repair_type", offer.wall_kind)
 				actor.set_meta("wood_wall_repair_seconds", 0.0)
+				actor.set_meta("repair_logs_left", int(offer.get("repair_logs", 0)))
 				return {"ok": true, "error": ""}
 			_release_manual(id)
 	return {"ok": false, "error": tr("Wall repair is no longer available")}
@@ -8116,6 +8143,11 @@ func _apply_wall_repair_cycle(actor: Node, tile: Vector2i) -> void:
 		_fail_work_target(actor, "Wall repair is no longer available", false)
 		_release_manual(id)
 		return
+	var repeat := str(actor.get("work_tech")) == "repair_repeat"
+	if repeat and (_visible_threat_near_rest(actor.call("world_tile")) or _visible_threat_near_rest(tile)):
+		_fail_work_target(actor, tr("Repair stopped: a threat is nearby"), false)
+		_release_manual(id)
+		return
 	var spent := float(actor.get_meta("wood_wall_repair_seconds", 0.0)) + float(actor.get("work_period"))
 	actor.set_meta("wood_wall_repair_seconds", spent)
 	if spent + ColonyStateScript.PROGRESS_EPSILON < float(profile.seconds):
@@ -8123,6 +8155,13 @@ func _apply_wall_repair_cycle(actor: Node, tile: Vector2i) -> void:
 	var restored := int(colony.call("repair_wall_from_cargo", wall, id, cargo_id, wall_kind))
 	if restored > 0:
 		_sync_cargo_visuals()
+		if repeat:
+			var left := int(actor.get_meta("repair_logs_left", 0)) - 1
+			actor.set_meta("repair_logs_left", left)
+			if left > 0 and str(colony.call("cargo_id_of", id)) == cargo_id \
+					and int(colony.call("building_health", wall)) < FrontierRules.structure_max(wall_kind):
+				actor.set_meta("wood_wall_repair_seconds", 0.0)
+				return
 		actor.call("cancel_work")
 	else:
 		_fail_work_target(actor, "Wall repair is no longer available", false)
@@ -9014,6 +9053,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					else tr("Repair wall with 1 log (up to %d HP)")
 				actions.append({"id": "repair_wood_wall", "offer": repair,
 					"label": repair_label % int(repair.gain)})
+				var repeated := _wall_repair_sequence_offer(repair)
+				if not repeated.is_empty():
+					actions.append({"id": "repair_wall_repeat", "offer": repeated,
+						"label": tr("Continue repairing (up to %d logs)") % int(repeated.repair_logs)})
 			var preference := _construction_preference_offer(target)
 			if not preference.is_empty():
 				var active := str(preference.current) == str(preference.site)
@@ -9560,6 +9603,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_pantry_deposit"] = action.duplicate()
 		elif str(action.get("id", "")) == "automatic_construction_priority":
 			_context_target["offered_construction_preference"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "repair_wall_repeat":
+			_context_target["offered_repair_wall_repeat"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "repair_wood_wall":
 			_context_target["offered_repair_wood_wall"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "prioritize_build":
@@ -9993,8 +10038,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		var error := tr("Materials or blueprint changed. Open the menu again.")
 		show_toast(error)
 		return {"ok": false, "error": error}
-	if action_id == "repair_wood_wall":
-		return _execute_wall_repair_order()
+	if action_id in ["repair_wood_wall", "repair_wall_repeat"]:
+		return _execute_wall_repair_order(action_id == "repair_wall_repeat")
 	if action_id == "prioritize_build":
 		var result := _execute_prioritize_build()
 		if not bool(result.get("ok")):
