@@ -61,6 +61,8 @@ var _map_title: Label = null
 var _map_legend: Label = null
 var _map_home: Button = null
 var _map_focus: Button = null
+var _map_return: Button = null
+var _map_return_position: Variant = null
 var _map_pause: Button = null
 var _map_close: Button = null
 var _map_bound_memory: Object = null
@@ -591,7 +593,7 @@ func _build_world_map() -> void:
 	_map_legend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_map_legend.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(_map_legend)
-	var row := HBoxContainer.new()
+	var row := HFlowContainer.new()
 	column.add_child(row)
 	_map_home = _management_button("MapHome", "Starting land", Vector2(0, 36))
 	_map_home.pressed.connect(_jump_from_map.bind(Vector2i.ZERO))
@@ -599,6 +601,10 @@ func _build_world_map() -> void:
 	_map_focus = _management_button("MapFocus", "Selected colonist", Vector2(0, 36))
 	_map_focus.pressed.connect(_focus_from_map)
 	row.add_child(_map_focus)
+	_map_return = _management_button("MapReturn", "Return to previous view", Vector2(0, 36))
+	_map_return.pressed.connect(_return_from_map)
+	_map_return.hide()
+	row.add_child(_map_return)
 	_map_pause = _management_button("MapPause", "Pause", Vector2(0, 36))
 	_map_pause.pressed.connect(_on_time_pause_pressed)
 	row.add_child(_map_pause)
@@ -652,6 +658,8 @@ func _refresh_world_map() -> void:
 		and bool(_controller.call("actor_location_restore_pending"))
 	_map_legend.text = tr("Dark: last seen | Purple: corruption | Pink: iron | Orange: copper | Gold: start | Cyan: colonists | White: camera") + "\n" + tr("Wheel: zoom | Right drag: pan | Click known land: visit")
 	_map_home.text = tr("Starting land")
+	_map_return.text = tr("Return to previous view")
+	_map_return.visible = _map_return_is_explored()
 	var selection: Array = _controller.call("selected_colonist_ids")
 	_map_focus.text = tr("Center selected group") if selection.size() > 1 else tr("Selected colonist")
 	_map_close.text = tr("Close map")
@@ -674,7 +682,41 @@ func _jump_from_map(tile: Vector2i) -> void:
 		return
 	if not bool(_map_canvas.call("is_jump_allowed", tile)):
 		return
+	var previous: Vector2 = _controller.call("camera_position")
 	_pan_to_map_tile(tile)
+	var current: Vector2 = _controller.call("camera_position")
+	if not current.is_equal_approx(previous):
+		_map_return_position = previous if bool(_map_canvas.call("is_jump_allowed",
+				MapMemory.world_pos_to_tile(previous))) else null
+	close_world_map()
+
+
+func _map_return_is_explored() -> bool:
+	return _map_return_position is Vector2 and bool(_map_canvas.call("is_jump_allowed",
+			MapMemory.world_pos_to_tile(_map_return_position)))
+
+
+func clear_map_return_view() -> void:
+	_map_return_position = null
+	if is_instance_valid(_map_return):
+		_map_return.hide()
+
+
+func _return_from_map() -> void:
+	if not world_map_open() or _controller == null:
+		return
+	if _controller.call("map_memory") != _map_bound_memory:
+		clear_map_return_view()
+		close_world_map()
+		return
+	if not _map_return_is_explored():
+		clear_map_return_view()
+		return
+	var previous: Vector2 = _map_return_position
+	var current: Vector2 = _controller.call("camera_position")
+	# Same normal clamp as a map visit, preserving the original sub-tile view.
+	_controller.call("pan_camera", previous - current)
+	clear_map_return_view()
 	close_world_map()
 
 
