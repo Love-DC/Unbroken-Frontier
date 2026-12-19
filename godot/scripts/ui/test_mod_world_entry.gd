@@ -181,11 +181,26 @@ func _run() -> void:
 	_check(FileAccess.get_file_as_string(SAVES + "colony_1/world.json.tmp") == "partial" and FileAccess.get_file_as_string(SAVES + "colony_2") == "occupied", "partial and file preserved")
 	_check(FileAccess.get_file_as_string(SAVES + "colony_3/world.json") == "[]", "corrupt file preserved")
 	main.free()
+	var old_stamp := Launch.save_file_modified_at("default")
+	await create_timer(1.1, true, false, true).timeout
 	_write("colony_4/world.json", LEGACY)
+	var new_stamp := Launch.save_file_modified_at("colony_4")
 	main = _menu()
 	main._enabled = {FOG: false}
 	main._colonies.pressed.emit()
-	main._picker.find_child("Load_colony_4", true, false).pressed.emit()
+	var old_row := main._picker.find_child("Load_default", true, false) as Button
+	var new_row := main._picker.find_child("Load_colony_4", true, false) as Button
+	_check(old_stamp > 0 and new_stamp > old_stamp and old_row != null and new_row != null
+		and old_row.get_index() < new_row.get_index() and old_row.text.contains("\n") and new_row.text.contains("\n")
+		and old_row.tooltip_text.contains(Time.get_datetime_string_from_unix_time(old_stamp, true))
+		and new_row.tooltip_text.contains(Time.get_datetime_string_from_unix_time(new_stamp, true)),
+		"visible existing slots retain order and expose respective exact timestamps")
+	_check(Launch.save_file_modified_at("colony_1") == 0 and Launch.save_file_modified_at("../default") == 0
+		and main._picker.find_child("Load_colony_1", true, false) == null
+		and main._save_activity_label(new_stamp + 60, new_stamp) == main._save_activity_label(new_stamp, new_stamp)
+		and main._save_activity_label(new_stamp - 86400, new_stamp) != main._save_activity_label(new_stamp, new_stamp),
+		"no metadata for unsafe or partial files; future age is never negative")
+	new_row.pressed.emit()
 	_check(Launch.take(root) == {"ok": true, "intent": "continue", "slot": "colony_4"}, "explicit selection never carries new-world defaults")
 	main.free()
 	main = _menu()

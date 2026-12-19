@@ -946,3 +946,8 @@ Power: reserved for priority devices,Power: reserved for priority devices,电力
 "Save and return to main menu","Save and return to main menu","保存并返回主菜单","儲存並返回主選單","Enregistrer et revenir au menu principal"
 "Return to the main menu without saving?","Return to the main menu without saving?","不保存并返回主菜单？","不儲存並返回主選單？","Revenir au menu principal sans enregistrer ?"
 "Could not save. Your colony is still open.","Could not save. Your colony is still open.","保存失败，当前殖民地没有关闭。","儲存失敗，目前殖民地沒有關閉。","Échec de l’enregistrement. Votre colonie est toujours ouverte."
+"Save file modified (UTC): %s","Save file modified (UTC): %s","存档文件更新时间（UTC）：%s","存檔檔案更新時間（UTC）：%s","Fichier de sauvegarde modifié (UTC) : %s"
+"Save file modified: just now","Save file modified: just now","存档文件更新：刚刚","存檔檔案更新：剛剛","Fichier de sauvegarde modifié : à l’instant"
+"Save file modified: %d min ago","Save file modified: %d min ago","存档文件更新：%d 分钟前","存檔檔案更新：%d 分鐘前","Fichier de sauvegarde modifié : il y a %d min"
+"Save file modified: %d h ago","Save file modified: %d h ago","存档文件更新：%d 小时前","存檔檔案更新：%d 小時前","Fichier de sauvegarde modifié : il y a %d h"
+"Save file modified: %d d ago","Save file modified: %d d ago","存档文件更新：%d 天前","存檔檔案更新：%d 天前","Fichier de sauvegarde modifié : il y a %d j"

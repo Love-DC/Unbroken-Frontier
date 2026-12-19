@@ -160,10 +160,15 @@ func _open_colonies(source: Button = null) -> void:
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(rows)
 	var initial_focus := create
+	var now := int(Time.get_unix_time_from_system())
 	for slot in listing.slots:
 		var label := _t("Default colony", "默认殖民地") if slot == Launch.DEFAULT \
 			else _t("Colony %s", "殖民地 %s") % slot.trim_prefix(Launch.PREFIX)
 		var load_button := _button(rows, "Load_" + slot, _t("Load: %s", "载入：%s") % label, _launch.bind(slot, false))
+		var modified := Launch.save_file_modified_at(slot)
+		if modified > 0:
+			load_button.text += "\n" + _save_activity_label(modified, now)
+			load_button.tooltip_text = _t("Save file modified (UTC): %s", "存档文件更新时间（UTC）：%s") % Time.get_datetime_string_from_unix_time(modified, true)
 		var show_summary := func() -> void:
 			_request_fog_summary(summary, slot, label)
 		load_button.focus_entered.connect(show_summary)
@@ -186,6 +191,17 @@ func _open_colonies(source: Button = null) -> void:
 		hint.text += "\n" + backup_hint
 	_button(footer, "Back", _t("Back", "返回"), _close_picker)
 	initial_focus.grab_focus()
+
+
+func _save_activity_label(modified: int, now: int) -> String:
+	var minutes := floori(float(maxi(0, now - modified)) / 60.0)
+	if minutes < 1:
+		return _t("Save file modified: just now", "存档文件更新：刚刚")
+	if minutes < 60:
+		return _t("Save file modified: %d min ago", "存档文件更新：%d 分钟前") % minutes
+	if minutes < 1440:
+		return _t("Save file modified: %d h ago", "存档文件更新：%d 小时前") % floori(float(minutes) / 60.0)
+	return _t("Save file modified: %d d ago", "存档文件更新：%d 天前") % floori(float(minutes) / 1440.0)
 
 
 func _show_save_folder(status: Label) -> void:

@@ -69,6 +69,13 @@ static func _has_world(dir: DirAccess, slot: String) -> bool:
 		and dir.file_exists(slot + "/world.json")
 
 
+## Only inspect metadata for files the ordinary colony picker can list.
+static func save_file_modified_at(slot: String) -> int:
+	if not _has_world(_root(false), slot):
+		return 0
+	return FileAccess.get_modified_time(Save.new(slot).save_path())
+
+
 ## Listing is cheap and never declares a corrupt file to be a free slot.
 static func list_existing() -> Dictionary:
 	var dir := _root(false)
