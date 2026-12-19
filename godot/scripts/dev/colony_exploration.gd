@@ -1399,7 +1399,16 @@ func _evaluate_rest() -> void:
 					if c == _selected:
 						show_toast(tr("There is no route to that target"))
 					continue
+				var failed_goal: Variant = null
+				if rest_source == "rest_travel" and not str(c.get("path_failure")).is_empty():
+					failed_goal = c.get("path_goal_tile")
 				c.call("stop")
+				# A blocked automatic trip can still have another reachable bed.
+				# Skip the failed destination for this check only; keep its preference.
+				if failed_goal != null and not bool(colony.call("should_seek_food", id)) \
+						and _try_walk_to_bed(c, failed_goal):
+					_note(id, "Going to bed")
+					continue
 				c.call("start_rest")
 				_note(id, "")
 				continue
@@ -1501,7 +1510,7 @@ func _occupied_bed_tiles(actor: Object) -> Dictionary:
 	return occupied
 
 
-func _try_walk_to_bed(actor: Object) -> bool:
+func _try_walk_to_bed(actor: Object, skip_tile: Variant = null) -> bool:
 	var here: Vector2i = actor.call("world_tile")
 	var actor_id := str(actor.get("stable_id"))
 	var candidates: Array[Vector2i] = []
@@ -1514,7 +1523,7 @@ func _try_walk_to_bed(actor: Object) -> bool:
 		if not owner.is_empty() and owner != actor_id:
 			continue
 		var tile: Vector2i = colony.call("building_origin", str(bed_id))
-		if not occupied.has(tile) and here.distance_to(tile) <= RestConfigScript.BED_SEARCH_RADIUS:
+		if tile != skip_tile and not occupied.has(tile) and here.distance_to(tile) <= RestConfigScript.BED_SEARCH_RADIUS:
 			if owner == actor_id:
 				preferred.append(tile)
 			else:
