@@ -8177,6 +8177,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 	for action: Dictionary in (payload.get("actions", []) as Array):
 		if str(action.get("id", "")) == "blueprint_hauling_work":
 			_context_target["offered_blueprint_hauling_work"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "plan_from_ground_material":
+			_context_target["offered_ground_material_plan"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "hunt_wildlife":
 			_context_target["offered_hunt_wildlife"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "mark_ground_berry_stockpile":
