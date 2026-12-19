@@ -8401,7 +8401,7 @@ func _cooking_pickup_offer(tile: Vector2i, id: String) -> Dictionary:
 			if checked.has(item):
 				continue
 			checked[item] = true
-			if item == primary or stove_inputs.has(item) or not Modules.Active.registered_items.has(item) \
+			if item == primary or stove_inputs.has(item) or not Modules.Active.is_registered_item(item) \
 					or FoodConfigScript.restore_for(item) > 0.0 or not _cooking_pickup_valid(tile, id, item, 1, true):
 				continue
 			if not offer.is_empty():

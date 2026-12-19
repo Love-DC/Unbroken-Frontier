@@ -122,11 +122,12 @@ static func _resolve(manifests: Dictionary, selection: Dictionary) -> Dictionary
 	if not problem.is_empty():
 		return _error("%s: %s" % [", ".join(order), problem])
 	# Resolve crop references across the entire selection but report file-local indices.
-	var crops := Active.crop_names(content.plants)
-	var food_profiles := {}
+	var item_definitions := {}
 	for row: Dictionary in content.plants:
-		if row.has("nutrition"):
-			food_profiles[row.harvest] = {"restore": float(row.nutrition)}
+		if row.has("harvest"):
+			var crop: String = row.harvest
+			item_definitions[crop] = {"id": crop, "name": row.name.strip_edges(),
+				"profile": ItemDefinition.nutrition_profile(row.get("nutrition")), "origin": "crop"}
 	var selected_animals: Array = order.filter(func(id): return manifests[id].has("animals"))
 	if not selected_animals.is_empty():
 		var plan := Fauna.propose(selected_animals, manifests,
@@ -137,16 +138,17 @@ static func _resolve(manifests: Dictionary, selection: Dictionary) -> Dictionary
 			return _error(("%s: " % source if not source.is_empty() else "")
 					+ plan.error + (" (first: %s)" % origin if not origin.is_empty() else ""))
 		content.fauna = plan.rows
-	var items := {}
 	var item_sources := {}
 	for animal: Dictionary in content.get("fauna", []):
 		var drop: Dictionary = animal.get("drop", {})
 		if drop.is_empty():
 			continue
-		items[drop.item] = drop.name
-		item_sources[drop.item] = str(animal.pack_id) + ".json (animal drop)"
-		if drop.has("nutrition"):
-			food_profiles[drop.item] = {"restore": drop.nutrition}
+		var item_id: String = drop.item
+		if Items.is_builtin(item_id) or item_definitions.has(item_id):
+			return _error("Animal drop expects a new game.* item id")
+		item_definitions[item_id] = {"id": item_id, "name": drop.name,
+			"profile": ItemDefinition.nutrition_profile(drop.get("nutrition")), "origin": "animal_drop"}
+		item_sources[item_id] = str(animal.pack_id) + ".json (animal drop)"
 	for id in order:
 		var rows: Array = manifests[id].get("items", [])
 		for index in rows.size():
@@ -157,19 +159,18 @@ static func _resolve(manifests: Dictionary, selection: Dictionary) -> Dictionary
 				return _error(source + " " + entry.error)
 			var item_id: String = entry.id
 			if not item_id.begins_with("game.") or not Catalog.valid_id(item_id) \
-					or Items.is_builtin(item_id) or crops.has(item_id):
+					or Items.is_builtin(item_id):
 				return _error(source + " expects a new game.* item id")
-			if items.has(item_id):
+			if item_definitions.has(item_id):
 				return _error("%s duplicate item %s (first: %s)" % [source, item_id, item_sources[item_id]])
-			if not entry.profile.is_empty():
-				food_profiles[item_id] = entry.profile
-			items[item_id] = entry.name
+			entry.origin = "standalone"
+			item_definitions[item_id] = entry
 			item_sources[item_id] = source
-	if not items.is_empty():
-		content.registered_items = items
-	if not food_profiles.is_empty():
-		content.food_profiles = food_profiles
-	var known_item_names := crops.merged(items)
+	if not item_definitions.is_empty():
+		content.item_definitions = item_definitions
+	var known_item_names := {}
+	for item_id: String in item_definitions:
+		known_item_names[item_id] = item_definitions[item_id].name
 	var seen := {}
 	for id in order:
 		var rows: Array = manifests[id].get("recipes", [])
@@ -181,9 +182,11 @@ static func _resolve(manifests: Dictionary, selection: Dictionary) -> Dictionary
 	var variants := []
 	# Only a declared variant may take these registered materials. Never
 	# widen any base cabinet or infer a food intake policy from this field.
-	var registered_materials := items.duplicate()
-	for food_id in food_profiles:
-		registered_materials.erase(food_id)
+	var registered_materials := {}
+	for item_id: String in item_definitions:
+		var entry: Dictionary = item_definitions[item_id]
+		if entry.origin != "crop" and entry.profile.is_empty():
+			registered_materials[item_id] = entry.name
 	var building_claimed := seen.duplicate()
 	for id in order:
 		var rows: Array = manifests[id].get("buildings", [])

@@ -38,9 +38,7 @@ static func restore_for(item: String) -> float:
 ## Preserve meal then berry inside each pantry; new foods follow by stable item ID.
 ## Distance and route budget across pantries remain the caller's responsibility.
 static func pantry_order() -> Array:
-	var extra: Array = ActiveContent.food_profiles.keys()
-	extra.sort()
-	return [MEAL_ITEM_ID, FOOD_ITEM_ID] + extra
+	return [MEAL_ITEM_ID, FOOD_ITEM_ID] + ActiveContent.extra_food_ids()
 
 ## Bounded work-provider pass. Eating uses the same navigation and reservation
 ## contracts as mining, with the same kind of bounded candidate/probe budgets.
