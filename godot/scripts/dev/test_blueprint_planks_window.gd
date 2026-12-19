@@ -32,7 +32,7 @@ func ck(value: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_BLUEPRINT_PLANKS passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 4 else 1)
+	quit(0 if passed == total and total == 5 else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -233,6 +233,35 @@ func run() -> void:
 			"click reserves the selected single worker without taking material remotely"):
 		finish()
 		return
+	# The original destination can close while the named resident is still on
+	# their collection leg. No stock may move before a legal outgoing route.
+	var interaction: Vector2i = colony.call("building_interact_tile", site.site)
+	var obstruction: Dictionary = game.call("place_building", Buildings.TYPE_WOOD_WALL, interaction)
+	if not obstruction.get("ok", false):
+		finish()
+		return
+	game.call("set_simulation_paused", false)
+	for blocked_frame in range(600):
+		if str(scheduler.call("owner_of", key)).is_empty():
+			break
+		await process_frame
+	game.call("set_simulation_paused", true)
+	if not ck(str(scheduler.call("owner_of", key)).is_empty()
+			and int(colony.call("storage_total", depot, plank)) == count + 1
+			and int((colony.call("missing_materials", site.site) as Dictionary).get(plank, 0)) == count
+			and bool((colony.call("cargo_of", id) as Dictionary).is_empty()),
+			"new obstruction refuses pickup and releases only this order with all stock intact"):
+		finish()
+		return
+	if not bool(game.call("demolish_building", str(obstruction.id))):
+		finish()
+		return
+	rows = await open_site(site.tile)
+	row = row_index(rows, "fetch_blueprint_planks")
+	if row < 0:
+		finish()
+		return
+	await click_row(row)
 	game.call("set_simulation_paused", false)
 	for i in range(900):
 		if int((colony.call("missing_materials", site.site) as Dictionary).get(plank, 0)) == 0:
