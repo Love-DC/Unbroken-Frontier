@@ -2151,6 +2151,28 @@ func is_downed(colonist_id: String) -> bool:
 	return value > HealthConfigScript.MIN_HEALTH and value <= HealthConfigScript.DOWNED_HEALTH
 
 
+func needs_food_aid(resident: String) -> bool:
+	return _food.has(resident) and is_downed(resident) \
+		and food_value(resident) <= HealthConfigScript.RECOVERY_MIN_FOOD
+
+
+## Food aid goes through the ordinary cargo ledger and nutrition profile.
+## The caller proves reachability and reservation. This commit revalidates all
+## value-level conditions before the one physical debit; no health is granted.
+func feed_downed_from_cargo(helper: String, resident: String, expected_cargo: String) -> bool:
+	if helper == resident or expected_cargo.is_empty() or not is_alive(helper) \
+			or is_downed(helper) or not needs_food_aid(resident):
+		return false
+	var cargo := cargo_of(helper)
+	var item := str(cargo.get("item_type_id", ""))
+	if str(cargo.get("cargo_id", "")) != expected_cargo or int(cargo.get("count", 0)) < 1 \
+			or FoodConfigScript.restore_for(item) <= 0.0:
+		return false
+	if not bool(remove_cargo(helper, 1).get("ok", false)):
+		return false
+	return eat_food(resident, item)
+
+
 func health_holder_ids() -> Array:
 	var ids: Array = _health.keys()
 	ids.sort()

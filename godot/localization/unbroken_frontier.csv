@@ -840,3 +840,9 @@ Prioritize delivery and construction here,Prioritize delivery and construction h
 Downed: cannot work,Downed: cannot work,倒地，无法工作,倒地，無法工作,À terre : ne peut pas travailler
 Too hungry to recover,Too hungry to recover,太饿，无法恢复,太餓，無法恢復,Trop affamé pour récupérer
 Recovering while fed and resting,Recovering while fed and resting,正在休养，饱食有助于恢复,正在休養，飽食有助於恢復,Récupération au repos après avoir mangé
+Food aid is no longer available,Food aid is no longer available,现在无法喂食，请重新打开菜单,現在無法餵食，請重新開啟選單,L’aide alimentaire n’est plus disponible
+Food %d%%; recovery needs more than %d%%,Food %d%%; recovery needs more than %d%%,饱食 %d%%，恢复需要超过 %d%%,飽食 %d%%，恢復需要超過 %d%%,Satiété %d%% ; la récupération exige plus de %d%%
+Feed %s one %s,Feed %s one %s,给%s喂一份%s,給%s餵一份%s,Aider %s avec une portion de %s
+Select one available resident carrying food to help,Select one available resident carrying food to help,请选择一位有空且携带食物的居民来帮助,請選擇一位有空且攜帶食物的居民來幫助,Sélectionnez une personne disponible portant de la nourriture
+Going to feed a downed resident,Going to feed a downed resident,前往喂食倒地居民,前往餵食倒地居民,En route pour nourrir une personne à terre
+Feeding a downed resident,Feeding a downed resident,正在喂食倒地居民,正在餵食倒地居民,Nourrit une personne à terre

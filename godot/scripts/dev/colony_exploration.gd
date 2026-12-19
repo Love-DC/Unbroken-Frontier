@@ -23,6 +23,7 @@ const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const WorldLaunchScript = preload("res://scripts/rules/world_launch.gd")
 const Modules := preload("res://scripts/rules/official_mods.gd")
 const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
+const HealthConfigScript = preload("res://scripts/world/health_config.gd")
 const IndustrialPowerScript = preload("res://scripts/world/power_grid.gd")
 const FrontierRules = preload("res://scripts/world/frontier_threats.gd")
 var _combat_orders: Dictionary = {}
@@ -7551,6 +7552,73 @@ func _execute_cancel_mine() -> Dictionary:
 ## Querying the menu never reserves or changes a job.
 ## One selected builder can repair an actual wooden wall using their own
 ## physical log. No new material fetches or simultaneous repair claims.
+## One selected capable resident can offer one already-carried food portion.
+## This is not a self-eat or a visit to a pantry. No transfer occurs on click.
+func _feed_downed_offer(target: String, tile: Vector2i) -> Dictionary:
+	var id := selected_colonist_id()
+	if colony == null or scheduler == null or target.is_empty() or id.is_empty() or id == target \
+			or selected_colonist_ids() != [id] or tile_state(tile) != ExplorationScript.VISIBLE:
+		return {}
+	var helper := _colonist_by_id(id)
+	var patient := _colonist_by_id(target)
+	if not is_instance_valid(helper) or not is_instance_valid(patient) \
+			or not bool(colony.call("is_alive", id)) or bool(helper.get("incapacitated")) \
+			or _is_busy(id) or _manual_claims.has(id) or _auto_assignments.has(id) \
+			or patient.call("world_tile") != tile or not bool(colony.call("needs_food_aid", target)) \
+			or str(scheduler.call("owner_of", "aid:food:" + target)) != "":
+		return {}
+	var cargo: Dictionary = colony.call("cargo_of", id)
+	var item := str(cargo.get("item_type_id", ""))
+	var cargo_id := str(cargo.get("cargo_id", ""))
+	if cargo_id.is_empty() or int(cargo.get("count", 0)) < 1 or FoodConfigScript.restore_for(item) <= 0.0:
+		return {}
+	return {"actor": id, "patient": target, "tile": tile, "cargo": cargo_id, "item": item}
+
+
+func _execute_feed_downed() -> Dictionary:
+	var offer: Dictionary = _context_target.get("offered_feed_downed", {})
+	_context_target = {}
+	var error := tr("Food aid is no longer available")
+	if offer.is_empty() or offer != _feed_downed_offer(offer.patient, offer.tile):
+		show_toast(error)
+		return {"ok": false, "error": error}
+	var helper := _colonist_by_id(str(offer.actor))
+	var tile: Vector2i = offer.tile
+	var plan := _plan_adjacent(helper.call("world_tile"), tile, WORK_APPROACH_PROBES, MOVE_PATH_BUDGET)
+	if not bool(plan.get("ok", false)):
+		error = tr("There is no route to that target")
+		show_toast(error)
+		return {"ok": false, "error": error}
+	if not _claim_manual(str(offer.actor), "aid:food:" + str(offer.patient)):
+		show_toast(error)
+		return {"ok": false, "error": error}
+	var approach: Vector2i = plan.goal
+	if not bool(helper.call("command_work_path", plan.path, ExplorationScript.tile_center_world(approach),
+			approach, "feed_downed", tile, "", str(offer.patient), MOVE_PATH_BUDGET, "manual")):
+		_release_manual(str(offer.actor))
+		show_toast(error)
+		return {"ok": false, "error": error}
+	helper.set_meta("food_aid_cargo", str(offer.cargo))
+	return {"ok": true, "error": ""}
+
+
+func _apply_feed_downed_cycle(helper: Node, tile: Vector2i) -> void:
+	var id := str(helper.get("stable_id"))
+	var patient_id := str(helper.get("work_tech"))
+	var patient := _colonist_by_id(patient_id)
+	var key := "aid:food:" + patient_id
+	var aid_ok := str(_manual_claims.get(id, "")) == key and str(scheduler.call("owner_of", key)) == id \
+		and is_instance_valid(patient) and patient.call("world_tile") == tile \
+		and _is_adjacent_to(helper.call("world_tile"), tile) and tile_state(tile) == ExplorationScript.VISIBLE
+	if aid_ok and bool(colony.call("feed_downed_from_cargo", id, patient_id, str(helper.get_meta("food_aid_cargo", "")))):
+		_sync_cargo_visuals()
+		helper.call("cancel_work")
+		_note(id, "")
+	else:
+		_fail_work_target(helper, "Food aid is no longer available", false)
+	_release_manual(id)
+
+
 func _wall_repair_order_offer(wall: String, id: String, tile: Vector2i) -> Dictionary:
 	if _load_failed or colony == null or scheduler == null or id.is_empty() or selected_colonist_ids() != [id] \
 			or tile_state(tile) != ExplorationScript.VISIBLE or work_priority_of(id, WorkSettings.JOB_CONSTRUCTION) <= 0:
@@ -7822,6 +7890,16 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		actions.append({"id": "stockpile_to_farm", "label": tr("Convert empty storage square to berry field")})
 	if kind == "colonist":
 		var resident := str(target.get("id", ""))
+		if tile_state(tile) == ExplorationScript.VISIBLE and colony != null and bool(colony.call("needs_food_aid", resident)):
+			var food := float(colony.call("food_value", resident))
+			notes.append(tr("Food %d%%; recovery needs more than %d%%") % [
+				floori(food), int(HealthConfigScript.RECOVERY_MIN_FOOD)])
+			var feed := _feed_downed_offer(resident, tile)
+			if not feed.is_empty():
+				actions.append({"id": "feed_downed", "offer": feed, "label": tr("Feed %s one %s") % [
+					_resident_display_name(resident), PlayerTextScript.item_name(str(feed.item))]})
+			else:
+				notes.append(tr("Select one available resident carrying food to help"))
 		var carried_drop := _carried_drop_offer(resident)
 		if not carried_drop.is_empty():
 			actions.append({"id": "drop_own_carried_stack", "offer": carried_drop,
@@ -8578,6 +8656,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_floor_beneath_furniture"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "plan_roof_tile":
 			_context_target["offered_roof_tile"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "feed_downed":
+			_context_target["offered_feed_downed"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "drop_own_carried_stack":
 			_context_target["offered_carried_drop"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "bed_preference":
@@ -8797,6 +8877,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		var changed := tr("Production order changed. Open the menu again.")
 		show_toast(changed)
 		return {"ok": false, "error": changed}
+	if action_id == "feed_downed":
+		return _execute_feed_downed()
 	if action_id == "blueprint_hauling_work":
 		var shown: Dictionary = _context_target.get("offered_blueprint_hauling_work", {})
 		_context_target = {}
@@ -9297,6 +9379,9 @@ func _on_work_cycle_finished(colonist: Node, tile: Vector2i) -> void:
 		return
 	if str(colonist.get("work_kind")) == "hunt":
 		_apply_wild_hunt_cycle(colonist, tile)
+		return
+	if str(colonist.get("work_kind")) == "feed_downed":
+		_apply_feed_downed_cycle(colonist, tile)
 		return
 	if str(colonist.get("work_kind")) == "sow_fetch":
 		if str(colonist.get("work_source")) == "manual":

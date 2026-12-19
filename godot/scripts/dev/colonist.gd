@@ -383,7 +383,7 @@ func command_work_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, ki
 			and kind != WORK_RETRIEVE_DROP and kind != WORK_PRODUCE \
 			and kind != WORK_PRODUCE_FETCH and kind != WORK_HAUL_FETCH \
 			and kind != "scan" and kind != "drill" and kind != "attack" and kind != "sow" and kind != "sow_fetch" \
-			and kind != "store_carried_food" and kind != "repair_wall" and kind != "hunt":
+			and kind != "store_carried_food" and kind != "repair_wall" and kind != "hunt" and kind != "feed_downed":
 		path_failure = "unknown work kind '%s'" % kind
 		return false
 	cancel_work()
