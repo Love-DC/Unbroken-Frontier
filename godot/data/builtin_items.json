@@ -2,13 +2,13 @@
   "items": [
     {"id":"ore.iron","name":"iron ore"},
     {"id":"ore.copper","name":"copper ore"},
-    {"id":"plant.material","name":"plant fibre"},
-    {"id":"wood.log","name":"wood"},
-    {"id":"food.berry","name":"berries","nutrition":25},
-    {"id":"food.meal","name":"meal","nutrition":40},
-    {"id":"food.raw_meat","name":"Raw meat"},
-    {"id":"wood.plank","name":"plank"},
-    {"id":"metal.iron","name":"iron ingot"},
+    {"id":"plant.material","name":"plant fibre","icon":"plant"},
+    {"id":"wood.log","name":"wood","icon":"wood"},
+    {"id":"food.berry","name":"berries","nutrition":25,"icon":"berry"},
+    {"id":"food.meal","name":"meal","nutrition":40,"icon":"meal"},
+    {"id":"food.raw_meat","name":"Raw meat","icon":"meat"},
+    {"id":"wood.plank","name":"plank","icon":"plank"},
+    {"id":"metal.iron","name":"iron ingot","icon":"ingot"},
     {"id":"metal.copper","name":"copper ingot"}
   ]
 }

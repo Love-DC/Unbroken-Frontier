@@ -111,7 +111,7 @@ func tick(controller: Object, delta: float) -> bool:
 				break
 			var step: Dictionary = _next_step(controller, colony, actors, at, tile)
 			if step.get("ok", false):
-				colony.call("move_monster", id, step["tile"])
+				_move_monster_step(controller, colony, id, at, step["tile"])
 				break
 		# Return towards the original region once there are no local targets.
 		if targets.is_empty() and at != home_tile:
@@ -124,8 +124,13 @@ func tick(controller: Object, delta: float) -> bool:
 				continue
 			var step: Dictionary = _next_step(controller, colony, actors, at, home_tile, offsets)
 			if step.get("ok", false):
-				colony.call("move_monster", id, step["tile"])
+				_move_monster_step(controller, colony, id, at, step["tile"])
 	return true
+
+func _move_monster_step(controller: Object, colony: Object, id: String, from: Vector2i, to: Vector2i) -> void:
+	if bool(colony.call("move_monster", id, to)) and controller.has_method("on_frontier_threat_step"):
+		controller.call("on_frontier_threat_step", from, to)
+
 
 func _next_step(controller: Object, colony: Object, actors: Array, from: Vector2i, target: Vector2i,
 		offsets: Array[Vector2i] = CARDINAL) -> Dictionary:
