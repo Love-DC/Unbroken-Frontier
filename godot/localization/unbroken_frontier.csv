@@ -828,3 +828,10 @@ Pick up 1 × %s,Pick up 1 × %s,拾取 1 份%s,拾取 1 份%s,Ramasser 1 × %s
 %d planks already available,%d planks already available,已有%d块可用木板,已有%d塊可用木板,%d planches déjà disponibles
 Change plank reserve target to %d,Change plank reserve target to %d,将木板储备目标改为%d块,將木板儲備目標改為%d塊,Fixer la réserve de planches à %d
 Plank reserve target: %d,Plank reserve target: %d,木板储备目标：%d块,木板儲備目標：%d塊,Objectif de réserve de planches : %d
+This resident cannot go to bed right now,This resident cannot go to bed right now,这位居民暂时不能去床上休息,這位居民暫時不能去床上休息,Cette personne ne peut pas se coucher pour le moment
+This resident has had enough rest,This resident has had enough rest,这位居民已经休息够了,這位居民已經休息夠了,Cette personne est suffisamment reposée
+This resident needs to eat before resting,This resident needs to eat before resting,这位居民需要先吃饭再休息,這位居民需要先吃飯再休息,Cette personne doit manger avant de se reposer
+This resident has a combat order,This resident has a combat order,这位居民正在执行战斗命令,這位居民正在執行戰鬥命令,Cette personne a un ordre de combat
+Another resident is using or heading to this bed,Another resident is using or heading to this bed,另一位居民正在使用或前往这张床,另一位居民正在使用或前往這張床,Une autre personne utilise ce lit ou s’y dirige
+This bed is not available right now,This bed is not available right now,这张床暂时不可用,這張床暫時不可用,Ce lit n’est pas disponible pour le moment
+This resident could not find a path to this bed,This resident could not find a path to this bed,这位居民找不到通往这张床的路线,這位居民找不到通往這張床的路線,Cette personne n’a pas trouvé de chemin vers ce lit

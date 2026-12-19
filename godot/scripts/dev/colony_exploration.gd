@@ -1514,15 +1514,22 @@ func _live_bed_recovery() -> Dictionary:
 	return occupied
 
 
-func _occupied_bed_tiles(actor: Object) -> Dictionary:
+func _occupied_bed_tiles(actor: Object, visible_occupancy: Variant = null) -> Dictionary:
 	var occupied: Dictionary = {}
 	for other in _colonists:
 		if other == actor or not is_instance_valid(other) \
 				or not bool(colony.call("is_alive", str(other.get("stable_id")))):
 			continue
-		occupied[other.call("world_tile")] = true
+		var other_tile: Vector2i = other.call("world_tile")
+		occupied[other_tile] = true
+		var other_visible := visible_occupancy is Dictionary and tile_state(other_tile) == ExplorationScript.VISIBLE
+		if other_visible:
+			visible_occupancy[other_tile] = true
 		if str(other.get("work_source")) in ["rest_travel", CHOSEN_BED_TRAVEL] and bool(other.get("has_move_target")):
-			occupied[other.get("path_goal_tile")] = true
+			var goal: Vector2i = other.get("path_goal_tile")
+			occupied[goal] = true
+			if other_visible:
+				visible_occupancy[goal] = true
 	return occupied
 
 
@@ -1644,29 +1651,41 @@ func _execute_bed_preference() -> Dictionary:
 	return {"ok": true, "error": ""}
 
 
+## The context menu and order execution use one decision. A reason contains
+## no hidden resident identities or unobserved navigation information.
 func _selected_bed_plan(building_id: String) -> Dictionary:
 	if colony == null or not is_instance_valid(_selected) or building_id.is_empty():
 		return {}
 	var id := selected_colonist_id()
 	if selected_colonist_ids() != [id]:
 		return {}
-	if not bool(colony.call("is_alive", id)) or bool(_selected.get("incapacitated")) \
-			or bool(colony.call("should_end_rest", id)) or bool(colony.call("should_seek_food", id)) or _combat_orders.has(id) \
-			or str(_selected.get("work_kind")) in ["eat", "emergency_forage"]:
-		return {}
 	var bed: Dictionary = colony.call("get_building", building_id)
 	if bed.is_empty() or str(bed.get("type", "")) != BuildingTypesScript.TYPE_WOOD_BED \
 			or not is_building_complete(building_id) or not _building_visible(bed):
 		return {}
 	var goal: Vector2i = colony.call("building_origin", building_id)
-	if tile_state(goal) != ExplorationScript.VISIBLE or _occupied_bed_tiles(_selected).has(goal):
+	if tile_state(goal) != ExplorationScript.VISIBLE:
 		return {}
+	if not bool(colony.call("is_alive", id)) or bool(_selected.get("incapacitated")):
+		return {"reason": tr("This resident cannot go to bed right now")}
+	if bool(colony.call("should_end_rest", id)):
+		return {"reason": tr("This resident has had enough rest")}
+	if bool(colony.call("should_seek_food", id)) or str(_selected.get("work_kind")) in ["eat", "emergency_forage"]:
+		return {"reason": tr("This resident needs to eat before resting")}
+	if _combat_orders.has(id):
+		return {"reason": tr("This resident has a combat order")}
+	var visible_occupancy: Dictionary = {}
+	if _occupied_bed_tiles(_selected, visible_occupancy).has(goal):
+		return {"reason": tr("Another resident is using or heading to this bed") if visible_occupancy.has(goal)
+			else tr("This bed is not available right now")}
 	var here: Vector2i = _selected.call("world_tile")
 	if here == goal:
 		return {"tile": goal, "path": []}
 	var path: Dictionary = _plan_direct(here, goal, MOVE_PATH_BUDGET)
 	if not bool(path.get("ok", false)) or (path.get("path", []) as Array).is_empty():
-		return {}
+		return {"reason": tr("This resident is outside a room with no completed door")
+			if _selected_resident_outside_doorless_bed(building_id)
+			else tr("This resident could not find a path to this bed")}
 	return {"tile": goal, "path": path["path"]}
 
 
@@ -1688,7 +1707,7 @@ func _selected_resident_outside_doorless_bed(building_id: String) -> bool:
 
 func _command_selected_rest_at_bed(building_id: String) -> bool:
 	var plan := _selected_bed_plan(building_id)
-	if plan.is_empty():
+	if not plan.has("tile"):
 		return false
 	var actor: Object = _selected
 	var id := selected_colonist_id()
@@ -7862,11 +7881,13 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				actions.append({"id": "bed_preference", "label": preference_label, "offer": preference})
 			if selected_colonist_ids().size() > 1 and is_building_complete(building_id) and _building_visible(building):
 				notes.append(tr("Select one colonist to choose a bed"))
-			elif not _selected_bed_plan(building_id).is_empty():
-				actions.append({"id": "rest_at_bed", "label": "Rest in this bed",
-					"building_id": building_id, "actor_id": actor_id})
-			elif _selected_resident_outside_doorless_bed(building_id):
-				notes.append(tr("This resident is outside a room with no completed door"))
+			else:
+				var bed_plan := _selected_bed_plan(building_id)
+				if bed_plan.has("tile"):
+					actions.append({"id": "rest_at_bed", "label": "Rest in this bed",
+						"building_id": building_id, "actor_id": actor_id})
+				elif bed_plan.has("reason"):
+					notes.append(str(bed_plan.reason))
 		if building_id != "" and BuildingTypesScript.is_power_isolator(str(building.get("type", ""))) \
 				and is_building_complete(building_id) and _building_visible(building):
 			var open := bool(building.get("power_disabled", false))
