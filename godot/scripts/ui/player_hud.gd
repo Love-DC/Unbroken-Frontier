@@ -1805,6 +1805,8 @@ func _on_context_action(action_id: String) -> void:
 	var result: Dictionary = _controller.call("execute_context_action", action_id) as Dictionary
 	if not bool(result.get("ok", false)):
 		show_controller_toast(Text.feedback(str(result.get("error", ""))))
+	elif not str(result.get("work_resident", "")).is_empty():
+		_open_work_for_resident(str(result.work_resident))
 	refresh_now()
 
 
@@ -2374,6 +2376,27 @@ func toggle_roster() -> void:
 	_reset_roster_scroll()
 	_fill_roster()
 	_refresh_management_controls()
+
+
+## A blueprint may explain why a named resident cannot be sent for logs.
+## Use the existing roster and focus its exact row; no work policy is written.
+func _open_work_for_resident(id: String) -> void:
+	if _controller == null:
+		return
+	var ids: Array = _controller.call("colonist_ids")
+	var index := ids.find(id)
+	if index < 0:
+		return
+	if not _roster_open:
+		_on_management_work_pressed()
+	if not _roster_open:
+		return
+	_roster_selection.clear()
+	_roster_focus = "colonists"
+	var settings: Object = _controller.call("work_settings_object")
+	if settings != null:
+		_move_work_profile_cursor(str(settings.call("profile_of", id)))
+	_toggle_colonist(index)
 
 
 func close_roster() -> void:
