@@ -7661,6 +7661,12 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					and pickup_item_type_at(tile) != ItemTypesScript.ID_IRON_INGOT:
 				actions.append({"id": "pickup_iron_ingots", "label": tr("Pick up iron ingots"),
 					"tile": tile, "actor_id": actor_id})
+	if kind == "item":
+		var plan := _unique_bill_from_visible_pile(tile)
+		if not plan.is_empty():
+			actions.append({"id": "plan_from_ground_material", "offer": plan,
+				"label": tr("Plan %s (%d × %s)") % [PlayerTextScript.building_name(plan.type),
+					plan.count, PlayerTextScript.item_name(plan.item)]})
 	if kind == "item" and _can_mark_ground_berries_as_stockpile(tile):
 		actions.append({"id": "mark_ground_berry_stockpile",
 			"label": tr("Mark this berry pile as a stockpile tile"), "tile": tile})
@@ -8075,6 +8081,41 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 	return {"target": target.duplicate(true), "actions": actions, "notes": notes}
 
 
+## Offer one unambiguous use of a currently visible physical pile. Never list
+## every recipe for common materials or suggest an incomplete composite bill.
+func _unique_bill_from_visible_pile(tile: Vector2i) -> Dictionary:
+	if _load_failed or colony == null or architect == null or bool(architect.call("active")) \
+			or _world_map_open() or _berry_overlay.active or tile_state(tile) != ExplorationScript.VISIBLE:
+		return {}
+	var stacks: Array = ground_items_at(tile).get("items", [])
+	var item := ""
+	var total := 0
+	for stack: Dictionary in stacks:
+		var next := str(stack.get("item_type_id", ""))
+		if next.is_empty() or (not item.is_empty() and next != item):
+			return {}
+		item = next
+		total += int(stack.get("count", 0))
+	if item.is_empty() or total <= 0:
+		return {}
+	var match_type := ""
+	var count := 0
+	for type_id: String in BuildingTypesScript.placeable_types():
+		var tech := BuildingTypesScript.required_tech(type_id)
+		if not tech.is_empty() and not bool(colony.call("is_unlocked", tech)):
+			continue
+		var bill := BuildingTypesScript.build_materials(type_id)
+		if bill.size() != 1 or not bill.has(item):
+			continue
+		if not match_type.is_empty():
+			return {}
+		match_type = type_id
+		count = int(bill[item])
+	if match_type.is_empty() or count <= 0 or total < count:
+		return {}
+	return {"type": match_type, "item": item, "count": count, "tile": tile}
+
+
 func _roof_repair_offer(target: Dictionary) -> Dictionary:
 	if _load_failed or colony == null or not (target.get("world_pos") is Vector2) \
 			or str(target.get("kind", "")) not in ["tile", "building", "item"]:
@@ -8356,6 +8397,12 @@ func execute_context_action(action_id: String) -> Dictionary:
 		_context_target = {}
 		if not shown.is_empty() and shown == _blueprint_hauling_work_entry(str(shown.site)):
 			return {"ok": true, "work_resident": shown.resident}
+		return {"ok": false, "error": tr("Materials or blueprint changed. Open the menu again.")}
+	if action_id == "plan_from_ground_material":
+		var offer: Dictionary = _context_target.get("offered_ground_material_plan", {})
+		_context_target = {}
+		if not offer.is_empty() and offer == _unique_bill_from_visible_pile(offer.tile):
+			return choose_building(str(offer.type))
 		return {"ok": false, "error": tr("Materials or blueprint changed. Open the menu again.")}
 	if action_id == "hunt_wildlife":
 		return _execute_wild_hunt()
