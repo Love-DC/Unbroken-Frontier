@@ -1561,7 +1561,7 @@ func is_production_building(building_id: String) -> bool:
 	return _production.has(building_id) and _buildings.has(building_id)
 
 
-## Active one-off recipe, otherwise the default for this building type.
+## Active finite alternate recipe, otherwise the default for this building type.
 func production_recipe_of(building_id: String) -> String:
 	if not is_production_building(building_id):
 		return ""
@@ -1578,12 +1578,12 @@ func can_start_alternate_production(id: String, recipe: String) -> bool:
 	return RecipeTypesScript.is_alternate_for(recipe, type_id)
 
 
-func start_alternate_production(id: String, recipe: String) -> bool:
-	if not can_start_alternate_production(id, recipe):
+func start_alternate_production(id: String, recipe: String, batches: int = 1) -> bool:
+	if batches not in [1, 4] or not can_start_alternate_production(id, recipe):
 		return false
 	var record: Dictionary = _production[id]
 	record["recipe"] = recipe
-	record["remaining"] = 1
+	record["remaining"] = batches
 	record["enabled"] = true
 	modified = true
 	return true
@@ -2973,7 +2973,7 @@ func deserialize(data: Variant) -> bool:
 			var recipe := BuildingTypesScript.production_recipe(type_id)
 			if pair.size() == 4:
 				if not pair[3] is String or not RecipeTypesScript.is_alternate_for(pair[3], type_id) \
-						or remaining != 1 or bool(building_record.get("meal_reserve", false)):
+						or remaining <= 0 or bool(building_record.get("meal_reserve", false)):
 					return _reject("invalid alternate recipe for " + building_id)
 				recipe = pair[3]
 			var required: float = RecipeTypesScript.seconds_of(recipe)
