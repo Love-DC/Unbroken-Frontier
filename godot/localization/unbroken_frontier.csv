@@ -791,3 +791,5 @@ Hunting,Hunting,狩猎中,狩獵中,Chasse en cours
 Meat meal,Meat meal,肉料理,肉料理,Repas de viande
 "%s: %d × %s to %d × %s","%s: %d × %s to %d × %s","%s：%d × %s → %d × %s","%s：%d × %s → %d × %s","%s : %d × %s → %d × %s"
 "Hunt complete: %d × %s on the ground","Hunt complete: %d × %s on the ground","猎获完成：%d × %s 已落在地上","獵獲完成：%d × %s 已落在地上","Chasse terminée : %d × %s au sol"
+Clear this site priority,Clear this site priority,取消此蓝图优先,取消此藍圖優先,Retirer la priorité de ce chantier
+Prioritize delivery and construction here,Prioritize delivery and construction here,优先为此蓝图送料和施工,優先為此藍圖送料和施工,Prioriser la livraison et la construction ici
