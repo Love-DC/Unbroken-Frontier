@@ -2263,7 +2263,7 @@ func _farm_candidates(ids: Array) -> Array:
 
 func _accept_seed_stack(tile: Vector2i, item: String) -> bool:
 	return item == FoodConfigScript.FOOD_ITEM_ID and tile_state(tile) == ExplorationScript.VISIBLE \
-		and _named_ground_seed_owner(tile).is_empty()
+		and _named_ground_seed_owner(tile).is_empty() and not _ground_food_reserved_for_item(tile, item)
 
 
 func mark_berry_rect(a: Vector2i, b: Vector2i, erase: bool) -> int:
@@ -2813,6 +2813,13 @@ func _execute_ground_meal_order(raw_berry: bool = false) -> Dictionary:
 	var error := tr("The resident or meal on the ground changed. Open the menu again.")
 	show_toast(error)
 	return {"ok": false, "error": error}
+
+
+func _ground_food_reserved_for_item(tile: Vector2i, item: String) -> bool:
+	if scheduler == null:
+		return false
+	var eater: String = scheduler.owner_of(_food_target_key(tile))
+	return not eater.is_empty() and _food_targets.get(eater, {}).get("food_item", "") == item
 
 
 func _ground_meal_reserved_for_order(tile: Vector2i) -> bool:
@@ -8324,8 +8331,7 @@ func _cooking_pickup_valid(tile: Vector2i, id: String, item: String, count: int,
 	var owner: String = scheduler.owner_of(_ground_pickup_key(tile))
 	if not owner.is_empty() and owner != id:
 		return false
-	var eater: String = scheduler.owner_of(_food_target_key(tile))
-	if not eater.is_empty() and _food_targets.get(eater, {}).get("food_item", "") == item:
+	if _ground_food_reserved_for_item(tile, item):
 		return false
 	if item == ItemTypesScript.ID_WOOD_LOG:
 		var logs := _named_reserved_ground_log_owner(tile)
@@ -11970,7 +11976,7 @@ func _apply_seed_fetch_cycle(actor: Node, tile: Vector2i) -> void:
 			_fail_work_target(actor, "Seed order unavailable", false)
 			return
 	else:
-		if tile_state(tile) != ExplorationScript.VISIBLE or not _named_ground_seed_owner(tile).is_empty():
+		if not _accept_seed_stack(tile, item):
 			_fail_work_target(actor, "Seed order unavailable", false)
 			return
 		var captured: Dictionary = _streamer.call("capture_ground_items_at", tile, item)
