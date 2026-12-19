@@ -2096,6 +2096,11 @@ func _fauna_plant_at_at_time(world_tile: Vector2i, at_time: float,
 		owner_data: Object, resident_owner_key: String = "",
 		resident_owner_coord: Vector2i = Vector2i.ZERO,
 		scan_history_gate: Variant = null) -> Dictionary:
+	var sampled_start := -1
+	if _attr_enabled:
+		_attr_calls += 1
+		if _attr_calls % 127 == 1:
+			sampled_start = Time.get_ticks_usec()
 	var chunk: Vector2i = CoordsScript.world_to_chunk(world_tile)
 	var data_v: Variant
 	if not resident_owner_key.is_empty() and chunk == resident_owner_coord:
@@ -2108,21 +2113,38 @@ func _fauna_plant_at_at_time(world_tile: Vector2i, at_time: float,
 		if data_v == null:
 			data_v = _cached.get(key, null)
 	if data_v == null:
-		return _fauna_plant_at(world_tile)
+		if sampled_start < 0:
+			return _fauna_plant_at(world_tile)
+		var prepared := Time.get_ticks_usec()
+		var fallback := _fauna_plant_at(world_tile)
+		_attr_record(2, sampled_start, prepared)
+		return fallback
 	var live: Object = data_v as Object
 	var local: Vector2i = world_tile - CoordsScript.chunk_to_world_origin(chunk)
 	var idx: int = local.y * CoordsScript.CHUNK_SIZE + local.x
 	if idx < 0 or idx >= CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE:
 		return {}
 	if _fauna_live_plant_projection_is_current(live, idx, at_time, scan_history_gate):
-		return _fauna_live_plant_cell_at(live, idx, at_time)
+		if sampled_start < 0:
+			return _fauna_live_plant_cell_at(live, idx, at_time)
+		var prepared := Time.get_ticks_usec()
+		var cell_result := _fauna_live_plant_cell_at(live, idx, at_time)
+		_attr_record(0, sampled_start, prepared)
+		return cell_result
 	var owner_key: String = resident_owner_key if not resident_owner_key.is_empty() \
 		else CoordsScript.chunk_key(owner_data.coord)
 	var entry_v: Variant = _fauna_history_by_chunk.get(owner_key, null)
 	if entry_v is Dictionary:
 		var view: Object = (entry_v as Dictionary).get("view", null) as Object
 		if view != null:
-			return view.call("cell_at", world_tile, at_time) as Dictionary
+			if sampled_start < 0:
+				return view.call("cell_at", world_tile, at_time) as Dictionary
+			var prepared := Time.get_ticks_usec()
+			var cell_result: Dictionary = view.call("cell_at", world_tile, at_time)
+			_attr_record(1, sampled_start, prepared)
+			return cell_result
+	if sampled_start >= 0:
+		_attr_record(3, sampled_start, Time.get_ticks_usec())
 	return {}
 
 
@@ -2322,7 +2344,38 @@ const FAUNA_CHUNKS_PER_TICK: int = 2
 
 
 ## Advance the fauna of at most FAUNA_CHUNKS_PER_TICK active chunks.
+# Evidence-only, never merged; all original timing and world state remain
+# owned by the real streamer. Sample one cell out of 127 in native probes.
+var _attr_enabled := false
+var _attr_calls := 0
+var _attr_samples := [0, 0, 0, 0]
+var _attr_prepare_us := [0, 0, 0, 0]
+var _attr_provider_us := [0, 0, 0, 0]
+var _attr_tick_seq := 0
+var _attr_tick_begin := 0
+var _attr_tick_end := 0
+var _attr_tick_slices := 0
+
+
+func _attr_record(bucket: int, start: int, ready: int) -> void:
+	var stop := Time.get_ticks_usec()
+	_attr_samples[bucket] += 1
+	_attr_prepare_us[bucket] += ready - start
+	_attr_provider_us[bucket] += stop - ready
+
+
 func update_fauna(world_time: float) -> Dictionary:
+	if not _attr_enabled:
+		return _update_fauna_for_evidence(world_time)
+	_attr_tick_begin = Time.get_ticks_usec()
+	var original := _update_fauna_for_evidence(world_time)
+	_attr_tick_end = Time.get_ticks_usec()
+	_attr_tick_slices = int(original.get("slices", 0))
+	_attr_tick_seq += 1
+	return original
+
+
+func _update_fauna_for_evidence(world_time: float) -> Dictionary:
 	_fauna_ticks += 1
 	_fauna_terrain_cache.clear()
 	var stats: Dictionary = _empty_fauna_stats(_active.size())
