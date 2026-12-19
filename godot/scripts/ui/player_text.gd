@@ -645,6 +645,16 @@ static func production_state_text(row: Dictionary) -> String:
 	return _t("%s · %d left") % [state, left * output_per_cycle]
 
 
+static func personal_meal_text(row: Dictionary) -> String:
+	var meal: Dictionary = row.get("personal_meal", {})
+	if meal.is_empty():
+		return ""
+	var name := str(meal.get("name", ""))
+	if str(meal.get("status", "")).is_empty():
+		return _t("%s has a personal cooking order here") % name
+	return _t("Personal meal: %s · %s") % [name, _production_phase(meal)]
+
+
 static func _production_phase(row: Dictionary) -> String:
 	# The report's derived status is authoritative. Reading `input_stored`
 	# here would call a fetched log "waiting" after it left the crate but before
@@ -858,7 +868,11 @@ static func inspection_lines(target: Dictionary) -> String:
 					# in the inspector without changing the compact colony summary.
 					var reserve: Dictionary = production.get("reserve", {})
 					var personal_cook := str(target.get("personal_cook", ""))
-					if not personal_cook.is_empty():
+					var personal_status := personal_meal_text(production)
+					if not personal_status.is_empty():
+						lines.append(personal_status)
+						lines.append(_t("Shared order: %s") % production_state)
+					elif not personal_cook.is_empty():
 						lines.append(_t("%s has a personal cooking order here") % personal_cook)
 					elif not reserve.is_empty():
 						var reserve_title := reserve_order_title(production)
