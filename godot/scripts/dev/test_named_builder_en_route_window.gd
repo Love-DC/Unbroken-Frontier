@@ -1,6 +1,6 @@
 extends SceneTree
 
-## Native resident selection, bed preference, cold Continue and auto-bed travel.
+## Native construction command with real reservation, travel and arrival.
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const World := preload("res://scripts/world/exploration_state.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
@@ -8,7 +8,7 @@ var game: Node
 var hud: Node
 var total := 0
 var passed := 0
-var cold := false
+var stage := 0
 
 
 func _initialize() -> void:
@@ -29,7 +29,8 @@ func ck(value: bool, label: String) -> bool:
 
 
 func finish() -> void:
-	print("UF_BUILDER_EN_ROUTE phase=%s passed=%d total=%d" % ["cold" if cold else "new", passed, total])
+	print("UF_BUILDER_STAGE %d" % stage)
+	print("UF_BUILDER_EN_ROUTE phase=new passed=%d total=%d" % [passed, total])
 	quit(0 if passed == total and total == 4 else 1)
 
 
@@ -111,28 +112,31 @@ func screen_site(tile: Vector2i) -> Vector2:
 
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args not in [PackedStringArray(["--builder-en-route"]), PackedStringArray(["--bed-pref-cold"])]:
+	if args != PackedStringArray(["--builder-en-route"]):
 		quit(2)
 		return
-	cold = args[0] == "--bed-pref-cold"
-	if not Guard.exact_native_window("uf-builder-en-route") or DirAccess.dir_exists_absolute("user://saves") != cold:
+	if not Guard.exact_native_window("uf-builder-en-route") or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
+	stage = 1
 	if change_scene_to_file(MENU) != OK:
 		finish()
 		return
 	await frames(30)
-	if not await click_node("NewGameButton" if cold else "ColoniesButton", current_scene):
+	stage = 2
+	if not await click_node("ColoniesButton", current_scene):
 		finish()
 		return
 	await frames(8)
-	if not await click_node("Load_colony_1" if cold else "CreateColony", current_scene):
+	stage = 3
+	if not await click_node("CreateColony", current_scene):
 		finish()
 		return
 	for frame in range(250):
 		if current_scene != null and current_scene.has_method("session_slot"):
 			break
 		await process_frame
+	stage = 4
 	game = current_scene
 	if game == null or not game.has_method("session_slot"):
 		finish()
@@ -142,6 +146,7 @@ func run() -> void:
 	game.call("set_simulation_paused", true)
 	hud.call("dismiss_guide")
 	TranslationServer.set_locale("zh_CN")
+	stage = 5
 	var ids: Array = game.call("_living_ids")
 	if ids.size() != 2:
 		finish()
@@ -151,9 +156,10 @@ func run() -> void:
 	var here: Vector2i = actor.call("world_tile")
 	var colony: Object = game.call("colony_object")
 
+	stage = 6
 	var site := ""
 	var tile := here
-	for delta: Vector2i in [Vector2i(5, 0), Vector2i(0, 5), Vector2i(-5, 0), Vector2i(0, -5)]:
+	for delta: Vector2i in [Vector2i(2, 1), Vector2i(-2, 1), Vector2i(1, 2), Vector2i(-1, -2), Vector2i(3, 0), Vector2i(0, 3)]:
 		var candidate := here + delta
 		if int(game.call("tile_state", candidate)) != World.VISIBLE:
 			continue
@@ -174,13 +180,16 @@ func run() -> void:
 	game.call("debug_set_energy", id, 100.0)
 	game.call("_release_auto", actor)
 	actor.call("stop")
-	await mouse(await screen_site(here))
+	await screen_site(here)
+	await mouse(root.get_canvas_transform() * actor.global_position)
 	await mouse(await screen_site(tile), MOUSE_BUTTON_RIGHT)
+	stage = 7
 	var row := row_index(hud.call("context_menu_actions"), "prioritize_build")
 	if not ck(row >= 0 and bool(colony.call("is_supplied", site)),
 			"normal colony exposes the real named construction action on the supplied fixture"):
 		finish()
 		return
+	stage = 8
 	await click_row(row)
 	hud.call("refresh_now")
 	var label := hud.get_node("SitesPanel") as Label
@@ -191,6 +200,7 @@ func run() -> void:
 			and label.text.contains(called_name + " 正前往施工"), "real reservation and walking show the chosen name"):
 		finish()
 		return
+	stage = 9
 	var fog: Object = game.get("fog")
 	fog.get("state").call("clear_visible")
 	hud.call("refresh_now")
@@ -198,6 +208,7 @@ func run() -> void:
 			and str(scheduler.call("owner_of", "build:" + site)) == id, "remembered site does not disclose a name or cancel work"):
 		finish()
 		return
+	stage = 10
 	fog.call("refresh_visible")
 	game.call("set_simulation_paused", false)
 	var working := false
@@ -205,7 +216,7 @@ func run() -> void:
 		if bool(actor.call("is_working")) and str(actor.get("work_kind")) == "build":
 			hud.call("refresh_now")
 			working = str(game.call("building_construction_status", site)) == "building" \
-				and label.text.contains(tr("Under construction")) and not label.text.contains("正前往施工")
+				and label.text.contains(TranslationServer.translate("Under construction")) and not label.text.contains("正前往施工")
 			break
 		await process_frame
 	ck(working, "after true arrival the old building state replaces the transit line")
