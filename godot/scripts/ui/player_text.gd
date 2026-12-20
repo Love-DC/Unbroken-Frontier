@@ -553,7 +553,7 @@ static func help_lines() -> Array:
 		_t("Ctrl+%s: save control group; Ctrl+Shift+%s: recall") % [digits, digits],
 		_t("%s: Architect menu - %s pick, Tab category, Enter choose") % [
 			_shortcut("open_architect", "B"), digits],
-		_t("Shift + right click visible open ground: queue a move for one selected colonist."),
+		_t("Shift + right click visible walkable open ground: queue moves for one or more selected colonists."),
 		_t("%s: demolish the building under the cursor") % _shortcut("demolish_building", "X"),
 		_t("%s: next research at the bench under the cursor") % _shortcut("start_research", "R"),
 		_t("%s: mining priority; Shift+%s: research priority") % [priorities, priorities],
