@@ -20,13 +20,16 @@ const TYPE_WOOD_TABLE: String = "wood_table"
 const TYPE_WOOD_COOKSTOVE: String = "wood_cookstove"
 const TYPE_WOOD_FOOD_BIN: String = "wood_food_bin"
 const TYPE_WOOD_WALL: String = "wood_wall"
+const TYPE_WOVEN_FENCE: String = "woven_fence"
 const TYPE_REINFORCED_WALL: String = "reinforced_wall"
 const REPAIR_WOODEN_WALL: Dictionary = {"item": "wood.log", "seconds": 2.0, "max_hp": 60}
 const DEFAULT_STRUCTURE_HP: int = 80
 const WOOD_WALL_HP: int = 120
 const TYPE_WOOD_FLOOR: String = "wood_floor"
 const TYPE_WOOD_ROOF: String = "wood_roof"
+const TYPE_THATCH_ROOF: String = "thatch_roof"
 const TYPE_WOOD_DOOR: String = "wood_door"
+const TYPE_REINFORCED_DOOR: String = "reinforced_door"
 ## MVP-05-A: the first real storage container. It uses the existing building
 ## lifecycle; its contents live in ColonyState under this stable building id.
 const TYPE_WOOD_STORAGE: String = "wood_storage"
@@ -36,6 +39,7 @@ const TYPE_WOOD_STOREHOUSE: String = "wood_storehouse"
 ## produces a real plank at this building's own work cycle; the recipe itself
 ## lives in RecipeTypes so the numbers are not split across files.
 const TYPE_WOOD_WORKSHOP: String = "wood_workshop"
+const TYPE_COPPER_SAWBENCH: String = "copper_sawbench"
 const TYPE_MINERAL_DEPOT: String = "mineral_depot"
 const TYPE_IRON_SMELTER: String = "iron_smelter"
 const TYPE_REINFORCED_STOREHOUSE: String = "reinforced_storehouse"
@@ -43,6 +47,7 @@ const TYPE_REINFORCED_STOREHOUSE: String = "reinforced_storehouse"
 const TYPE_BASIC_GENERATOR: String = "basic_generator"
 const TYPE_POWER_CONDUIT: String = "power_conduit"
 const TYPE_COPPER_ISOLATOR: String = "copper_isolator"
+const TYPE_COPPER_WORK_LAMP: String = "copper_work_lamp"
 const TYPE_UNDERGROUND_SCANNER: String = "underground_scanner"
 const TYPE_DEEP_DRILLER: String = "deep_driller"
 
@@ -90,6 +95,7 @@ const _BASE: Dictionary = {
 		"interaction_marker": false,
 	},
 	"wood_door": {
+		"door": true,
 		"repair": REPAIR_WOODEN_WALL,
 		"footprint": [1, 1],
 		"interact_offset": [0, 0],
@@ -102,6 +108,21 @@ const _BASE: Dictionary = {
 		"room_boundary": true,
 		"blocks_wildlife": true,
 	},
+	"reinforced_door": {
+		"door": true,
+		"footprint": [1, 1],
+		"interact_offset": [0, 0],
+		"unlock": "deep_drilling",
+		"stage": "industrial-materials",
+		"category": "structure",
+		"blocks_movement": false,
+		"blocks_wildlife": true,
+		"room_boundary": true,
+		"materials": {"wood.log": 3, "metal.iron": 1},
+		"build_seconds": 7.0,
+		"structure_hp": 160,
+		"visual_template": TYPE_WOOD_DOOR,
+	},
 	"wood_roof": {
 		"footprint": [1, 1],
 		"interact_offset": [0, 0],
@@ -113,6 +134,18 @@ const _BASE: Dictionary = {
 		"build_seconds": 3.0,
 		"interaction_marker": false,
 	},
+	"thatch_roof": {
+		"footprint": [1, 1],
+		"interact_offset": [0, 0],
+		"unlock": "",
+		"stage": "colony-roof",
+		"category": "structure",
+		"blocks_movement": false,
+		"materials": {"plant.material": 4},
+		"build_seconds": 3.0,
+		"interaction_marker": false,
+		"visual_template": TYPE_WOOD_ROOF,
+	},
 	"wood_floor": {
 		"footprint": [1, 1],
 		"interact_offset": [0, 0],
@@ -123,6 +156,19 @@ const _BASE: Dictionary = {
 		"materials": {"wood.log": 1},
 		"build_seconds": 2.0,
 		"interaction_marker": false,
+	},
+	"woven_fence": {
+		"footprint": [1, 1],
+		"interact_offset": [0, 0],
+		"unlock": "",
+		"stage": "colony-cultivation",
+		"category": "structure",
+		"blocks_movement": false,
+		"blocks_wildlife": true,
+		"materials": {"plant.material": 3},
+		"build_seconds": 3.0,
+		"interaction_marker": false,
+		"structure_hp": 30,
 	},
 	"wood_wall": {
 		"footprint": [1, 1],
@@ -242,6 +288,22 @@ const _BASE: Dictionary = {
 		"build_seconds": 10.0,
 		# Recipe id resolved through RecipeTypes; "" would mean "not a producer".
 		"production_recipe": "plank",
+		"plank_reserve": true,
+	},
+	"copper_sawbench": {
+		"footprint": [2, 1],
+		"interact_offset": [0, 1],
+		"unlock": "ground_penetrating_scanner",
+		"stage": "industrial-materials",
+		"category": "function",
+		"blocks_movement": true,
+		"materials": {"wood.plank": 3, "metal.copper": 2},
+		"build_seconds": 12.0,
+		"production_recipe": "sawn_planks",
+		"plank_reserve": true,
+		"power_demand": 4,
+		"repair": {"item": "metal.copper", "seconds": 3.0, "max_hp": 60, "needs_paused_production": true},
+		"visual_template": TYPE_WOOD_WORKSHOP,
 	},
 	# Industrial material progression: prototype values, pending playtests.
 	"mineral_depot": {
@@ -320,6 +382,18 @@ const _BASE: Dictionary = {
 		"visual_template": TYPE_POWER_CONDUIT,
 		"interaction_marker": false,
 	},
+	"copper_work_lamp": {
+		"footprint": [1, 1],
+		"interact_offset": [0, 0],
+		"unlock": "ground_penetrating_scanner",
+		"stage": "industrial-materials",
+		"category": "function",
+		"blocks_movement": false,
+		"materials": {"wood.plank": 1, "metal.copper": 1},
+		"build_seconds": 5.0,
+		"power_demand": 2,
+		"visual_template": TYPE_POWER_CONDUIT,
+	},
 	"underground_scanner": {
 		"footprint": [2, 2],
 		"interact_offset": [0, 2],
@@ -392,6 +466,10 @@ static func workshop_name(type_id: String) -> String:
 	return str(_DEFINITIONS.get(type_id, {}).get("name", ""))
 
 
+static func is_roof(type_id: String) -> bool:
+	return type_id == TYPE_WOOD_ROOF or type_id == TYPE_THATCH_ROOF
+
+
 static func visual_template(type_id: String) -> String:
 	if is_production_type(type_id) and workshop_name(type_id) != "":
 		return TYPE_WOOD_WORKSHOP
@@ -444,6 +522,10 @@ static func is_production_type(type_id: String) -> bool:
 
 
 ## Recipe id this building type runs, or "" when it produces nothing.
+static func can_hold_plank_reserve(type_id: String) -> bool:
+	return bool(_DEFINITIONS.get(type_id, {}).get("plank_reserve", false))
+
+
 static func production_recipe(type_id: String) -> String:
 	if not _DEFINITIONS.has(type_id):
 		return ""
@@ -470,8 +552,14 @@ static func can_switch_generator(type_id: String) -> bool:
 	return type_id == TYPE_BASIC_GENERATOR
 
 
+## Work lamps and powered workbenches can shed their load like other devices,
+## but do not offer the scanner/drill operator command.
+static func can_switch_power_consumer(type_id: String) -> bool:
+	return can_switch_industrial_power(type_id) or type_id in [TYPE_COPPER_SAWBENCH, TYPE_COPPER_WORK_LAMP]
+
+
 static func can_toggle_power_setting(type_id: String) -> bool:
-	return can_switch_industrial_power(type_id) or is_power_isolator(type_id) or can_switch_generator(type_id)
+	return can_switch_power_consumer(type_id) or is_power_isolator(type_id) or can_switch_generator(type_id)
 
 
 static func power_demand(type_id: String) -> int:
@@ -484,6 +572,10 @@ static func is_power_conduit(type_id: String) -> bool:
 	if not _DEFINITIONS.has(type_id):
 		return false
 	return bool((_DEFINITIONS[type_id] as Dictionary).get("conduit", false))
+
+
+static func is_door(type_id: String) -> bool:
+	return bool(_DEFINITIONS.get(type_id, {}).get("door", false))
 
 
 static func is_room_boundary(type_id: String) -> bool:

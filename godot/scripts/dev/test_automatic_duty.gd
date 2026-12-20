@@ -15,8 +15,8 @@ func _initialize() -> void:
 
 
 func finish() -> void:
-	print("UF_AUTOMATIC_DUTY passed=%d total=5" % passed)
-	quit(0 if passed == 5 else 1)
+	print("UF_AUTOMATIC_DUTY passed=%d total=6" % passed)
+	quit(0 if passed == 6 else 1)
 
 
 func nearest_building(colony: Object, type_id: String, here: Vector2i, aside: Vector2i) -> Dictionary:
@@ -130,8 +130,16 @@ func run() -> void:
 		if not bool(first.get("has_move_target")):
 			break
 		game.call("debug_step_colonists", 0.05)
+	if not bool((game.call("command_set_production", site, true, 1) as Dictionary).get("ok", false)):
+		finish()
+		return
+	# Off-duty A is the only worker carrying a log; no assignment holds it.
+	# The idle bench needs input, rather than wrongly advertising A's cargo.
+	var report: Array = game.call("production_report", site)
+	if report.size() == 1 and str(report[0].get("status", "")) == "waiting for input":
+		passed += 1
 	var stocked: Dictionary = colony.call("add_cargo", b, log_item, 1)
-	if not stocked.get("ok", false) or not bool((game.call("command_set_production", site, true, 1) as Dictionary).get("ok", false)):
+	if not stocked.get("ok", false):
 		finish()
 		return
 	game.call("_dispatch_pass")

@@ -45,6 +45,26 @@ static func clear_tree(data: Object, idx: int) -> bool:
 
 ## --- deterministic baseline ------------------------------------------------
 
+static func distribution_noise(seed: int) -> FastNoiseLite:
+	var noise := FastNoiseLite.new()
+	noise.seed = seed + TypesScript.SEED_TREE_DISTRIBUTION
+	noise.frequency = TypesScript.TREE_FREQUENCY
+	return noise
+
+
+## Called only for uncorrupted forest. Zero means a clearing. Both the
+## generated chunk and an isolated neighbour query use the same integer roll.
+static func baseline_growth(wx: int, wy: int, seed: int, noise: FastNoiseLite) -> int:
+	var patch: float = noise.get_noise_2d(float(wx), float(wy))
+	if patch < -0.15:
+		return 0
+	var density: float = TypesScript.TREE_DENSITY * (0.6 + 0.4 * (patch * 0.5 + 0.5))
+	if TypesScript.roll(seed, wx, wy, TypesScript.TREE_SALT_DENSITY) >= density:
+		return 0
+	var variation: float = TypesScript.roll(seed, wx, wy, TypesScript.TREE_SALT_GROWTH)
+	return int(round(lerpf(float(TypesScript.GROWTH_MATURE), float(TypesScript.GROWTH_MAX), variation)))
+
+
 ## Called by ChunkGenerator.generate() after the plant layer. Forest terrain is
 ## the only host; corrupted ground is skipped in the same pass, so a tree can
 ## never be generated on it regardless of generation order or reload timing.
@@ -54,9 +74,7 @@ static func clear_tree(data: Object, idx: int) -> bool:
 ## origin, not from whatever moment the area is first visited.
 static func fill_chunk(data: Object, seed: int) -> void:
 	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
-	var noise := FastNoiseLite.new()
-	noise.seed = seed + TypesScript.SEED_TREE_DISTRIBUTION
-	noise.frequency = TypesScript.TREE_FREQUENCY
+	var noise := distribution_noise(seed)
 	for ly in CHUNK_SIZE:
 		for lx in CHUNK_SIZE:
 			var idx: int = ly * CHUNK_SIZE + lx
@@ -67,17 +85,11 @@ static func fill_chunk(data: Object, seed: int) -> void:
 				continue
 			var wx: int = origin.x + lx
 			var wy: int = origin.y + ly
-			var patch: float = noise.get_noise_2d(float(wx), float(wy))
-			if patch < -0.15:
-				# Broad clearings keep forests patchy instead of salt-and-pepper.
-				continue
-			var density: float = TypesScript.TREE_DENSITY * (0.6 + 0.4 * (patch * 0.5 + 0.5))
-			if TypesScript.roll(seed, wx, wy, TypesScript.TREE_SALT_DENSITY) >= density:
+			var growth := baseline_growth(wx, wy, seed, noise)
+			if growth == 0:
 				continue
 			data.tree_id[idx] = TypesScript.stable_id(seed, wx, wy)
-			var variation: float = TypesScript.roll(seed, wx, wy, TypesScript.TREE_SALT_GROWTH)
-			data.tree_growth[idx] = int(round(lerpf(float(TypesScript.GROWTH_MATURE),
-				float(TypesScript.GROWTH_MAX), variation)))
+			data.tree_growth[idx] = growth
 			data.tree_roots[idx] = TypesScript.FLAG_ROOTS
 			data.tree_updated[idx] = 0.0
 
@@ -165,8 +177,11 @@ static func grow_to(data: Object, now: float) -> Dictionary:
 	var stage_changes: int = 0
 	if not is_finite(now) or now < 0.0:
 		return {"grown": 0, "cleared": 0, "stage_changes": 0}
+	var ids: PackedInt64Array = data.tree_id
+	if ids.count(TypesScript.TREE_NONE) == CELL_COUNT:
+		return {"grown": 0, "cleared": 0, "stage_changes": 0}
 	for idx in CELL_COUNT:
-		var id: int = int(data.tree_id[idx])
+		var id: int = ids[idx]
 		if id == TypesScript.TREE_NONE:
 			continue
 		if int(data.corruption[idx]) != 0:
@@ -323,21 +338,23 @@ static func run_establishment_slice(data: Object, slice_index: int, slice_time: 
 	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
 	var salt: int = TypesScript.establishment_salt_for_slice(slice_index)
 
+	# Only forest tiles can receive a seed. Reading the packed channels
+	# once avoids per-tile Object property lookups across all nine shadows.
+	var terrain: PackedByteArray = data.tiles
+	if not terrain.has(TypesScript.TERRAIN_FOREST):
+		return {"established": 0, "candidates": 0, "unresolved": 0,
+			"slice_index": slice_index, "slice_time": slice_time}
+	var ids: PackedInt64Array = data.tree_id
+	var corruption: PackedByteArray = data.corruption
+	var growth: PackedByteArray = data.tree_growth
 	var sources := PackedByteArray()
 	sources.resize(CELL_COUNT)
 	for idx in CELL_COUNT:
-		if int(data.corruption[idx]) != 0:
-			continue
-		if int(data.tree_id[idx]) != TypesScript.TREE_NONE \
-				and int(data.tree_growth[idx]) >= TypesScript.GROWTH_MATURE:
+		if ids[idx] != TypesScript.TREE_NONE and corruption[idx] == 0 and growth[idx] >= TypesScript.GROWTH_MATURE:
 			sources[idx] = 1
 
 	for idx in CELL_COUNT:
-		if int(data.tree_id[idx]) != TypesScript.TREE_NONE:
-			continue
-		if int(data.corruption[idx]) != 0:
-			continue
-		if int(data.tiles[idx]) != TypesScript.TERRAIN_FOREST:
+		if terrain[idx] != TypesScript.TERRAIN_FOREST or ids[idx] != TypesScript.TREE_NONE or corruption[idx] != 0:
 			continue
 		var lx: int = idx % CHUNK_SIZE
 		var ly: int = int(idx / CHUNK_SIZE)

@@ -24,17 +24,21 @@ const BUILDING_NAMES: Dictionary = {
 	"wood_cookstove": "Cooking Stove",
 	"wood_food_bin": "Food Bin",
 	"wood_wall": "Wood Wall",
+	"woven_fence": "Woven Fence",
 	"reinforced_wall": "Reinforced Wall",
 	"wood_floor": "Wood Floor",
 	"wood_roof": "Wood Roof",
 	"wood_door": "Wood Door",
+	"reinforced_door": "Iron-banded Door",
 	"research_bench": "Research Bench",
 	"wood_storage": "Wood Storage",
 	"wood_storehouse": "Wood Storehouse",
 	"wood_workshop": "Wood Workshop",
+	"copper_sawbench": "Copper Sawbench",
 	"basic_generator": "Basic Generator",
 	"power_conduit": "Power Conduit",
 	"copper_isolator": "Copper Circuit Isolator",
+	"copper_work_lamp": "Copper Work Lamp",
 	"underground_scanner": "Underground Scanner",
 	"deep_driller": "Deep Driller",
 	"mineral_depot": "Mineral Depot",
@@ -317,7 +321,7 @@ static func colonist_detail(row: Dictionary) -> String:
 	# progress the rest slice is required to avoid.
 	if not bool(row.get("resting", false)):
 		if state in ["working", "manual working"] and job != "build" and job != "haul":
-			parts.append("%d%%" % int(round(float(row.get("progress", 0.0)) * 100.0)))
+			parts.append(_t("Work progress %d%%") % int(round(float(row.get("progress", 0.0)) * 100.0)))
 		elif state in ["moving", "manual moving"] or (manual_job and state == "manual moving to work"):
 			parts.append(_t("on the way"))
 	# During a player order, suppress any previous automatic work
@@ -665,7 +669,7 @@ static func _production_phase(row: Dictionary) -> String:
 	var status: String = str(row.get("status", ""))
 	match status:
 		"not finished", "order off", "no recipe", "fetching input", \
-		"carrying input", "waiting for worker":
+		"carrying input", "waiting for worker", "Workshop needs power":
 			return _t(status)
 		"working":
 			return _t("working %.1f/%.1fs") % [float(row.get("progress", 0.0)),
@@ -1070,6 +1074,8 @@ static func power_line(power: Dictionary) -> String:
 			return _t("Power: disconnected")
 		if bool(power.get("powered", false)):
 			return _t("Power: powered (%d/%d)") % [demand, int(power.get("component_supply", 0))]
+		if bool(power.get("shed_by_priority", false)):
+			return _t("Power: reserved for priority devices")
 		return _t("Power: insufficient (%d/%d)") % [int(power.get("component_demand", demand)), int(power.get("component_supply", 0))]
 	if bool(power.get("conduit", false)):
 		return _t("Power conduit: %d supply / %d load") % [

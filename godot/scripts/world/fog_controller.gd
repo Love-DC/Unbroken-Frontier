@@ -8,6 +8,7 @@ const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
 const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 
 const DEFAULT_VISION_RADIUS: int = 8
+signal visible_tiles_changed
 
 var vision_radius: int = DEFAULT_VISION_RADIUS
 var _shape := "circle"
@@ -127,6 +128,8 @@ func _fauna_code_at(tile: Vector2i) -> int:
 ## Recompute current visible union from all colonist world tiles.
 func refresh_visible() -> Array:
 	state.clear_visible()
+	# Refresh-scoped only: a move, harvest or slot switch must be seen next time.
+	var herds := {}
 	var now: Dictionary[Vector2i, bool] = {}
 	var r2: int = vision_radius * vision_radius
 	for colonist in _colonists:
@@ -146,7 +149,7 @@ func refresh_visible() -> Array:
 				# Read live data only after the observation/visibility gate, and
 				# leave prior memories intact where the active chunk is absent.
 				if _reads_fog_cell:
-					var sample: Array = _terrain_provider.call("read_visible_fog_cell", tile)
+					var sample: Array = _terrain_provider.call("read_visible_fog_cell", tile, herds)
 					if sample.is_empty():
 						state.mark_visible(tile, -1)
 					else:
@@ -180,6 +183,8 @@ func refresh_visible() -> Array:
 		# though its remembered code did not change: the live animal is replaced
 		# by the standing memory.
 		_fauna_view.call("refresh_tiles", dirty)
+	if not dirty.is_empty():
+		visible_tiles_changed.emit()
 	return dirty
 
 
