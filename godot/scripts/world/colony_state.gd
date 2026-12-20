@@ -2409,6 +2409,17 @@ func is_alive(colonist_id: String) -> bool:
 	return health_value(colonist_id) > HealthConfigScript.MIN_HEALTH
 
 
+## Non-lethal incapacitation is derived from the existing saved HP ledger.
+func is_downed(colonist_id: String) -> bool:
+	var value := health_value(colonist_id)
+	return value > HealthConfigScript.MIN_HEALTH and value <= HealthConfigScript.DOWNED_HEALTH
+
+
+func needs_food_aid(resident: String) -> bool:
+	return _food.has(resident) and is_downed(resident) \
+		and food_value(resident) <= HealthConfigScript.RECOVERY_MIN_FOOD
+
+
 func health_holder_ids() -> Array:
 	var ids: Array = _health.keys()
 	ids.sort()
