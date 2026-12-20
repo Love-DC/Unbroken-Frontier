@@ -144,7 +144,13 @@ function Write-EatenDiagnostic([string]$Reason, [string]$ErrorLog) {
     if (-not (Test-Path -LiteralPath $ErrorLog)) { return }
     $logLines = @(Get-Content -LiteralPath $ErrorLog -ErrorAction SilentlyContinue)
     $hits = @(
-        for ($i = 0; $i -lt $labels.Count; $i++) {
+        $pointer = 'UF_PREVENTIVE_DIAG phase=4 result=pointer'
+    $noSite = 'UF_PREVENTIVE_DIAG phase=4 result=no_site'
+    $pointerCount = @($lines | Where-Object { $_ -ceq $pointer }).Count
+    $noSiteCount = @($lines | Where-Object { $_ -ceq $noSite }).Count
+    if ($pointerCount -eq 1 -and $noSiteCount -eq 0) { Write-Output $pointer }
+    if ($pointerCount -eq 0 -and $noSiteCount -eq 1) { Write-Output $noSite }
+    for ($i = 0; $i -lt $labels.Count; $i++) {
             $known = 'FAIL ' + $labels[$i]
             foreach ($line in $logLines) {
                 if ($line -ceq $known) { $i }
@@ -195,7 +201,7 @@ function Write-PreventiveReserveDiagnostic([string]$Reason, [string]$OutLog) {
         'normal Continue enters the exact first-night slot',
         'same original pantry, bed, resident and checkpoint',
         'player finds a naturally ripe visible berry site for the reserve',
-        'player creates a growing zone on the used bush and unlocks harvest-to-carry',
+        'existing or player-marked growing zone exposes harvest-to-carry',
         'newly harvested berry cargo exists while pantry stock is unchanged',
         'manual deposit dispatches a real walk rather than immediately crediting the pantry',
         'same original pantry receives the exact new berry cargo on arrival',
