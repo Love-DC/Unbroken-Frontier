@@ -149,6 +149,14 @@ func run() -> void:
 			"right-click orders nothing and exposes no hidden map facts")
 		await esc()
 		ck(not hud.context_menu_open(), "Escape closes note before the next real input")
+	var other := world.get_node("Colonists").get_child(1) as Node2D
+	world.toggle_selected_colonist(str(other.get("stable_id")))
+	await click(point, MOUSE_BUTTON_RIGHT)
+	ck(world.selected_colonist_ids().size() == 2 and hud.context_menu_actions().is_empty()
+		and world.colonist_navigation_state(0) == nav,
+		"group clicking unknown ground neither offers single-resident exploration nor starts a route")
+	await esc()
+	world.select_colonist(0)
 	await click(point, MOUSE_BUTTON_RIGHT)
 	var explore_options: Array = hud.context_menu_actions()
 	var explore_index := explore_options.find_custom(func(action): return action.get("id") == "explore_frontier")
@@ -164,6 +172,36 @@ func run() -> void:
 	ck(explored_route.get("path_active", false) and only_visible and destination != TARGET
 		and mem.get_state(TARGET) == Memory.UNEXPLORED,
 		"explicit exploration moves toward a visible frontier without revealing the black destination")
+	var chosen_cells: Array = explored_route.get("path_tiles", [])
+	if not ck(chosen_cells.size() > 1, "exploration route contains a real next step"):
+		finish()
+		return
+	# Simulated public blocker in this isolated test: seal all adjacent
+	# destinations around the actor without editing any hidden cell.
+	var walkability: Object = world.get("walkability")
+	var center: Vector2i = actor.call("world_tile")
+	var isolated: Array[Vector2i] = []
+	for dy: int in range(-1, 2):
+		for dx: int in range(-1, 2):
+			if dx == 0 and dy == 0:
+				continue
+			var cell := center + Vector2i(dx, dy)
+			if mem.is_visible(cell):
+				isolated.append(cell)
+				walkability.call("set_dynamic_blocked", cell, true)
+	await click(point, MOUSE_BUTTON_RIGHT)
+	var denied: Dictionary = world.execute_context_action("explore_frontier")
+	ck(not bool(denied.get("ok", true)) and world.colonist_navigation_state(0) == explored_route,
+		"no-route exploration request keeps the existing order before it moves")
+	await esc()
+	actor.call("_advance_path", 0.1)
+	var interrupted: Dictionary = world.colonist_navigation_state(0)
+	ck(not interrupted.get("path_active", true) and not interrupted.get("has_move_target", true)
+		and interrupted.get("path_replans", -1) == 0 and interrupted.get("tile") == center
+		and interrupted.get("path_failure") == "exploration path interrupted",
+		"dynamic blocker stops the original exploration without an unrestricted replan")
+	for cell: Vector2i in isolated:
+		walkability.call("set_dynamic_blocked", cell, false)
 	actor.call("stop")
 	world.set_player_simulation_speed(3.0)
 	world.set_simulation_paused(false)
