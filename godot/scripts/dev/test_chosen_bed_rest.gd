@@ -1,5 +1,5 @@
 extends SceneTree
-## Controlled fixture, not a natural opening or a Windows claim.
+## Controlled fixture, not a natural opening or a same-save first meal.
 ## Load real production scene/HUD, use its controlled completed beds, and
 ## inject viewport mouse events (not button signals or a direct bed command).
 ##
@@ -9,13 +9,19 @@ extends SceneTree
 ## XDG_DATA_HOME="$profile" godot --rendering-method gl_compatibility \
 ##   --resolution 900x600 --fixed-fps 60 --path godot \
 ##   --script res://scripts/dev/test_chosen_bed_rest.gd
+## Windows: fresh APPDATA + UF_CI_ISOLATED_PROFILE named uf-bed-order-*;
+## pass -- --uf-bed-order-sleep-wake after the script path. See PR #887.
 const Fixture := preload("res://scenes/dev/production_test.tscn")
+const RestConfig := preload("res://scripts/world/rest_config.gd")
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 func _initialize() -> void:
 	run.call_deferred()
 func run() -> void:
-	if DisplayServer.get_name() != "X11" or Guard.exact_home("uf-bed-order.") == "":
-		printerr("Use a rendered X11 window and a fresh isolated uf-bed-order.* XDG_DATA_HOME.")
+	var windows := OS.get_name() == "Windows"
+	var required := PackedStringArray(["--uf-bed-order-sleep-wake"]) if windows else PackedStringArray()
+	if OS.get_cmdline_user_args() != required or not Guard.exact_native_window("uf-bed-order") \
+			or DirAccess.dir_exists_absolute("user://saves"):
+		printerr("UF_BED_ACTION_REFUSED: a fresh isolated native 900x600 profile is required.")
 		quit(1)
 		return
 	TranslationServer.set_locale("en")
@@ -28,8 +34,12 @@ func run() -> void:
 class Probe extends "res://scripts/dev/production_driver.gd":
 	func _dispatch() -> void:
 		await exercise()
-		print("BED_ACTION result %d/%d" % [_passed_count(), (_report["checks"] as Dictionary).size()])
-		get_tree().quit(0 if _all_checks_ok() else 1)
+		# Allow the inherited worker queue to settle before Windows shutdown.
+		await _wait_frames(60)
+		var total := (_report["checks"] as Dictionary).size()
+		var passed := _passed_count()
+		print("BED_ACTION result %d/%d" % [passed, total])
+		get_tree().quit(0 if total == 23 and passed == 23 and _all_checks_ok() else 1)
 	func click(point: Vector2, button: int = MOUSE_BUTTON_LEFT) -> void:
 		for down in [true, false]:
 			var ev := InputEventMouseButton.new()
@@ -37,6 +47,7 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 			ev.position = point
 			ev.global_position = point
 			ev.pressed = down
+			ev.button_mask = (MOUSE_BUTTON_MASK_LEFT if button == MOUSE_BUTTON_LEFT else MOUSE_BUTTON_MASK_RIGHT) if down else 0
 			get_viewport().push_input(ev, true)
 			await _wait_frames(1)
 	func point(tile: Vector2i) -> Vector2:
@@ -79,6 +90,13 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		_controller.get("fog").call("refresh_visible")
 		_focus(dest)
 		await _wait_frames(8)
+		_controller.call("clear_resident_selection")
+		await click(point(dest), MOUSE_BUTTON_RIGHT)
+		var bed_notes: Array = hud.call("context_menu_notes")
+		_check("unselected pointer receives one actionable bed instruction, not a rest order",
+			_controller.call("selected_colonist_ids").is_empty()
+			and bed_notes.count(tr("Select one colonist to choose a bed")) == 1 and item(hud) == null)
+		hud.call("close_context_menu")
 		await click(point(here))
 		await click(point(dest), MOUSE_BUTTON_RIGHT)
 		_check("full-energy actor cannot order rest", item(hud) == null)
@@ -173,3 +191,56 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 			not b.get("is_resting") and not colony.call("should_rest", ids[1])
 			and b.get("work_source") != "chosen_bed_travel",
 			str([b.get("is_resting"), colony.call("energy_value", ids[1])]))
+
+		# A controlled late-night setup: do not force the wake state or clear
+		# the assignment. Let the ordinary simulation cross the wake threshold.
+		_controller.call("set_simulation_paused", true)
+		_controller.call("debug_set_food", str(ids[0]), 90.0)
+		_controller.call("debug_set_food", str(ids[1]), 90.0)
+		_controller.call("debug_set_energy", str(ids[0]), RestConfig.REST_END_THRESHOLD - 0.1)
+		_check("first resident still occupies the requested bed before waking",
+			a.get("is_resting") and a.call("world_tile") == dest)
+		_controller.call("set_simulation_paused", false)
+		# A completed bed restores 0.0125 energy per simulated second.
+		# The 0.1 test gap needs 8 seconds (~480 frames at fixed 60 FPS).
+		# Leave two seconds of margin without changing simulation speed.
+		for frame in 600:
+			await _wait_frames(1)
+			if not bool(a.get("is_resting")):
+				break
+		var woke: bool = not bool(a.get("is_resting")) and bool(colony.call("should_end_rest", ids[0]))
+		_check("first resident wakes through the ordinary recovery threshold", woke)
+		if not woke:
+			return
+		# Use the normal player movement command to clear physical occupancy;
+		# moving a resident still asleep would hide a failure to wake.
+		_controller.call("select_colonist", 0)
+		var current_tile: Vector2i = a.call("world_tile")
+		var left: bool = current_tile != dest
+		if not left and bool(_controller.call("command_selected_move", ExplorationScript.tile_center_world(here))):
+			for frame in 360:
+				await _wait_frames(1)
+				if a.call("world_tile") != dest:
+					left = true
+					break
+		_check("awake first resident has left the bed tile", left)
+		if not left:
+			return
+		_controller.call("set_simulation_paused", true)
+		_controller.call("debug_set_energy", str(ids[1]), 60.0)
+		_controller.call("select_colonist", 1)
+		_focus(dest)
+		await _wait_frames(8)
+		await click(point(dest), MOUSE_BUTTON_RIGHT)
+		var reuse := item(hud)
+		_check("second resident is offered the released bed by the real context menu", reuse != null and reuse.is_visible_in_tree())
+		if reuse == null or not reuse.is_visible_in_tree():
+			return
+		await click(reuse.get_global_rect().get_center())
+		_controller.call("set_simulation_paused", false)
+		for frame in 600:
+			await _wait_frames(1)
+			if bool(b.get("is_resting")) and b.call("world_tile") == dest:
+				break
+		_check("second resident actually rests in the same released bed",
+			bool(b.get("is_resting")) and b.call("world_tile") == dest)
