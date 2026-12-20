@@ -68,9 +68,51 @@ function Read-Handoff([string]$WitnessName) {
     return $actual
 }
 
+function Write-FirstNightDiagnostic([string]$Reason, [string]$LogPath) {
+    # Match only known invariant labels and emit no text from the probe.
+    $labels = @(
+        'exact earlier phase saved this pantry after eating',
+        'formal menu opens',
+        'formal menu button ColoniesButton',
+        'formal menu button Load_colony_1',
+        'normal Continue enters the earlier session',
+        'same real pantry and its exact starting stock survive Continue',
+        'two original living founders',
+        'original founder can be addressed',
+        'visible legal bed footprint on the older save',
+        'existing Architect bed entry',
+        'actual pointer places a bed blueprint',
+        'new blueprint starts with a real unsupplied wood bill',
+        'normal speed and pause controls',
+        'player 3x only during actual chopping, hauling and construction',
+        'real timber delivery builds the exact bed',
+        'actual founder card in the HUD',
+        'real pointer selects the resting founder',
+        'pointer offers this completed bed to this founder',
+        'founder walks normally and sleeps on the newly built bed',
+        'real resting in the built bed restores energy',
+        'ordinary simulation wakes the same founder at the true threshold',
+        'real F5 writes the same slot after natural wake'
+    )
+    Write-Output "UF_FIRST_NIGHT_DIAG $Reason"
+    if (-not (Test-Path -LiteralPath $LogPath)) {
+        Write-Output "UF_FIRST_NIGHT_LAST_PASS 0"
+        return
+    }
+    $logLines = @(Get-Content -LiteralPath $LogPath -ErrorAction SilentlyContinue)
+    $last = 0
+    foreach ($label in $labels) {
+        $expectedLine = '[UF_FIRST_MEAL_PASS] ' + $label
+        if (@($logLines | Where-Object { $_.TrimEnd() -ceq $expectedLine }).Count -ne 1) { break }
+        $last++
+    }
+    Write-Output "UF_FIRST_NIGHT_LAST_PASS $last"
+}
+
 function Invoke-Stage([string]$Id, [string]$Arguments, [int]$Seconds, [string]$Marker) {
     $stdout = Join-Path $scratch "$Id.out"
     $stderr = Join-Path $scratch "$Id.err"
+    $reason = 'launch_failed'
     try {
         $start = @{
             FilePath = $godot; WorkingDirectory = $project; ArgumentList = $Arguments
@@ -79,14 +121,22 @@ function Invoke-Stage([string]$Id, [string]$Arguments, [int]$Seconds, [string]$M
         $p = Start-Process @start
         if (-not $p.WaitForExit($Seconds * 1000)) {
             try { $p.Kill($true) } catch { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+            $reason = 'timeout'
             throw 'timeout'
         }
         $p.Refresh()
+        $reason = switch ($p.ExitCode) {
+            0 { 'missing_marker' }
+            1 { 'probe_failed' }
+            2 { 'refused' }
+            default { 'other_exit' }
+        }
         if ($p.ExitCode -ne 0 -or ($Marker -and
             @(Get-Content -LiteralPath $stdout | Where-Object { $_ -ceq $Marker }).Count -ne 1)) {
             throw 'not passed'
         }
     } catch {
+        if ($Id -ceq 'first_night') { Write-FirstNightDiagnostic $reason $stdout }
         Write-Output "UF_TWO_DAY $Id=false"
         throw 'Selected native stage did not pass.'
     }
