@@ -1740,7 +1740,9 @@ func _architect_text() -> String:
 		if not drag_feedback.is_empty():
 			lines.append(drag_feedback)
 			return "\n".join(lines)
-		if bool(status.get("can_undo_single", false)):
+		if not bool(status.get("batch_dragging", false)) and bool(status.get("has_undo_batch", false)):
+			lines.append(tr("Ctrl+Z: cancel last unsupplied blueprint batch"))
+		elif bool(status.get("can_undo_single", false)):
 			lines.append(tr("Ctrl+Z: cancel last blueprint"))
 		var report := _architect_preview_report()
 		var valid := _architect_can_place(status_line, report)
