@@ -9093,6 +9093,9 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			actions.append({"id": "choose_ground_rest", "label": tr("Choose a resting spot"), "actor_id": resident})
 		# A resident standing on the bed can cover the building's pointer hit.
 		var occupied_bed := _completed_bed_id_at(tile)
+		if resident == actor_id and not occupied_bed.is_empty() and not _selected_bed_plan(occupied_bed).is_empty():
+			actions.append({"id": "rest_at_bed", "label": "Rest in this bed",
+				"building_id": occupied_bed, "actor_id": resident})
 		if resident == actor_id and not occupied_bed.is_empty() and not _selected_bed_plan(occupied_bed, true).is_empty():
 			actions.append({"id": "recover_at_bed", "label": tr("Rest in this bed until healed"),
 				"building_id": occupied_bed, "actor_id": resident})
