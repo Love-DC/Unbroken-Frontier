@@ -80,7 +80,7 @@ func finish() -> void:
 	if occupied_rejection_probe:
 		quit(0 if passed == total and total == 16 else 1)
 		return
-	quit(0 if passed == total and total == (9 if capacity_race_probe else (10 if blocked_route_probe or dispatch_rules_probe else (4 if read_only else (18 if priority_edges_probe else (15 if priority_probe else (17 if farm_overlap_probe or building_overlap_probe else 14)))))) else 1)
+	quit(0 if passed == total and total == (9 if capacity_race_probe else (10 if blocked_route_probe or dispatch_rules_probe else (4 if read_only else (18 if priority_edges_probe else (15 if priority_probe else (18 if farm_overlap_probe else (17 if building_overlap_probe else 14))))))) else 1)
 
 func point(world: Vector2) -> Vector2:
 	return root.get_canvas_transform() * world
@@ -342,6 +342,25 @@ func run() -> void:
 		check(settings.stockpile_tiles.has(zone) and not settings.farm_marks.has(zone)
 			and not bool(overlay.call("stockpile_paused_by_farm", zone)) and int(game.call("_stockpile_room", zone)) > 0,
 			"clearing farming restores the active visual and intake without remarking storage")
+		if not await choose_tool("ClearStockpile"):
+			finish()
+			return
+		await drag_tile(zone)
+		game.call("begin_farm_order", false)
+		await drag_tile(zone)
+		if not await choose_tool("MarkStockpile"):
+			finish()
+			return
+		await drag_tile(zone)
+		check(settings.farm_marks.has(zone) and not settings.stockpile_tiles.has(zone)
+			and game.call("toast_text") == tr("This tile is a growing zone. Mark empty ground outside it."),
+			"adding storage onto a visible designated field gives a specific refusal")
+		game.call("begin_farm_order", true)
+		await drag_tile(zone)
+		if not await choose_tool("MarkStockpile"):
+			finish()
+			return
+		await drag_tile(zone)
 	if building_overlap_probe:
 		var overlay: Object = game.get("_berry_overlay")
 		check(not bool(overlay.call("stockpile_paused_by_placement", zone))
