@@ -180,7 +180,7 @@ func run() -> void:
 	fog.call("refresh_visible")
 	var hit_dark := await open_tile(origin, "", true)
 	var hidden_notes: Array = hud.call("context_menu_notes")
-	var fog_ok := hit_dark and game.call("tile_state", origin) != World.VISIBLE \
+	var fog_ok: bool = hit_dark and game.call("tile_state", origin) != World.VISIBLE \
 		and not hidden_notes.has(OCCUPIED) and not hidden_notes.has(HUNGRY) and not has_action("rest_at_bed")
 	hud.call("close_context_menu")
 	fog.call("set_circle_radius", old_radius)
