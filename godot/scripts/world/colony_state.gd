@@ -1768,6 +1768,27 @@ func can_start_alternate_production(id: String, recipe: String) -> bool:
 	return RecipeTypesScript.is_alternate_for(recipe, type_id)
 
 
+## Reduce only the outstanding shared quantity, never current progress or
+## the recipe. The normal successful-output commit will finish this last batch.
+func can_finish_current_alternate(id: String) -> bool:
+	if not is_production_building(id) or not is_complete(id) or not production_enabled(id) \
+			or production_remaining(id) < 2 or production_progress(id) <= 0.0:
+		return false
+	var type_id := str((_buildings[id] as Dictionary).get("type", ""))
+	return type_id == BuildingTypesScript.TYPE_WOOD_COOKSTOVE \
+		and (_production[id] as Dictionary).has("recipe") \
+		and RecipeTypesScript.is_alternate_for(production_recipe_of(id), type_id)
+
+
+func finish_current_alternate(id: String, expected_recipe: String, expected_remaining: int) -> bool:
+	if not can_finish_current_alternate(id) or production_recipe_of(id) != expected_recipe \
+			or production_remaining(id) != expected_remaining:
+		return false
+	(_production[id] as Dictionary)["remaining"] = 1
+	modified = true
+	return true
+
+
 func start_alternate_production(id: String, recipe: String, batches: int = 1) -> bool:
 	if batches not in [1, 4] or not can_start_alternate_production(id, recipe):
 		return false
