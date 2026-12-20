@@ -19,7 +19,9 @@ if ($LASTEXITCODE -ne 0 -or $dirty) { throw 'Clean tracked exact checkout requir
 $project = Join-Path $source 'godot'
 $phaseScripts = @('test_fresh_first_meal.gd', 'test_first_meal_cold_restore.gd',
     'test_fresh_meal_ingestion.gd')
-if ($IncludeFirstNight) { $phaseScripts += 'test_first_night_after_meal.gd' }
+if ($IncludeFirstNight) {
+    $phaseScripts += @('test_first_night_after_meal.gd', 'test_first_night_cold_resume.gd')
+}
 foreach ($entry in $phaseScripts) {
     $path = "godot/scripts/dev/$entry"
     & git -C $source cat-file -e ("{0}:{1}" -f $head, $path) 2>$null
@@ -98,7 +100,8 @@ try {
     }
     if ($IncludeFirstNight) {
         Invoke-Stage 'first_night' "$rendered --script res://scripts/dev/test_first_night_after_meal.gd -- --uf-first-night-after-meal" 360 'UF_FIRST_NIGHT_AFTER_MEAL_PASSED'
-        if ((Read-Handoff 'first-night-bed-witness.json') -ceq $mealSha) {
+        $bedSha = Read-Handoff 'first-night-bed-witness.json'
+        if ($bedSha -ceq $mealSha) {
             throw 'First night did not produce a new checkpoint.'
         }
         if ((Get-Content -Raw -LiteralPath (Join-Path $app 'first-meal-eaten-witness.json') |
@@ -106,6 +109,11 @@ try {
             throw 'First night rewrote the predecessor witness.'
         }
         Write-Output 'UF_TWO_DAY bed_checkpoint=true'
+        Invoke-Stage 'first_night_cold' "$rendered --script res://scripts/dev/test_first_night_cold_resume.gd -- --uf-first-night-cold-resume-only" 90 'UF_FIRST_NIGHT_COLD_RESUME stage=ok'
+        if ((Read-Handoff 'first-night-bed-witness.json') -cne $bedSha) {
+            throw 'Read-only restart rewrote the first-night checkpoint.'
+        }
+        Write-Output 'UF_TWO_DAY bed_checkpoint_read_only=true'
     }
 } finally {
     $env:APPDATA = $oldAppData
