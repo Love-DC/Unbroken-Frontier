@@ -1,8 +1,8 @@
 extends "res://scripts/dev/test_ripe_seed_trip_window.gd"
 
 ## Opt-in Windows continuation of the real recovered pantry checkpoint.
-## Uses the controller's real one-cell field designation and native game input
-## for named collection, harvest, sowing and F5. No crops, cargo or food granted.
+## Uses the player Work panel, its H growing-zone tool, and native game input
+## for field drags, named collection, harvest, sowing and F5. No granted resources.
 const SAVE_DATA := preload("res://scripts/world/world_save.gd")
 const IN_WITNESS := "user://berry-recovery-witness.json"
 const OUT_WITNESS := "user://berry-farm-replant-witness.json"
@@ -38,6 +38,49 @@ func choose_plot(here: Vector2i, blocked: Vector2i) -> Vector2i:
 				return tile
 	return INVALID_TILE
 
+func draw_one_plot(tile: Vector2i) -> bool:
+	var settings: Object = game.call("work_settings_object")
+	var before: Dictionary = (settings.get("farm_marks") as Dictionary).duplicate()
+	hud.call("close_context_menu")
+	game.call("debug_move_camera", World.tile_center_world(tile))
+	await frames(8)
+	if not await click_node("ColonistsWorkButton", hud):
+		return false
+	await key_input(KEY_H)
+	var overlay: Node = game.get("_berry_overlay")
+	if overlay == null or not bool(overlay.get("active")):
+		return false
+	var at := point(tile)
+	var end := at + Vector2(1, 1)
+	var press := InputEventMouseButton.new()
+	press.position = at
+	press.global_position = at
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.button_mask = MOUSE_BUTTON_MASK_LEFT
+	Input.parse_input_event(press)
+	Input.flush_buffered_events()
+	root.push_input(press, true)
+	await frames(3)
+	var drag := InputEventMouseMotion.new()
+	drag.position = end
+	drag.global_position = end
+	drag.relative = end - at
+	drag.button_mask = MOUSE_BUTTON_MASK_LEFT
+	root.push_input(drag, true)
+	await process_frame
+	var release := press.duplicate() as InputEventMouseButton
+	release.position = end
+	release.global_position = end
+	release.pressed = false
+	release.button_mask = 0
+	root.push_input(release, true)
+	Input.parse_input_event(release)
+	Input.flush_buffered_events()
+	await frames(3)
+	before[tile] = true
+	return settings.get("farm_marks") == before and not bool(overlay.get("active"))
+
 func order_at(tile: Vector2i, action: String) -> bool:
 	var index := row_index(await open_site(tile), action)
 	if index < 0:
@@ -60,11 +103,11 @@ func wait_predicate(test: Callable, seconds: int) -> bool:
 	game.call("set_simulation_paused", true)
 	return false
 
-func save_input() -> void:
+func key_input(code: Key) -> void:
 	for down in [true, false]:
 		var event := InputEventKey.new()
-		event.keycode = KEY_F5
-		event.physical_keycode = KEY_F5
+		event.keycode = code
+		event.physical_keycode = code
 		event.pressed = down
 		root.push_input(event, true)
 		await process_frame
@@ -141,7 +184,7 @@ func run() -> void:
 	await mouse(card.get_center())
 	var here: Vector2i = resident.call("world_tile")
 	var first := choose_plot(here, INVALID_TILE)
-	if first == INVALID_TILE or int(game.call("mark_farm_rect", first, first, false)) != 1:
+	if first == INVALID_TILE or not await draw_one_plot(first):
 		finish()
 		return
 	await order_at(first, "farm_pause_harvest_tile")
@@ -175,7 +218,7 @@ func run() -> void:
 		return
 	here = resident.call("world_tile")
 	var second := choose_plot(here, first)
-	if second == INVALID_TILE or int(game.call("mark_farm_rect", second, second, false)) != 1 \
+	if second == INVALID_TILE or not await draw_one_plot(second) \
 			or not await order_at(second, "sow_berry"):
 		finish()
 		return
@@ -185,7 +228,7 @@ func run() -> void:
 			"second bush consumes one carried harvest berry without taking another from storage"):
 		finish()
 		return
-	await save_input()
+	await key_input(KEY_F5)
 	var next_sha := ""
 	var save_deadline := Time.get_ticks_msec() + 20000
 	while Time.get_ticks_msec() < save_deadline:
