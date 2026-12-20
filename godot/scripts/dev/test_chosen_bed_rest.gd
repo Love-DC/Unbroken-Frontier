@@ -1,5 +1,5 @@
 extends SceneTree
-## Controlled fixture, not a natural opening or a Windows claim.
+## Controlled fixture, not a natural opening or a same-save first meal.
 ## Load real production scene/HUD, use its controlled completed beds, and
 ## inject viewport mouse events (not button signals or a direct bed command).
 ##
@@ -9,14 +9,19 @@ extends SceneTree
 ## XDG_DATA_HOME="$profile" godot --rendering-method gl_compatibility \
 ##   --resolution 900x600 --fixed-fps 60 --path godot \
 ##   --script res://scripts/dev/test_chosen_bed_rest.gd
+## Windows: fresh APPDATA + UF_CI_ISOLATED_PROFILE named uf-bed-order-*;
+## pass -- --uf-bed-order-sleep-wake after the script path. See PR #887.
 const Fixture := preload("res://scenes/dev/production_test.tscn")
 const RestConfig := preload("res://scripts/world/rest_config.gd")
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 func _initialize() -> void:
 	run.call_deferred()
 func run() -> void:
-	if DisplayServer.get_name() != "X11" or Guard.exact_home("uf-bed-order.") == "":
-		printerr("Use a rendered X11 window and a fresh isolated uf-bed-order.* XDG_DATA_HOME.")
+	var windows := OS.get_name() == "Windows"
+	var required := PackedStringArray(["--uf-bed-order-sleep-wake"]) if windows else PackedStringArray()
+	if OS.get_cmdline_user_args() != required or not Guard.exact_native_window("uf-bed-order") \
+			or DirAccess.dir_exists_absolute("user://saves"):
+		printerr("UF_BED_ACTION_REFUSED: a fresh isolated native 900x600 profile is required.")
 		quit(1)
 		return
 	TranslationServer.set_locale("en")
@@ -29,8 +34,12 @@ func run() -> void:
 class Probe extends "res://scripts/dev/production_driver.gd":
 	func _dispatch() -> void:
 		await exercise()
-		print("BED_ACTION result %d/%d" % [_passed_count(), (_report["checks"] as Dictionary).size()])
-		get_tree().quit(0 if _all_checks_ok() else 1)
+		# Allow the inherited worker queue to settle before Windows shutdown.
+		await _wait_frames(60)
+		var total := (_report["checks"] as Dictionary).size()
+		var passed := _passed_count()
+		print("BED_ACTION result %d/%d" % [passed, total])
+		get_tree().quit(0 if total == 23 and passed == 23 and _all_checks_ok() else 1)
 	func click(point: Vector2, button: int = MOUSE_BUTTON_LEFT) -> void:
 		for down in [true, false]:
 			var ev := InputEventMouseButton.new()
@@ -38,6 +47,7 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 			ev.position = point
 			ev.global_position = point
 			ev.pressed = down
+			ev.button_mask = (MOUSE_BUTTON_MASK_LEFT if button == MOUSE_BUTTON_LEFT else MOUSE_BUTTON_MASK_RIGHT) if down else 0
 			get_viewport().push_input(ev, true)
 			await _wait_frames(1)
 	func point(tile: Vector2i) -> Vector2:
