@@ -4,11 +4,12 @@ extends "res://scripts/dev/test_direct_ground_plank_haul.gd"
 const Buildings := preload("res://scripts/world/building_types.gd")
 const Settings := preload("res://scripts/world/work_settings.gd")
 const PLANK := "wood.plank"
+const Text := preload("res://scripts/ui/player_text.gd")
 
 
 func finish() -> void:
 	print("UF_GROUND_PLANK_BLUEPRINT_WINDOW passed=%d total=%d" % [passed, total])
-	quit(0 if passed == 4 and total == 4 else 1)
+	quit(0 if passed == 5 and total == 5 else 1)
 
 
 func run() -> void:
@@ -90,6 +91,21 @@ func run() -> void:
 	game.call("debug_move_camera", worker.global_position)
 	await frames(8)
 	await mouse(root.get_canvas_transform() * worker.global_position)
+	if not bool(colony.call("add_cargo", id, "wood.log", 1).get("ok", false)):
+		finish()
+		return
+	var mismatched := await open_pile(anchor)
+	var notes: Array = hud.call("context_menu_notes")
+	var reason := tr("Carrying %s — this blueprint does not need it.") % Text.item_name("wood.log")
+	if not ck(notes.has(reason) and row_index(mismatched, "fetch_blueprint_planks") < 0
+			and row_index(mismatched, "deliver_blueprint") < 0,
+			"the right-click menu names mismatched cargo instead of silently withholding delivery"):
+		finish()
+		return
+	hud.call("close_context_menu")
+	if not bool(colony.call("remove_cargo", id, 1).get("ok", false)):
+		finish()
+		return
 	var rows := await open_pile(anchor)
 	var choice := row_index(rows, "fetch_blueprint_planks")
 	var context: Dictionary = game.call("context_target")
