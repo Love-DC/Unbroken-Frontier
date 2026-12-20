@@ -1944,15 +1944,30 @@ func _notify_new_plant_history_events(data: Object, start_index: int) -> void:
 					(history_map as Dictionary).erase(owner_key)
 
 
+## Ecology can read or mutate an off-camera owner. During apply/erase the
+## queue owns that same record; materializing another cache entry here would
+## split its edits between two chunks with the same key. Do not move the record
+## or give it to visibility queries; the queued operation still owns the handoff.
+func _streamed_ecology_owner(key: String) -> Object:
+	var active: Object = _active.get(key, null) as Object
+	if active != null:
+		return active
+	if _queued_keys.has(key):
+		for op: Dictionary in _ops:
+			if str(op.get("key", "")) == key:
+				var data: Object = op.get("data", null) as Object
+				if data != null:
+					return data
+	return _cached.get(key, null) as Object
+
+
 ## Current saved chunk state for ecology checkpoints. Unloaded modified data is
 ## held in the ordinary bounded cache, so a checkpoint is not transient.
 func _plant_history_source_for(coord: Vector2i) -> Object:
 	if not _allows_chunk(coord):
 		return null
 	var key: String = CoordsScript.chunk_key(coord)
-	var data_v: Variant = _active.get(key, null)
-	if data_v == null:
-		data_v = _cached.get(key, null)
+	var data_v: Variant = _streamed_ecology_owner(key)
 	if data_v == null and _disk_provider != null \
 			and _disk_provider.has_method("has_modified_chunk") \
 			and bool(_disk_provider.call("has_modified_chunk", key)):
@@ -2085,7 +2100,7 @@ func _food_region(coord: Vector2i, at_time: float, owner: Object, owner_key: Str
 		if coord == owner_coord and not owner_key.is_empty():
 			region.live = owner
 		else:
-			region.live = _active.get(region.key, _cached.get(region.key))
+			region.live = _streamed_ecology_owner(region.key)
 		if region.live == null:
 			region.baseline = true
 			if _allows_chunk(coord):
@@ -2154,9 +2169,7 @@ func _fauna_plant_at_at_time(world_tile: Vector2i, at_time: float,
 		data_v = owner_data
 	else:
 		key = CoordsScript.chunk_key(chunk)
-		data_v = _active.get(key, null)
-		if data_v == null:
-			data_v = _cached.get(key, null)
+		data_v = _streamed_ecology_owner(key)
 	if data_v == null:
 		return _fauna_plant_at(world_tile)
 	var live: Object = data_v as Object
@@ -2245,9 +2258,7 @@ func _ecology_origin_for(coord: Vector2i) -> Object:
 	origin.plant_updated = (baseline.plant_updated as PackedFloat32Array).duplicate()
 	origin.corruption = (baseline.corruption as PackedByteArray).duplicate()
 
-	var live_v: Variant = _active.get(key, null)
-	if live_v == null:
-		live_v = _cached.get(key, null)
+	var live_v: Variant = _streamed_ecology_owner(key)
 	if live_v == null and _disk_provider != null \
 			and _disk_provider.has_method("has_modified_chunk") \
 			and bool(_disk_provider.call("has_modified_chunk", key)):
@@ -2528,9 +2539,7 @@ func _fauna_terrain_at(world_tile: Vector2i) -> int:
 	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
 	var tiles_v: Variant = _fauna_terrain_cache.get(key, null)
 	if tiles_v == null:
-		var data_v: Variant = _active.get(key, null)
-		if data_v == null:
-			data_v = _cached.get(key, null)
+		var data_v: Variant = _streamed_ecology_owner(key)
 		if data_v == null:
 			data_v = _ecology_origin_for(chunk)
 		if data_v == null:
@@ -2554,9 +2563,7 @@ func _fauna_terrain_at(world_tile: Vector2i) -> int:
 func _fauna_plant_at(world_tile: Vector2i) -> Dictionary:
 	var chunk: Vector2i = CoordsScript.world_to_chunk(world_tile)
 	var key: String = CoordsScript.chunk_key(chunk)
-	var data_v: Variant = _active.get(key, null)
-	if data_v == null:
-		data_v = _cached.get(key, null)
+	var data_v: Variant = _streamed_ecology_owner(key)
 	if data_v == null:
 		# _ecology_origin_for copies these same t=0 plant channels, then
 		# attaches terrain and a journal that this untimed read never uses.
@@ -2584,9 +2591,7 @@ func _fauna_graze_at(world_tile: Vector2i, bite: float, slice_time: float,
 		owner_data: Object) -> bool:
 	var chunk: Vector2i = CoordsScript.world_to_chunk(world_tile)
 	var key: String = CoordsScript.chunk_key(chunk)
-	var data_v: Variant = _active.get(key, null)
-	if data_v == null:
-		data_v = _cached.get(key, null)
+	var data_v: Variant = _streamed_ecology_owner(key)
 	if data_v == null:
 		# An unloaded neighbour cannot be committed atomically, so it cannot be
 		# eaten. The animal simply does not find food there.
@@ -2640,10 +2645,8 @@ func _fauna_can_enter(world_tile: Vector2i) -> bool:
 func _fauna_can_enter_at_time(world_tile: Vector2i, arrival_time: float,
 		source_coord: Vector2i) -> bool:
 	var key: String = CoordsScript.chunk_key(CoordsScript.world_to_chunk(world_tile))
-	var data_v: Variant = _active.get(key, null)
-	var destination_active: bool = data_v != null
-	if data_v == null:
-		data_v = _cached.get(key, null)
+	var destination_active := _active.has(key)
+	var data_v: Variant = _streamed_ecology_owner(key)
 	if data_v == null:
 		return false
 	var target: Object = data_v as Object
@@ -2738,9 +2741,7 @@ func _land_fauna_transfer(animal: Dictionary, source: Object, world_time: float)
 		return _note_land_failure("bad_position")
 	var key: String = CoordsScript.chunk_key(
 		CoordsScript.world_to_chunk(Vector2i(int(pos[0]), int(pos[1]))))
-	var target_v: Variant = _active.get(key, null)
-	if target_v == null:
-		target_v = _cached.get(key, null)
+	var target_v: Variant = _streamed_ecology_owner(key)
 	if target_v == null:
 		return _note_land_failure("destination_not_resident")
 	var target: Object = target_v
