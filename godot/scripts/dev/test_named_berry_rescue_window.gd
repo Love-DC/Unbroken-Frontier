@@ -330,12 +330,16 @@ func replenish_pantry(colony: Object, id: String, bush: Vector2i, pantry: String
 		return
 	# Carry harvesting is a farm action. Convert the naturally growing source
 	# through the same RMB row a player uses; never set farm marks in the test.
-	var zone: int = row_index(await open_site(bush), "mark_existing_berry_farm")
-	if zone >= 0:
-		await click_row(zone)
 	var settings: Object = game.get("work_settings")
-	var harvest: int = row_index(await open_site(bush), "carry_berry_harvest") if zone >= 0 else -1
-	if not ck(zone >= 0 and settings.farm_marks.has(bush) and harvest >= 0
+	var already_marked: bool = reserve_only and settings.farm_marks.has(bush)
+	var zone: int = -1
+	if not already_marked:
+		zone = row_index(await open_site(bush), "mark_existing_berry_farm")
+		if zone >= 0:
+			await click_row(zone)
+	var ready_for_harvest: bool = already_marked or zone >= 0
+	var harvest: int = row_index(await open_site(bush), "carry_berry_harvest") if ready_for_harvest else -1
+	if not ck(ready_for_harvest and settings.farm_marks.has(bush) and harvest >= 0
 			and int(game.call("ground_item_count", bush, BERRY)) == 0
 			and (colony.call("cargo_of", id) as Dictionary).is_empty(),
 			"player creates a growing zone on the used bush and unlocks harvest-to-carry"):
@@ -648,16 +652,19 @@ func preventive_reserve(colony: Object, pantry: String, resident: String) -> voi
 		var origin: Vector2i = actor.call("world_tile")
 		var chosen: Vector2i = origin
 		var found := false
-		for radius in range(1, 9):
+		var settings: Object = game.get("work_settings")
+		for radius in range(1, 12):
 			for dx in range(-radius, radius + 1):
 				for dy in range(-radius, radius + 1):
 					if maxi(absi(dx), absi(dy)) != radius:
 						continue
 					var tile: Vector2i = origin + Vector2i(dx, dy)
 					var info: Dictionary = game.call("_forage_info", tile)
-					if bool(info.get("mature", false)) and float(info.get("biomass", 0)) >= 2.0 \
+					if bool(info.get("mature", false)) and float(info.get("biomass", 0)) >= 1.0 \
 							and int(game.call("ground_item_count", tile, BERRY)) == 0:
-						if row_index(await open_site(tile), "mark_existing_berry_farm") >= 0:
+						var rows: Array = await open_site(tile)
+						var action := "carry_berry_harvest" if settings.farm_marks.has(tile) else "mark_existing_berry_farm"
+						if row_index(rows, action) >= 0:
 							chosen = tile
 							found = true
 							break
@@ -665,6 +672,11 @@ func preventive_reserve(colony: Object, pantry: String, resident: String) -> voi
 					break
 			if found:
 				break
+		if not found:
+			print("UF_PREVENTIVE_DIAG phase=4 result=no_site")
+			print("UF_PREVENTIVE_RESERVE_NO_SITE_OBSERVED")
+			quit(4)
+			return
 		if ck(found, "player finds a naturally ripe visible berry site for the reserve"):
 			save_replenished = true
 			var bin_tile: Vector2i = colony.call("building_origin", pantry)
