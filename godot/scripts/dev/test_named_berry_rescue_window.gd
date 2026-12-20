@@ -9,6 +9,7 @@ var game: Node
 var hud: Node
 var total := 0
 var passed := 0
+var replenish := false
 
 
 func _initialize() -> void:
@@ -30,7 +31,7 @@ func ck(value: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_NAMED_BERRY_RESCUE passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 5 else 1)
+	quit(0 if passed == total and total == (10 if replenish else 5) else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -125,6 +126,7 @@ const ACTION := "pick_one_berry_meal"
 
 
 func run() -> void:
+	replenish = "--replenish" in OS.get_cmdline_user_args()
 	if not exact_window() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
@@ -190,6 +192,26 @@ func run() -> void:
 	if chosen == here:
 		finish()
 		return
+	var pantry := ""
+	var pantry_site := here
+	if replenish:
+		for offset in [Vector2i(0, 4), Vector2i(0, -4), Vector2i(4, 0), Vector2i(-4, 0)]:
+			var site: Vector2i = here + offset
+			if site == chosen or site + Vector2i.DOWN == chosen \
+					or game.call("tile_state", site) != World.VISIBLE \
+					or not bool((game.call("find_path", here, site + Vector2i.DOWN, 2048) as Dictionary).get("ok", false)):
+				continue
+			pantry = str((game.call("place_building", "wood_food_bin", site) as Dictionary).get("id", ""))
+			if not pantry.is_empty():
+				pantry_site = site
+				break
+		if not ck(not pantry.is_empty() and bool(game.call("is_building_complete", pantry))
+				and int(colony.call("storage_total", pantry)) == 0
+				and int(colony.call("storage_total_all", BERRY)) == 0
+				and int(colony.call("storage_total_all", "food.meal")) == 0,
+				"same pantry exists empty before rescue; no berries or meals in any storage"):
+			finish()
+			return
 	var settings: Object = game.get("work_settings")
 	var scheduler: Object = game.get("scheduler")
 	var forage_key: String = game.call("_berry_key", chosen)
@@ -243,4 +265,52 @@ func run() -> void:
 		and str(scheduler.call("owner_of", forage_key)).is_empty() and str(scheduler.call("owner_of", food_key)).is_empty()
 		and (colony.call("cargo_of", id) as Dictionary).is_empty() and not bool(settings.get("emergency_foraging")),
 		"ordinary eating actually consumes just that berry, restores nutrition and leaves the global policy off")
+	if replenish and passed == total:
+		await replenish_pantry(colony, other_id, chosen, pantry, pantry_site)
 	finish()
+
+
+## Reuse the same bush, but require a new physical berry after the first was eaten.
+## The other resident arrives with empty hands and is not forced hungry.
+func replenish_pantry(colony: Object, id: String, bush: Vector2i, pantry: String, pantry_site: Vector2i) -> void:
+	var carrier: Node2D = game.call("_colonist_by_id", id)
+	if not await choose_actor(carrier, id):
+		return
+	var harvest := row_index(await open_site(bush), "carry_berry_harvest")
+	if not ck(harvest >= 0 and int(game.call("ground_item_count", bush, BERRY)) == 0
+			and (colony.call("cargo_of", id) as Dictionary).is_empty(),
+			"explicit harvest-to-carry is available after first berry was consumed"):
+		return
+	await click_row(harvest)
+	game.call("set_simulation_paused", false)
+	var load_count := 0
+	for frame in 1400:
+		var cargo: Dictionary = colony.call("cargo_of", id)
+		if str(cargo.get("item_type_id", "")) == BERRY:
+			load_count = int(cargo.get("count", 0))
+			if load_count > 0:
+				break
+		await process_frame
+	game.call("set_simulation_paused", true)
+	if not ck(load_count > 0 and int(colony.call("storage_total", pantry)) == 0,
+			"newly harvested berry cargo exists while the pantry is still empty"):
+		return
+	var deposit := row_index(await open_site(pantry_site), "store_carried_food")
+	if deposit < 0:
+		return
+	await click_row(deposit)
+	var entry: Vector2i = colony.call("building_interact_tile", pantry)
+	if not ck(str(carrier.get("work_kind")) == "store_carried_food"
+			and carrier.call("world_tile") != entry and int(colony.call("storage_total", pantry)) == 0,
+			"manual deposit dispatches a real walk rather than immediately crediting the pantry"):
+		return
+	game.call("set_simulation_paused", false)
+	for frame in 1400:
+		if int(colony.call("storage_total", pantry, BERRY)) == load_count:
+			break
+		await process_frame
+	game.call("set_simulation_paused", true)
+	ck(int(colony.call("storage_total", pantry, BERRY)) == load_count
+		and (colony.call("cargo_of", id) as Dictionary).is_empty()
+		and carrier.call("world_tile") == entry,
+		"same previously empty pantry receives the exact new berry cargo on arrival")
