@@ -62,8 +62,8 @@ func begin(removing: bool, farm: bool = false, stockpile: bool = false, trees: b
 		get_parent().show_toast(tr("Drag to clear timber priorities") if erase else tr("Drag over mature trees to prioritize timber"), 5.0)
 		return
 	if stockpiling:
-		get_parent().show_toast(tr("Drag to clear stockpile. Right click to cancel.") if erase
-			else tr("Drag to mark stockpile. Right click to cancel."), 5.0)
+		get_parent().show_toast(tr("Drag once to clear stockpile. Select the tool again for more. Right click to cancel.") if erase
+			else tr("Drag once to mark stockpile. Select the tool again for more. Right click to cancel."), 5.0)
 		return
 	if farming:
 		get_parent().show_toast(tr("Drag to remove growing zone") if erase else tr("Drag to mark growing zone"), 5.0)
@@ -146,7 +146,7 @@ func handle_event(event: InputEvent) -> bool:
 			elif erase:
 				get_parent().show_toast(tr("No stockpile tiles cleared. Drag over an existing stockpile."))
 			else:
-				get_parent().show_toast(tr("No new stockpile tiles. Drag over visible open ground that is not already marked."))
+				get_parent().show_toast(_stockpile_add_rejection())
 			cancel()
 			return true
 		var count: int = get_parent().mark_farm_rect(origin, cursor, erase) if farming else get_parent().mark_berry_rect(origin, cursor, erase)
@@ -158,6 +158,17 @@ func handle_event(event: InputEvent) -> bool:
 			get_parent().show_toast((tr("Bushes unmarked: %d") if erase else tr("Bushes marked: %d")) % count)
 		cancel()
 	return true
+
+
+# Only name a known single-tile reason. Never reveal designations in fog.
+func _stockpile_add_rejection() -> String:
+	if origin == cursor:
+		if get_parent().tile_state(origin) != Tiles.VISIBLE:
+			return tr("This tile is not visible. Move a resident closer before marking a stockpile.")
+		var settings: Object = get_parent().work_settings
+		if settings != null and settings.stockpile_tiles.has(origin):
+			return tr("This tile is already a stockpile. Choose Stockpile again and drag across unmarked ground.")
+	return tr("No new stockpile tiles. Drag over visible open ground that is not already marked.")
 
 
 func stockpile_paused_by_farm(tile: Vector2i) -> bool:
