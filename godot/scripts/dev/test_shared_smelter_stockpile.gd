@@ -107,6 +107,7 @@ func run() -> void:
 		return
 	game.call("set_work_priority", id, Settings.JOB_PRODUCTION, 2)
 	if (game.call("_production_candidates", ids) as Array).is_empty() \
+			and game.call("production_report", bench)[0].status == "waiting for input" \
 			and int(game.call("ground_item_count", ore_tile, raw)) == 2:
 		passed += 1
 	var marked_ore := int(game.call("mark_stockpile_rect", ore_tile, ore_tile, false))
@@ -119,9 +120,20 @@ func run() -> void:
 	game.call("_dispatch_pass")
 	if (game.call("_production_candidates", ids) as Array).is_empty() \
 			and str(scheduler.call("owner_of", pickup)) == owner \
+			and game.call("production_report", bench)[0].status == "waiting for input" \
 			and int(game.call("ground_item_count", ore_tile, raw)) == 2:
 		passed += 1
 	scheduler.call("release", pickup, owner)
+	# Check material availability before dispatch, without consuming or claiming it.
+	var before: Dictionary = game.call("work_dispatch_stats")
+	var claims: Dictionary = game.call("work_claims")
+	var readiness: Dictionary = game.call("production_report", bench)[0]
+	if readiness.status != "waiting for worker" or readiness.input_stored != 0 or readiness.input_free != 0 \
+			or before != game.call("work_dispatch_stats") or claims != game.call("work_claims") \
+			or int(game.call("ground_item_count", ore_tile, raw)) != 2:
+		print("UF_SHARED_SMELTER_BUFFER focused report disagrees with unreserved marked ground: %s" % str(readiness))
+		finish()
+		return
 	game.call("_dispatch_pass")
 	if str(scheduler.call("owner_of", pickup)) == id \
 			and str(scheduler.call("owner_of", "produce:" + bench)) == id:

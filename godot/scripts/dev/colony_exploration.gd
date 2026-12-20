@@ -15599,7 +15599,8 @@ func _named_iron_trip(order: Dictionary) -> Dictionary:
 	return _named_smelter_stockpile_trip(order, item, needed)
 
 
-func _smelter_stockpile_sources(destination: Vector2i, item: String, count: int) -> Array[Dictionary]:
+func _smelter_stockpile_sources(destination: Vector2i, item: String, count: int,
+		first_only: bool = false) -> Array[Dictionary]:
 	if work_settings == null or work_settings.stockpile_tiles.is_empty() or count <= 0:
 		return []
 	# Never poll historical stockpile tiles. Look only at visible marked cells
@@ -15615,6 +15616,8 @@ func _smelter_stockpile_sources(destination: Vector2i, item: String, count: int)
 					or _stockpile_rejects_nonwood(tile, item) or not _blueprint_ground_log_unclaimed(tile) \
 					or ground_item_count(tile, item) < count:
 				continue
+			if first_only:
+				return [{"tile": tile, "distance": distance}]
 			var insert_at := 0 if nearest.is_empty() or distance < nearest[0].distance else 1
 			nearest.insert(insert_at, {"tile": tile, "distance": distance})
 			if nearest.size() > 2:
@@ -16178,6 +16181,11 @@ func production_report(only_id: String = "") -> Array:
 				if supply.missing > 0:
 					available = _available_recipe_stock(input_item, input_count)
 				status = "waiting for worker" if supply.missing == 0 or available >= supply.missing else "waiting for input"
+				# Only a focused workshop report checks marked ground. The colony-wide
+				# HUD projection keeps its existing warehouse-only loop and cost.
+				if status == "waiting for input" and only_id == workshop and supply.carrier.is_empty() \
+						and _visible_marked_smelter_input_available(workshop, input_item, input_count):
+					status = "waiting for worker"
 		var row := {
 			"id": workshop,
 			"type": type_id,
@@ -16220,6 +16228,17 @@ func production_report(only_id: String = "") -> Array:
 				}
 		out.append(row)
 	return out
+
+
+## Uses the ordinary marked ore rule and claim check, but never offers work,
+## makes a route, edits a claim, or treats ground ore as warehouse inventory.
+func _visible_marked_smelter_input_available(workshop: String, item: String, count: int) -> bool:
+	if scheduler == null or not _is_zoned_smelting_recipe(workshop, item, count):
+		return false
+	var key := "produce:%s" % workshop
+	if int(_failed_targets.get(key, 0)) >= MAX_TARGET_FAILURES or str(scheduler.call("owner_of", key)) != "":
+		return false
+	return not _smelter_stockpile_sources(colony.call("building_interact_tile", workshop), item, count, true).is_empty()
 
 
 ## The colonist currently assigned to this work leg at a building, or "".
