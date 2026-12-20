@@ -138,8 +138,9 @@ func run() -> void:
 		await click(point, MOUSE_BUTTON_RIGHT)
 		var actual := rows(hud)
 		print("FOG ACTION ", expectation[0], ": ", actual)
-		ck(hud.context_menu_open() and hud.context_menu_actions().is_empty()
-			and actual.contains(expectation[1]), "visibility refusal remains explanation only")
+		var options: Array = hud.context_menu_actions()
+		ck(hud.context_menu_open() and options.size() == 1 and options[0].get("id") == "explore_frontier"
+			and actual.contains(expectation[1]), "unknown target offers only explicit exploration")
 		ck(actual.contains(expectation[2]) and actual.contains(expectation[3])
 			and actual.contains("Échap" if expectation[0] == "fr" else "Esc"),
 			"close popup, then right-click visible open ground")
