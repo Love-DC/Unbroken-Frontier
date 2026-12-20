@@ -92,13 +92,16 @@ func _bed(world: Node, colony: Object, slot: String, bin: String, path: String, 
 		return false
 	var status: Dictionary = world.call("architect_status")
 	_night_arch_diag(1, status, hud, "BuildButton")
-	if not bool(status.get("active", false)):
-		if not await _click_visible_hud_button(hud, "BuildButton"):
+	if not _night_arch_menu_active(world):
+		await _click_visible_hud_button(hud, "BuildButton")
+		if not await _wait(func(): return _night_arch_menu_active(world), 2):
 			await _key(KEY_B)
+			await _wait(func(): return _night_arch_menu_active(world), 2)
 	status = world.call("architect_status")
 	_night_arch_diag(2, status, hud, "Category_function")
-	if str(status.get("category", "")) != "function":
+	if _night_arch_menu_active(world) and str(status.get("category", "")) != "function":
 		await _click_visible_hud_button(hud, "Category_function")
+		await _wait(func(): return str((world.call("architect_status") as Dictionary).get("category", "")) == "function", 2)
 	status = world.call("architect_status")
 	_night_arch_diag(3, status, hud, "Building_" + BED)
 	var row := -1
@@ -107,7 +110,7 @@ func _bed(world: Node, colony: Object, slot: String, bin: String, path: String, 
 		if str(rows[i].get("type_id", "")) == BED:
 			row = i
 			break
-	if not _night_check(8, bool(status.get("active", false)) and row >= 0, "existing Architect bed entry"):
+	if not _night_check(8, _night_arch_menu_active(world) and row >= 0, "existing Architect bed entry"):
 		return false
 	if not await _click_visible_hud_button(hud, "Building_" + BED):
 		await ArchitectInput.choose(world, row, _key)
@@ -249,3 +252,8 @@ func _night_arch_diag(stage: int, status: Dictionary, hud: Node, name: String) -
 			flags |= 64
 			break
 	print("UF_FIRST_NIGHT_ARCH stage=", stage, " flags=", flags)
+
+
+func _night_arch_menu_active(world: Node) -> bool:
+	var status: Dictionary = world.call("architect_status")
+	return bool(status.get("active", false)) and str(status.get("state", "")) == "menu"
