@@ -525,7 +525,7 @@ Mature crops and manual planting continue.,Mature crops and manual planting cont
 "Recipe: %d %s -> %d %s","Recipe: %d %s -> %d %s","配方：%d %s → %d %s","配方：%d %s → %d %s","Recette : %d %s → %d %s"
 "Production: %s","Production: %s","生产：%s","生產：%s","Production : %s"
 "Right click to change the production order","Right click to change the production order","右键修改生产订单","右鍵修改生產訂單","Clic droit pour modifier l’ordre de production"
-"Enable production in Colonists / Work","Enable production in Colonists / Work","在「殖民者 / 工作」开启生产","在「殖民者 / 工作」開啟生產","Activez la production dans Colons / Travail"
+"Enable production in Colonists / Work","Select one resident, then right-click this workshop to open Production work. Or use Colonists / Work.","选中一名居民，再右键工坊打开生产分工。也可用「殖民者 / 工作」。","選中一名居民，再右鍵工坊開啟生產分工。也可用「殖民者 / 工作」。","Sélectionnez un colon, puis faites un clic droit sur cet atelier pour ouvrir ses tâches de production. Ou passez par Colons / Travail."
 Produce continuously,Produce continuously,持续生产,持續生產,Produire en continu
 Continuous order · %s,Continuous order · %s,持续单 · %s,持續單 · %s,Ordre continu · %s
 Resume batch,Resume batch,继续本批,繼續本批,Reprendre le lot
@@ -630,10 +630,12 @@ Zones,Zones,区域,區域,Zones
 Stockpile zone,Stockpile zone,储存区,儲存區,Zone de stockage
 Clear stockpile zone,Clear stockpile zone,清除储存区,清除儲存區,Effacer la zone de stockage
 Colonists with Hauling enabled bring logs and berries to marked ground.,Colonists with Hauling enabled bring logs and berries to marked ground.,启用搬运的殖民者会把原木和浆果送到标记的地面。,啟用搬運的殖民者會把原木和漿果送到標記的地面。,Les colons affectés au transport apportent les bûches et les baies dans la zone.
-Drag to clear stockpile. Right click to cancel.,Drag to clear stockpile. Right click to cancel.,拖动清除储存区。右键取消。,拖動清除儲存區。右鍵取消。,Glissez pour effacer la zone. Clic droit pour annuler.
-Drag to mark stockpile. Right click to cancel.,Drag to mark stockpile. Right click to cancel.,拖动划定储存区。右键取消。,拖動劃定儲存區。右鍵取消。,Glissez pour délimiter la zone. Clic droit pour annuler.
+Drag once to clear stockpile. Select the tool again for more. Right click to cancel.,Drag once to clear stockpile. Select the tool again for more. Right click to cancel.,拖一次清除储存区。继续清除请重新选工具。右键取消。,拖一次清除儲存區。繼續清除請重新選工具。右鍵取消。,Effacez une zone par glissement. Resélectionnez l’outil pour continuer. Clic droit pour annuler.
+Drag once to mark stockpile. Select the tool again for more. Right click to cancel.,Drag once to mark stockpile. Select the tool again for more. Right click to cancel.,拖一次划定储存区。继续划设请重新选工具。右键取消。,拖一次劃定儲存區。繼續劃設請重新選工具。右鍵取消。,Tracez une zone par glissement. Resélectionnez l’outil pour continuer. Clic droit pour annuler.
 Stockpile tiles changed: %d,Stockpile tiles changed: %d,已调整 %d 格储存区,已調整 %d 格儲存區,Cases de stockage modifiées : %d
 No new stockpile tiles. Drag over visible open ground that is not already marked.,No new stockpile tiles. Drag over visible open ground that is not already marked.,未新增储存格。请拖选可见且尚未标记的空地。,未新增儲存格。請拖選可見且尚未標記的空地。,Aucune nouvelle case de stockage. Glissez sur un sol libre visible et non marqué.
+This tile is already a stockpile. Choose Stockpile again and drag across unmarked ground.,This tile is already a stockpile. Choose Stockpile again and drag across unmarked ground.,这里已经是储存区。请重新选择储存区工具并拖选未标记的地面。,這裡已經是儲存區。請重新選擇儲存區工具並拖選未標記的地面。,Cette case est déjà une zone de stockage. Reprenez l’outil et glissez sur un sol non marqué.
+This tile is not visible. Move a resident closer before marking a stockpile.,This tile is not visible. Move a resident closer before marking a stockpile.,这格当前不可见。请先让殖民者靠近再划设储存区。,這格目前不可見。請先讓殖民者靠近再劃設儲存區。,Cette case n’est pas visible. Rapprochez un colon avant de tracer la zone.
 No stockpile tiles cleared. Drag over an existing stockpile.,No stockpile tiles cleared. Drag over an existing stockpile.,未清除储存格。请拖选已有的储存区。,未清除儲存格。請拖選已有的儲存區。,Aucune case de stockage effacée. Glissez sur une zone de stockage existante.
 Prioritize construction,Prioritize construction,优先建造,優先建造,Prioriser la construction
 Select one colonist to build,Select one colonist to build,请选择一名建造者,請選擇一名建造者,Sélectionnez un colon pour construire
@@ -966,3 +968,5 @@ Colony research focus this session: %s,Colony research focus this session: %s,�
 Maintain two cooked meals from meat,Maintain two cooked meals from meat,用肉维持两份熟食储备,用肉維持兩份熟食儲備,Maintenir deux repas cuisinés à base de viande
 Stop maintaining the meat meal reserve,Stop maintaining the meat meal reserve,停止维持肉餐储备,停止維持肉餐儲備,Cesser de maintenir la réserve de repas à la viande
 Woven Fence,Woven Fence,编织篱笆,編織籬笆,Clôture tressée
+Work progress %d%%,Work progress %d%%,工作进度 %d%%,工作進度 %d%%,Progression du travail %d%%
+"Priority: 0 off, 1 highest, 4 lowest","Priority: 0 off, 1 highest, 4 lowest","优先级：0 关闭，1 最高，4 最低","優先順序：0 關閉，1 最高，4 最低","Priorité : 0 désactivé, 1 maximale, 4 minimale"

@@ -24,7 +24,7 @@ func _initialize() -> void:
 			for coord in [Vector2i.ZERO, Vector2i(-1, -2), Vector2i(27, -33), Vector2i(-48, 41)]:
 				var chunk: Object = Generator.generate(coord, seed, {}, enabled)
 				var origin := Coords.chunk_to_world_origin(coord)
-				origins[Coords.chunk_key(coord)] = Generator.ecology_baseline(coord, seed, enabled)
+				origins[Coords.chunk_key(coord)] = Generator.generate_ecology_baseline(coord, seed, {}, enabled)
 				for i in Ecology.CELL_COUNT:
 					var tile := origin + Vector2i(i % Coords.CHUNK_SIZE, i / Coords.CHUNK_SIZE)
 					var observed := view.cell_at(tile, 20.0)
