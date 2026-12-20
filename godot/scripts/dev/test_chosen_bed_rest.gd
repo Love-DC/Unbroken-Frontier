@@ -10,6 +10,7 @@ extends SceneTree
 ##   --resolution 900x600 --fixed-fps 60 --path godot \
 ##   --script res://scripts/dev/test_chosen_bed_rest.gd
 const Fixture := preload("res://scenes/dev/production_test.tscn")
+const RestConfig := preload("res://scripts/world/rest_config.gd")
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 func _initialize() -> void:
 	run.call_deferred()
@@ -173,3 +174,52 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 			not b.get("is_resting") and not colony.call("should_rest", ids[1])
 			and b.get("work_source") != "chosen_bed_travel",
 			str([b.get("is_resting"), colony.call("energy_value", ids[1])]))
+
+		# A controlled late-night setup: do not force the wake state or clear
+		# the assignment. Let the ordinary simulation cross the wake threshold.
+		_controller.call("set_simulation_paused", true)
+		_controller.call("debug_set_food", str(ids[0]), 90.0)
+		_controller.call("debug_set_food", str(ids[1]), 90.0)
+		_controller.call("debug_set_energy", str(ids[0]), RestConfig.REST_END_THRESHOLD - 0.1)
+		_check("first resident still occupies the requested bed before waking",
+			a.get("is_resting") and a.call("world_tile") == dest)
+		_controller.call("set_simulation_paused", false)
+		for frame in 240:
+			await _wait_frames(1)
+			if not bool(a.get("is_resting")):
+				break
+		var woke := not bool(a.get("is_resting")) and float(colony.call("energy_value", ids[0])) >= RestConfig.REST_END_THRESHOLD - 0.05
+		_check("first resident wakes through the ordinary recovery threshold", woke)
+		if not woke:
+			return
+		# Use the normal player movement command to clear physical occupancy;
+		# moving a resident still asleep would hide a failure to wake.
+		_controller.call("select_colonist", 0)
+		var left := a.call("world_tile") != dest
+		if not left and bool(_controller.call("command_selected_move", ExplorationScript.tile_center_world(here))):
+			for frame in 360:
+				await _wait_frames(1)
+				if a.call("world_tile") != dest:
+					left = true
+					break
+		_check("awake first resident has left the bed tile", left)
+		if not left:
+			return
+		_controller.call("set_simulation_paused", true)
+		_controller.call("debug_set_energy", str(ids[1]), 60.0)
+		_controller.call("select_colonist", 1)
+		_focus(dest)
+		await _wait_frames(8)
+		await click(point(dest), MOUSE_BUTTON_RIGHT)
+		var reuse := item(hud)
+		_check("second resident is offered the released bed by the real context menu", reuse != null and reuse.is_visible_in_tree())
+		if reuse == null or not reuse.is_visible_in_tree():
+			return
+		await click(reuse.get_global_rect().get_center())
+		_controller.call("set_simulation_paused", false)
+		for frame in 600:
+			await _wait_frames(1)
+			if bool(b.get("is_resting")) and b.call("world_tile") == dest:
+				break
+		_check("second resident actually rests in the same released bed",
+			bool(b.get("is_resting")) and b.call("world_tile") == dest)
