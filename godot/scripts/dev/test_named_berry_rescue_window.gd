@@ -14,6 +14,9 @@ var passed := 0
 var replenish := false
 var save_replenished := false
 var after_first_night_witness := false
+var reserve_only := false
+var reserve_before := 0
+var reserve_meals := 0
 const OVERNIGHT_WITNESS := "user://first-night-bed-witness.json"
 
 
@@ -142,6 +145,9 @@ func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args == PackedStringArray(["--uf-overnight-recovery"]):
 		await overnight_recovery()
+		return
+	if args == PackedStringArray(["--uf-preventive-reserve"]):
+		await overnight_recovery(true)
 		return
 	if args == PackedStringArray(["--cold-replenishment"]):
 		await cold_replenishment()
@@ -293,6 +299,13 @@ func run() -> void:
 
 ## Reuse the same bush, but require a new physical berry after the first was eaten.
 ## The other resident arrives with empty hands and is not forced hungry.
+func unchanged_pantry(colony: Object, pantry: String) -> bool:
+	if reserve_only:
+		return int(colony.call("storage_total", pantry, BERRY)) == reserve_before \
+			and int(colony.call("storage_total", pantry, "food.meal")) == reserve_meals
+	return int(colony.call("storage_total", pantry)) == 0
+
+
 func replenish_pantry(colony: Object, id: String, bush: Vector2i, pantry: String, pantry_site: Vector2i) -> void:
 	var carrier: Node2D = game.call("_colonist_by_id", id)
 	if not await choose_actor(carrier, id):
@@ -320,8 +333,8 @@ func replenish_pantry(colony: Object, id: String, bush: Vector2i, pantry: String
 				break
 		await process_frame
 	game.call("set_simulation_paused", true)
-	if not ck(load_count > 0 and int(colony.call("storage_total", pantry)) == 0,
-			"newly harvested berry cargo exists while the pantry is still empty"):
+	if not ck(load_count > 0 and unchanged_pantry(colony, pantry),
+			"newly harvested berry cargo exists while pantry stock is unchanged"):
 		return
 	var deposit := row_index(await open_site(pantry_site), "store_carried_food")
 	if deposit < 0:
@@ -329,22 +342,23 @@ func replenish_pantry(colony: Object, id: String, bush: Vector2i, pantry: String
 	await click_row(deposit)
 	var entry: Vector2i = colony.call("building_interact_tile", pantry)
 	if not ck(str(carrier.get("work_kind")) == "store_carried_food"
-			and carrier.call("world_tile") != entry and int(colony.call("storage_total", pantry)) == 0,
+			and carrier.call("world_tile") != entry and unchanged_pantry(colony, pantry),
 			"manual deposit dispatches a real walk rather than immediately crediting the pantry"):
 		return
 	game.call("set_simulation_paused", false)
 	for frame in 1400:
-		if int(colony.call("storage_total", pantry, BERRY)) == load_count:
+		if int(colony.call("storage_total", pantry, BERRY)) == reserve_before + load_count:
 			break
 		await process_frame
 	game.call("set_simulation_paused", true)
-	ck(int(colony.call("storage_total", pantry, BERRY)) == load_count
+	ck(int(colony.call("storage_total", pantry, BERRY)) == reserve_before + load_count
 		and (colony.call("cargo_of", id) as Dictionary).is_empty()
-		and carrier.call("world_tile") == entry,
-		"same previously empty pantry receives the exact new berry cargo on arrival")
+		and carrier.call("world_tile") == entry \
+		and (not reserve_only or int(colony.call("storage_total", pantry, "food.meal")) == reserve_meals),
+		"same original pantry receives the exact new berry cargo on arrival")
 
 	if save_replenished and passed == total:
-		await write_replenishment(pantry, load_count)
+		await write_replenishment(pantry, reserve_before + load_count)
 
 
 ## F5 follows the same player save path as the independent first-meal test.
@@ -370,7 +384,9 @@ func write_replenishment(pantry: String, berries: int) -> void:
 	if not ck(witness != null and not pantry.is_empty() and berries > 0, "write private witness for clean Continue"):
 		return
 	var payload: Dictionary = {"slot": slot, "pantry": pantry, "berries": berries, "sha": saved_sha}
-	if after_first_night_witness:
+	if reserve_only:
+		payload["mode"] = "preventive_reserve"
+	elif after_first_night_witness:
 		payload["verified_first_night"] = true
 	witness.store_string(JSON.stringify(payload))
 	witness.close()
@@ -385,7 +401,7 @@ func cold_replenishment() -> void:
 			or int(data.get("berries", 0)) <= 0 or str(data.get("pantry", "")).is_empty():
 		quit(2)
 		return
-	var is_after_first_night: bool = data.get("verified_first_night", false) == true
+	var is_after_first_night: bool = data.get("verified_first_night", false) == true or data.get("mode", "") == "preventive_reserve"
 	if not exact_window(is_after_first_night) or (is_after_first_night and not FileAccess.file_exists(OVERNIGHT_WITNESS)):
 		quit(2)
 		return
@@ -461,7 +477,7 @@ func saved_berry_count(path: String, pantry: String) -> int:
 
 ## Same-day integration only. The predecessor owns this slot and can have a
 ## successful first night without having a subsequent food crisis.
-func overnight_recovery() -> void:
+func overnight_recovery(preventive: bool = false) -> void:
 	if not exact_window(true) or not FileAccess.file_exists(OVERNIGHT_WITNESS) \
 			or FileAccess.file_exists(RECOVERY_WITNESS):
 		quit(2)
@@ -512,6 +528,9 @@ func overnight_recovery() -> void:
 			and int(colony.call("storage_total", bin, "food.meal")) == int(raw.meals)
 			and FileAccess.get_sha256(path) == sha, "same original pantry, bed, resident and checkpoint"):
 		finish_overnight()
+		return
+	if preventive:
+		await preventive_reserve(colony, bin, resident)
 		return
 	# A bounded observation clarifies the current outcome only. Never change
 	# appetite, increase simulation speed, clear inventory or fabricate food.
@@ -591,3 +610,38 @@ func overnight_recovery() -> void:
 func finish_overnight() -> void:
 	print("UF_OVERNIGHT_RECOVERY passed=%d total=%d" % [passed, total])
 	quit(0 if passed == total and total == 11 else 1)
+
+
+func preventive_reserve(colony: Object, pantry: String, resident: String) -> void:
+	reserve_only = true
+	reserve_before = int(colony.call("storage_total", pantry, BERRY))
+	reserve_meals = int(colony.call("storage_total", pantry, "food.meal"))
+	var actor: Node2D = game.call("_colonist_by_id", resident)
+	if is_instance_valid(actor) and not bool(colony.call("should_seek_food", resident)) \
+			and (colony.call("cargo_of", resident) as Dictionary).is_empty() and await choose_actor(actor, resident):
+		var origin: Vector2i = actor.call("world_tile")
+		var chosen: Vector2i = origin
+		var found := false
+		for radius in range(1, 9):
+			for dx in range(-radius, radius + 1):
+				for dy in range(-radius, radius + 1):
+					if maxi(absi(dx), absi(dy)) != radius:
+						continue
+					var tile: Vector2i = origin + Vector2i(dx, dy)
+					var info: Dictionary = game.call("_forage_info", tile)
+					if bool(info.get("mature", false)) and float(info.get("biomass", 0)) >= 2.0 \
+							and int(game.call("ground_item_count", tile, BERRY)) == 0:
+						if row_index(await open_site(tile), "mark_existing_berry_farm") >= 0:
+							chosen = tile
+							found = true
+							break
+				if found:
+					break
+			if found:
+				break
+		if ck(found, "player finds a naturally ripe visible berry site for the reserve"):
+			save_replenished = true
+			var bin_tile: Vector2i = colony.call("building_origin", pantry)
+			await replenish_pantry(colony, resident, chosen, pantry, bin_tile)
+	print("UF_PREVENTIVE_RESERVE passed=%d total=%d" % [passed, total])
+	quit(0 if passed == total and total == 10 else 1)
