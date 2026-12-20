@@ -18,6 +18,7 @@ var priority_edges_probe := false
 var farm_overlap_probe := false
 var building_overlap_probe := false
 var occupied_rejection_probe := false
+var mixed_drag_probe := false
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -77,6 +78,9 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_STOCKPILE_ZONE passed=%d total=%d" % [passed, total])
+	if mixed_drag_probe:
+		quit(0 if passed == total and total == 10 else 1)
+		return
 	if occupied_rejection_probe:
 		quit(0 if passed == total and total == 16 else 1)
 		return
@@ -115,6 +119,7 @@ func run() -> void:
 	priority_edges_probe = "--priority-edges" in OS.get_cmdline_user_args()
 	farm_overlap_probe = "--farm-overlap" in OS.get_cmdline_user_args()
 	occupied_rejection_probe = "--occupied-rejection" in OS.get_cmdline_user_args()
+	mixed_drag_probe = "--mixed-drag" in OS.get_cmdline_user_args()
 	building_overlap_probe = occupied_rejection_probe or "--building-overlap" in OS.get_cmdline_user_args()
 	read_only = blocked_route_probe or dispatch_rules_probe or capacity_race_probe or "--read" in OS.get_cmdline_user_args()
 	if DisplayServer.get_name() != "X11" or Guard.exact_home("uf-stockpile-zone.") == "" \
@@ -287,6 +292,10 @@ func run() -> void:
 		if zone != sentinel:
 			break
 	if zone == sentinel:
+		finish()
+		return
+	if mixed_drag_probe:
+		await test_mixed_drag(settings, zone)
 		finish()
 		return
 	if not check(await choose_tool("MarkStockpile"), "Architect > Zones > Stockpile zone"):
@@ -559,6 +568,49 @@ func drag_tile(tile: Vector2i, other: Vector2i = Vector2i(32767, 32767)) -> void
 	Input.parse_input_event(up)
 	Input.flush_buffered_events()
 	await frames(3)
+
+## Use two normal single-shot drags: first over valid ground and a real blueprint,
+## then over distinct eligible ground after reselecting the Architect tool.
+func test_mixed_drag(settings: Object, occupied: Vector2i) -> void:
+	var valid: Array[Vector2i] = []
+	for offset in [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]:
+		var cell: Vector2i = occupied + offset
+		var at := point(World.tile_center_world(cell))
+		if not Rect2(520, 260, 205, 190).has_point(at) or ground_wood(cell) != 0 \
+				or int(game.call("tile_state", cell)) != World.VISIBLE \
+				or not bool(game.call("_stockpile_ground", cell)):
+			continue
+		await motion(at, at)
+		if not bool(game.call("_world_pointer_blocks_selection", at)):
+			valid.append(cell)
+	if not check(valid.size() >= 2, "two distinct visible, unblocked stockpile cells border the target"):
+		return
+	await key(KEY_B)
+	var row := await ArchitectInput.find_row(game, "wood_wall", key)
+	if row < 0:
+		return
+	await ArchitectInput.choose(game, row, key)
+	await click(point(World.tile_center_world(occupied)))
+	if not check(not (game.call("building_at", occupied) as Dictionary).is_empty()
+			and int(game.call("tile_state", occupied)) == World.VISIBLE
+			and settings.stockpile_tiles.is_empty(), "real wall blueprint occupies the unmarked visible endpoint"):
+		return
+	await key(KEY_B)
+	if not check(await choose_tool("MarkStockpile"), "first stockpile tool opens from Architect"):
+		return
+	await drag_tile(valid[0], occupied)
+	if not check(settings.stockpile_tiles.size() == 1 and settings.stockpile_tiles.has(valid[0])
+			and not settings.stockpile_tiles.has(occupied)
+			and game.call("toast_text") == tr("Stockpile tiles changed: %d") % 1,
+			"mixed mouse drag marks the empty cell only and reports one actual change"):
+		return
+	if not check(await choose_tool("MarkStockpile"), "reselecting Architect reopens the single-shot tool"):
+		return
+	await drag_tile(valid[1])
+	check(settings.stockpile_tiles.size() == 2 and settings.stockpile_tiles.has(valid[0])
+		and settings.stockpile_tiles.has(valid[1]) and not settings.stockpile_tiles.has(occupied),
+		"second real drag marks separate ground and keeps the blueprint unmarked")
+
 
 ## Optional controlled obstruction on a copy of the exact earlier cold save.
 ## The logs are natural. Only the enclosing test walls are fixture placements.
