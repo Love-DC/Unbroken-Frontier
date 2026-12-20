@@ -15,6 +15,7 @@ var replenish := false
 var save_replenished := false
 var after_first_night_witness := false
 var reserve_only := false
+var reserve_diagnostic := false
 var reserve_before := 0
 var reserve_meals := 0
 const OVERNIGHT_WITNESS := "user://first-night-bed-witness.json"
@@ -34,6 +35,8 @@ func ck(value: bool, label: String) -> bool:
 	if value:
 		passed += 1
 	print("NAMED_BERRY_RESCUE %s %s" % ["PASS" if value else "FAIL", label])
+	if reserve_diagnostic:
+		print("UF_PREVENTIVE_DIAG phase=%d result=%s" % [total, "pass" if value else "assertion"])
 	return value
 
 
@@ -147,6 +150,7 @@ func run() -> void:
 		await overnight_recovery()
 		return
 	if args == PackedStringArray(["--uf-preventive-reserve"]):
+		reserve_diagnostic = true
 		await overnight_recovery(true)
 		return
 	if args == PackedStringArray(["--cold-replenishment"]):
@@ -308,7 +312,7 @@ func unchanged_pantry(colony: Object, pantry: String) -> bool:
 
 func replenish_pantry(colony: Object, id: String, bush: Vector2i, pantry: String, pantry_site: Vector2i) -> void:
 	var carrier: Node2D = game.call("_colonist_by_id", id)
-	if not await choose_actor(carrier, id):
+	if not (reserve_only and str(game.call("selected_colonist_id")) == id) and not await choose_actor(carrier, id):
 		return
 	# Carry harvesting is a farm action. Convert the naturally growing source
 	# through the same RMB row a player uses; never set farm marks in the test.
@@ -480,6 +484,8 @@ func saved_berry_count(path: String, pantry: String) -> int:
 func overnight_recovery(preventive: bool = false) -> void:
 	if not exact_window(true) or not FileAccess.file_exists(OVERNIGHT_WITNESS) \
 			or FileAccess.file_exists(RECOVERY_WITNESS):
+		if preventive:
+			print("UF_PREVENTIVE_DIAG phase=0 result=refused")
 		quit(2)
 		return
 	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(OVERNIGHT_WITNESS))
@@ -617,8 +623,14 @@ func preventive_reserve(colony: Object, pantry: String, resident: String) -> voi
 	reserve_before = int(colony.call("storage_total", pantry, BERRY))
 	reserve_meals = int(colony.call("storage_total", pantry, "food.meal"))
 	var actor: Node2D = game.call("_colonist_by_id", resident)
+	var player_selected := false
 	if is_instance_valid(actor) and not bool(colony.call("should_seek_food", resident)) \
-			and (colony.call("cargo_of", resident) as Dictionary).is_empty() and await choose_actor(actor, resident):
+			and (colony.call("cargo_of", resident) as Dictionary).is_empty():
+		var card: Rect2 = hud.call("colonist_strip_button_rect", resident)
+		if card.has_area():
+			await mouse(card.get_center())
+			player_selected = str(game.call("selected_colonist_id")) == resident
+	if player_selected:
 		var origin: Vector2i = actor.call("world_tile")
 		var chosen: Vector2i = origin
 		var found := false
@@ -643,5 +655,7 @@ func preventive_reserve(colony: Object, pantry: String, resident: String) -> voi
 			save_replenished = true
 			var bin_tile: Vector2i = colony.call("building_origin", pantry)
 			await replenish_pantry(colony, resident, chosen, pantry, bin_tile)
+	else:
+		print("UF_PREVENTIVE_DIAG phase=4 result=actor")
 	print("UF_PREVENTIVE_RESERVE passed=%d total=%d" % [passed, total])
 	quit(0 if passed == total and total == 10 else 1)
