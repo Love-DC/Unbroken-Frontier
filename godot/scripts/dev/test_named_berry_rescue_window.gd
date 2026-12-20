@@ -13,6 +13,7 @@ var total := 0
 var passed := 0
 var replenish := false
 var save_replenished := false
+var after_first_night_witness := false
 const OVERNIGHT_WITNESS := "user://first-night-bed-witness.json"
 
 
@@ -112,16 +113,24 @@ func click_row(i: int) -> void:
 	await mouse((hud.call("context_menu_row_rect", i) as Rect2).get_center())
 
 
-func exact_window() -> bool:
+func exact_window(after_first_night: bool = false) -> bool:
 	if OS.get_name() != "Windows":
-		return DisplayServer.get_name() == "X11" and Guard.exact_home("uf-named-berry-rescue.") != ""
-	var home := OS.get_environment("APPDATA").replace("\\", "/").trim_suffix("/")
-	var requested := OS.get_environment("UF_CI_ISOLATED_PROFILE").replace("\\", "/").trim_suffix("/")
-	var app := ProjectSettings.globalize_path("user://").replace("\\", "/").trim_suffix("/")
-	return DisplayServer.get_name() == "Windows" and DisplayServer.window_get_size() == Vector2i(900, 600) \
-		and home.is_absolute_path() and home == home.simplify_path() \
-		and home.to_lower() == requested.to_lower() and home.get_file().begins_with("uf-named-berry-rescue-") \
-		and app.to_lower() == home.path_join("Godot/app_userdata/Unbroken Frontier").to_lower()
+		return not after_first_night and DisplayServer.get_name() == "X11" and Guard.exact_home("uf-named-berry-rescue.") != ""
+	var home: String = OS.get_environment("APPDATA").replace("\\", "/").trim_suffix("/")
+	var requested: String = OS.get_environment("UF_CI_ISOLATED_PROFILE").replace("\\", "/").trim_suffix("/")
+	var app: String = ProjectSettings.globalize_path("user://").replace("\\", "/").trim_suffix("/")
+	if DisplayServer.get_name() != "Windows" or DisplayServer.window_get_size() != Vector2i(900, 600) \
+			or not home.is_absolute_path() or home != home.simplify_path() \
+			or home.to_lower() != requested.to_lower() \
+			or app.to_lower() != home.path_join("Godot/app_userdata/Unbroken Frontier").to_lower():
+		return false
+	var profile_name: String = home.get_file()
+	if not after_first_night:
+		return profile_name.begins_with("uf-named-berry-rescue-")
+	var first_meal_profile: String = OS.get_environment("UF_CI_FIRST_MEAL_PROFILE").replace("\\", "/").trim_suffix("/")
+	var suffix: String = profile_name.trim_prefix("uf-ci-first-meal-")
+	return home.to_lower() == first_meal_profile.to_lower() \
+		and profile_name.begins_with("uf-ci-first-meal-") and suffix.length() == 32 and suffix.is_valid_hex_number(false)
 
 
 const Plant := preload("res://scripts/world/plant_types.gd")
@@ -360,17 +369,24 @@ func write_replenishment(pantry: String, berries: int) -> void:
 	var witness: FileAccess = FileAccess.open(RECOVERY_WITNESS, FileAccess.WRITE)
 	if not ck(witness != null and not pantry.is_empty() and berries > 0, "write private witness for clean Continue"):
 		return
-	witness.store_string(JSON.stringify({"slot": slot, "pantry": pantry, "berries": berries, "sha": saved_sha}))
+	var payload: Dictionary = {"slot": slot, "pantry": pantry, "berries": berries, "sha": saved_sha}
+	if after_first_night_witness:
+		payload["verified_first_night"] = true
+	witness.store_string(JSON.stringify(payload))
 	witness.close()
 
 
 func cold_replenishment() -> void:
-	if not exact_window() or not FileAccess.file_exists(RECOVERY_WITNESS):
+	if (not exact_window() and not exact_window(true)) or not FileAccess.file_exists(RECOVERY_WITNESS):
 		quit(2)
 		return
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(RECOVERY_WITNESS))
 	if not data is Dictionary or str(data.get("slot", "")) != "colony_1" \
 			or int(data.get("berries", 0)) <= 0 or str(data.get("pantry", "")).is_empty():
+		quit(2)
+		return
+	var is_after_first_night: bool = data.get("verified_first_night", false) == true
+	if not exact_window(is_after_first_night) or (is_after_first_night and not FileAccess.file_exists(OVERNIGHT_WITNESS)):
 		quit(2)
 		return
 	var pantry: String = str(data.get("pantry", ""))
@@ -446,7 +462,7 @@ func saved_berry_count(path: String, pantry: String) -> int:
 ## Same-day integration only. The predecessor owns this slot and can have a
 ## successful first night without having a subsequent food crisis.
 func overnight_recovery() -> void:
-	if not exact_window() or not FileAccess.file_exists(OVERNIGHT_WITNESS) \
+	if not exact_window(true) or not FileAccess.file_exists(OVERNIGHT_WITNESS) \
 			or FileAccess.file_exists(RECOVERY_WITNESS):
 		quit(2)
 		return
@@ -566,6 +582,7 @@ func overnight_recovery() -> void:
 			break
 	if not other.is_empty():
 		save_replenished = true
+		after_first_night_witness = true
 		var bin_tile: Vector2i = colony.call("building_origin", bin)
 		await replenish_pantry(colony, other, bush, bin, bin_tile)
 	finish_overnight()
