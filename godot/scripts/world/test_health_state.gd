@@ -94,7 +94,7 @@ func _initialize() -> void:
 	_check("controller health gate compiles", ControllerScript != null)
 	var old_locale: String = TranslationServer.get_locale()
 	TranslationServer.set_locale("zh_CN")
-	var visible_patient := {"kind": "colonist", "visible": true, "id": "Patient", "health": 37.0}
+	var visible_patient := {"kind": "colonist", "visible": true, "id": "Patient", "health": 37.0, "food": 100.0}
 	_check("visible patient inspection labels actual health", PlayerTextScript.inspection_lines(visible_patient).contains("健康 37%"))
 	visible_patient["visible"] = false
 	_check("hidden patient inspection conceals health", not PlayerTextScript.inspection_lines(visible_patient).contains("37%"))
