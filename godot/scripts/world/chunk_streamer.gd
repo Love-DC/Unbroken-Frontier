@@ -53,6 +53,7 @@ const CACHE_LIMIT: int = 256
 const ECOLOGY_BASELINE_CACHE_LIMIT: int = CACHE_LIMIT
 const MAX_CHUNK_GENERATIONS_PER_FRAME: int = 1
 const MAX_TILE_OPERATIONS_PER_FRAME: int = 1024
+const NEAR_APPLY_LOOKAHEAD: int = 32
 
 var _active: Dictionary = {}
 var _cached: Dictionary = {}
@@ -219,6 +220,8 @@ var _evicted_modified_unstaged: int = 0
 var _evicted_ecology_staged: int = 0
 var _evicted_unmodified: int = 0
 var _drain_enabled: bool = true
+# Each still-queued head erase yields to at most one ready near-camera apply.
+var _yielded_head_erase_key: String = ""
 ## Bumped on every provider rebind. Generation results that started before the
 ## rebind belong to the previous world and are discarded instead of applied.
 var _generation_epoch: int = 0
@@ -349,6 +352,7 @@ func rebind_disk_provider(provider: Object, generate_corruption: Variant = null,
 	var dropped_cached: int = _cached.size()
 	_ops.clear()
 	_queued_keys.clear()
+	_yielded_head_erase_key = ""
 	_cached.clear()
 	_cache_order.clear()
 	# The same seed and coordinates can have different species in the next
@@ -583,23 +587,61 @@ func _cancel_erase(key: String) -> Object:
 	return null
 
 
+## Only a camera-demand apply may bypass a contiguous prefix of erases.
+## Independent chunk keys own separate cells; never cross an older apply,
+## a dirty/partially consumed erase, or an erase for the candidate's key.
+func _next_view_op_index() -> int:
+	if _view == null or _camera == null or not _can_apply_chunk():
+		return 0
+	var head: Dictionary = _ops[0]
+	var head_key: String = str(head.get("key", ""))
+	if str(head.get("kind", "")) != "erase" or _yielded_head_erase_key == head_key:
+		return 0
+	var state: Dictionary = head.get("state", {})
+	if int(state.get("next", 0)) > 0:
+		return 0
+	var older_erases: Dictionary = {}
+	var center: Vector2i = _camera_chunk()
+	for i in range(mini(_ops.size(), NEAR_APPLY_LOOKAHEAD)):
+		var entry: Dictionary = _ops[i]
+		var key: String = str(entry.get("key", ""))
+		match str(entry.get("kind", "")):
+			"erase":
+				# Dirty erase must retain the existing save-staging order.
+				if _is_dirty(entry.get("data", null)):
+					return 0
+				older_erases[key] = true
+			"apply":
+				var coord: Vector2i = entry.get("coord", Vector2i.ZERO)
+				if not older_erases.has(key) and entry.get("data", null) != null \
+						and _in_radius(coord, center, LOAD_RADIUS):
+					return i
+				return 0
+			_:
+				return 0
+	return 0
+
+
 ## Process at most one queued operation per frame under the shared budget.
 func _drain_one_op() -> void:
 	if not _drain_enabled:
 		return
 	if _ops.is_empty():
 		return
-	var op: Dictionary = _ops[0]
-	var key: String = str(op.get("key", ""))
 	var remaining: int = MAX_TILE_OPERATIONS_PER_FRAME - _tile_ops_last_frame
 	if remaining <= 0:
 		return
+	var index: int = _next_view_op_index()
+	var op: Dictionary = _ops[index]
+	var key: String = str(op.get("key", ""))
 	var kind: String = str(op.get("kind", ""))
 	if kind == "apply":
 		if not _can_apply_chunk():
 			return
+		if index != 0:
+			_yielded_head_erase_key = str((_ops[0] as Dictionary).get("key", ""))
 		_apply_chunk(op.get("data", null), op.get("coord", Vector2i.ZERO), key)
-		_ops.remove_at(0)
+		_ops.remove_at(index)
 		_queued_keys.erase(key)
 		return
 	if kind == "erase":
@@ -611,6 +653,7 @@ func _drain_one_op() -> void:
 		if _view == null or int(state.get("next", 0)) >= int(state.get("total", 0)):
 			_finish_erase(op)
 			_ops.remove_at(0)
+			_yielded_head_erase_key = ""
 			_queued_keys.erase(key)
 		return
 	# Unknown entry: drop it so a malformed op cannot stall the whole queue.
