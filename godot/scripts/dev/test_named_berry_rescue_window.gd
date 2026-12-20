@@ -114,9 +114,10 @@ func open_site(tile: Vector2i, expected_building: String = "") -> Array:
 			return []
 		var target: Dictionary = game.call("context_target")
 		if expected_building.is_empty():
-			if target.get("kind", "") != "tile" or target.get("tile") != tile:
+			if str(target.get("kind", "")) not in ["plant", "tile"] or target.get("tile") != tile:
 				return []
-		elif target.get("kind", "") != "building" or str(target.get("id", "")) != expected_building:
+		elif target.get("kind", "") != "building" or str(target.get("id", "")) != expected_building \
+				or target.get("tile") != tile or not bool(target.get("visible", false)):
 			return []
 	return hud.call("context_menu_actions")
 
