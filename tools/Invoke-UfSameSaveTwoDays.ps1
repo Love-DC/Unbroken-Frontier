@@ -141,6 +141,40 @@ function Write-EatenDiagnostic([string]$Reason, [string]$ErrorLog) {
     if ($hits.Count -eq 1) { Write-Output ('UF_FIRST_MEAL_LAST_PASS {0}' -f $hits[0]) }
 }
 
+function Write-FirstNightDirectDiagnostic([string]$OutLog, [string]$ErrorLog) {
+    # Accept one literal per phase from its designated stream; never mirror
+    # lines, partial matches, path data, or general engine diagnostics.
+    $outLines = @(Get-Content -LiteralPath $OutLog -ErrorAction SilentlyContinue)
+    $errLines = @(Get-Content -LiteralPath $ErrorLog -ErrorAction SilentlyContinue)
+    foreach ($phase in 1..20) {
+        $pass = 'UF_FIRST_NIGHT_DIAG phase={0} result=pass' -f $phase
+        $failed = 'UF_FIRST_NIGHT_DIAG phase={0} result=assertion' -f $phase
+        $passCount = @($outLines | Where-Object { $_ -ceq $pass }).Count
+        $failCount = @($outLines | Where-Object { $_ -ceq $failed }).Count
+        if ($passCount -eq 1 -and $failCount -eq 0) { Write-Output $pass }
+        if ($passCount -eq 0 -and $failCount -eq 1) { Write-Output $failed }
+    }
+    foreach ($stage in 1..3) {
+        $matchesForStage = @(
+            foreach ($flags in 0..127) {
+                $known = 'UF_FIRST_NIGHT_ARCH stage={0} flags={1}' -f $stage, $flags
+                foreach ($line in $outLines) {
+                    if ($line -ceq $known) { $known }
+                }
+            }
+        )
+        if ($matchesForStage.Count -eq 1) { Write-Output $matchesForStage[0] }
+    }
+    $guard = 'UF_FIRST_NIGHT_DIAG phase=0 result=refused'
+    $witness = 'UF_FIRST_NIGHT_DIAG phase=0 result=invalid_witness'
+    $writeFailed = 'UF_FIRST_NIGHT_DIAG phase=21 result=write_failed'
+    $guardCount = @($errLines | Where-Object { $_ -ceq $guard }).Count
+    $witnessCount = @($errLines | Where-Object { $_ -ceq $witness }).Count
+    if ($guardCount -eq 1 -and $witnessCount -eq 0) { Write-Output $guard }
+    if ($guardCount -eq 0 -and $witnessCount -eq 1) { Write-Output $witness }
+    if (@($errLines | Where-Object { $_ -ceq $writeFailed }).Count -eq 1) { Write-Output $writeFailed }
+}
+
 function Invoke-Stage([string]$Id, [string]$Arguments, [int]$Seconds, [string]$Marker) {
     $stdout = Join-Path $scratch "$Id.out"
     $stderr = Join-Path $scratch "$Id.err"
@@ -168,7 +202,10 @@ function Invoke-Stage([string]$Id, [string]$Arguments, [int]$Seconds, [string]$M
             throw 'not passed'
         }
     } catch {
-        if ($Id -ceq 'first_night') { Write-FirstNightDiagnostic $reason $stdout }
+        if ($Id -ceq 'first_night') {
+            Write-FirstNightDiagnostic $reason $stdout
+            Write-FirstNightDirectDiagnostic $stdout $stderr
+        }
         if ($Id -ceq 'eaten') { Write-EatenDiagnostic $reason $stderr }
         Write-Output "UF_TWO_DAY $Id=false"
         throw 'Selected native stage did not pass.'
