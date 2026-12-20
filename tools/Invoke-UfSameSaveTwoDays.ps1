@@ -68,6 +68,7 @@ $oldAppData = $env:APPDATA
 $oldGuard = $env:UF_CI_FIRST_MEAL_PROFILE
 $oldIsolation = $env:UF_CI_ISOLATED_PROFILE
 $overnightObserved = $true
+$preventiveSiteObserved = $true
 
 function Read-Handoff([string]$WitnessName) {
     $path = Join-Path $app $WitnessName
@@ -238,6 +239,14 @@ function Invoke-Stage([string]$Id, [string]$Arguments, [int]$Seconds, [string]$M
             2 { 'refused' }
             default { 'other_exit' }
         }
+        if ($Id -ceq 'preventive_reserve' -and $p.ExitCode -eq 4) {
+            $phaseLines = @(Get-Content -LiteralPath $stdout)
+            if (@($phaseLines | Where-Object { $_ -ceq 'UF_PREVENTIVE_RESERVE_NO_SITE_OBSERVED' }).Count -eq 1 -and
+                @($phaseLines | Where-Object { $_ -ceq $Marker }).Count -eq 0) {
+                $script:preventiveSiteObserved = $false
+                return
+            }
+        }
         if ($Id -ceq 'overnight_recovery' -and $p.ExitCode -eq 3 -and
             @(Get-Content -LiteralPath $stdout | Where-Object { $_ -ceq 'UF_OVERNIGHT_RECOVERY_NOT_OBSERVED' }).Count -eq 1) {
             $script:overnightObserved = $false
@@ -301,6 +310,15 @@ try {
             Invoke-Stage 'preventive_reserve' "$rendered --script res://scripts/dev/test_named_berry_rescue_window.gd -- --uf-preventive-reserve" 180 'UF_PREVENTIVE_RESERVE passed=10 total=10'
         } else {
             Invoke-Stage 'overnight_recovery' "$rendered --script res://scripts/dev/test_named_berry_rescue_window.gd -- --uf-overnight-recovery" 180 'UF_OVERNIGHT_RECOVERY passed=11 total=11'
+        }
+        if (-not $preventiveSiteObserved) {
+            if ((Read-Handoff 'first-night-bed-witness.json') -cne $bedSha -or
+                (Test-Path -LiteralPath (Join-Path $app 'berry-recovery-witness.json'))) {
+                throw 'No-site observation changed the save or fabricated a witness.'
+            }
+            Write-Output 'UF_TWO_DAY preventive_reserve=no_site_observed'
+            Write-Output 'UF_TWO_DAY terminal=no_site_observed'
+            exit 4
         }
         if (-not $overnightObserved) {
             if ((Read-Handoff 'first-night-bed-witness.json') -cne $bedSha -or
