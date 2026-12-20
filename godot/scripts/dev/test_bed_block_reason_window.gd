@@ -58,7 +58,7 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_BED_BLOCK_REASON passed=%d total=%d" % [passed, total])
-	quit(0 if total == 5 and passed == total else 1)
+	quit(0 if total == 6 and passed == total else 1)
 
 
 func exact_home() -> bool:
@@ -107,6 +107,7 @@ func click_option(action: String, title_prefix: String, bed_id: String) -> bool:
 
 
 const OCCUPIED := "Another resident is using this bed"
+const RESTED := "This resident is well rested and does not need to rest yet"
 const HUNGRY := "This resident needs to eat before resting"
 
 func run() -> void:
@@ -151,6 +152,15 @@ func run() -> void:
 		finish()
 		return
 	game.call("select_colonist", 0)
+	colony.call("set_energy_value", id, 100.0)
+	colony.call("set_food_value", id, 100.0)
+	var hit_rested := await open_tile(origin, bed_id)
+	if not check(hit_rested and (hud.call("context_menu_notes") as Array).has(tr(RESTED))
+			and not has_action("rest_at_bed") and game.call("selected_colonist_id") == id,
+		"the exact bed menu explains sufficient energy without offering a rest trip"):
+		finish()
+		return
+	hud.call("close_context_menu")
 	colony.call("set_energy_value", id, 70.0)
 	colony.call("set_food_value", id, 0.0)
 	var hit_hungry := await open_tile(origin, bed_id)
@@ -181,7 +191,8 @@ func run() -> void:
 	var hit_dark := await open_tile(origin, "", true)
 	var hidden_notes: Array = hud.call("context_menu_notes")
 	var fog_ok: bool = hit_dark and game.call("tile_state", origin) != World.VISIBLE \
-		and not hidden_notes.has(OCCUPIED) and not hidden_notes.has(HUNGRY) and not has_action("rest_at_bed")
+		and not hidden_notes.has(OCCUPIED) and not hidden_notes.has(HUNGRY) \
+		and not hidden_notes.has(tr(RESTED)) and not has_action("rest_at_bed")
 	hud.call("close_context_menu")
 	fog.call("set_circle_radius", old_radius)
 	fog.call("refresh_visible")
