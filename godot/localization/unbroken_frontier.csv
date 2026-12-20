@@ -223,6 +223,7 @@ Work availability changed. Open the menu again.,Work availability changed. Open 
 %s can take automatic work again,%s can take automatic work again,%s已恢复接自动工作,%s已恢復接自動工作,%s peut reprendre les tâches automatiques
 %s will not take new automatic work this session,%s will not take new automatic work this session,%s在本次游戏中暂不再接新自动工作,%s在本次遊戲中暫不再接新自動工作,%s ne prendra plus de nouvelle tâche automatique pour cette session
 Resting,Resting,正在休息,正在休息,Se repose
+Resting on the ground,Resting on the ground,正在地面休息,正在地面休息,Se repose au sol
 mining,mining,采矿,採礦,extraction
 research,research,研究,研究,recherche
 chopping,chopping,砍伐,砍伐,abattage
