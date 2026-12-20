@@ -168,6 +168,8 @@ func _stockpile_add_rejection() -> String:
 		var settings: Object = get_parent().work_settings
 		if settings != null and settings.stockpile_tiles.has(origin):
 			return tr("This tile is already a stockpile. Choose Stockpile again and drag across unmarked ground.")
+		if not (get_parent().building_at(origin) as Dictionary).is_empty():
+			return tr("A building or blueprint occupies this tile. Mark empty ground instead.")
 	return tr("No new stockpile tiles. Drag over visible open ground that is not already marked.")
 
 

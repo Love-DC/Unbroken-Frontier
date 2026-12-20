@@ -17,6 +17,7 @@ var priority_probe := false
 var priority_edges_probe := false
 var farm_overlap_probe := false
 var building_overlap_probe := false
+var occupied_rejection_probe := false
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -76,6 +77,9 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_STOCKPILE_ZONE passed=%d total=%d" % [passed, total])
+	if occupied_rejection_probe:
+		quit(0 if passed == total and total == 16 else 1)
+		return
 	quit(0 if passed == total and total == (9 if capacity_race_probe else (10 if blocked_route_probe or dispatch_rules_probe else (4 if read_only else (18 if priority_edges_probe else (15 if priority_probe else (17 if farm_overlap_probe or building_overlap_probe else 14)))))) else 1)
 
 func point(world: Vector2) -> Vector2:
@@ -110,7 +114,8 @@ func run() -> void:
 	priority_probe = "--priority" in OS.get_cmdline_user_args()
 	priority_edges_probe = "--priority-edges" in OS.get_cmdline_user_args()
 	farm_overlap_probe = "--farm-overlap" in OS.get_cmdline_user_args()
-	building_overlap_probe = "--building-overlap" in OS.get_cmdline_user_args()
+	occupied_rejection_probe = "--occupied-rejection" in OS.get_cmdline_user_args()
+	building_overlap_probe = occupied_rejection_probe or "--building-overlap" in OS.get_cmdline_user_args()
 	read_only = blocked_route_probe or dispatch_rules_probe or capacity_race_probe or "--read" in OS.get_cmdline_user_args()
 	if DisplayServer.get_name() != "X11" or Guard.exact_home("uf-stockpile-zone.") == "" \
 			or DirAccess.dir_exists_absolute("user://saves") != read_only:
@@ -353,6 +358,22 @@ func run() -> void:
 			and bool(overlay.call("stockpile_paused_by_placement", zone)) and int(game.call("_stockpile_room", zone)) == 0,
 			"a mouse-placed wall footprint retains a visibly paused mark and prevents intake")
 		await key(KEY_B)
+		if occupied_rejection_probe:
+			if not await choose_tool("ClearStockpile"):
+				finish()
+				return
+			await drag_tile(zone)
+			var cleared := not settings.stockpile_tiles.has(zone)
+			if not await choose_tool("MarkStockpile"):
+				finish()
+				return
+			await drag_tile(zone)
+			check(cleared and settings.stockpile_tiles.is_empty()
+				and game.call("building_at", zone) == placed and game.call("tile_state", zone) == World.VISIBLE
+				and game.call("toast_text") == tr("A building or blueprint occupies this tile. Mark empty ground instead."),
+				"visible unmarked wall blueprint gives the occupancy reason and leaves the designation empty")
+			finish()
+			return
 		await chop_menu(zone)
 		var cancel_action := menu_action("demolish")
 		if cancel_action == null:
