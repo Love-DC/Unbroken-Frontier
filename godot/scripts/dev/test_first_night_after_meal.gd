@@ -222,20 +222,31 @@ func _night_check(phase: int, ok: bool, label: String) -> bool:
 
 
 func _click_visible_hud_button(hud: Node, name: String) -> bool:
+	# Dismissing the guide and pausing can move the toolbar on the next
+	# layout frame. Do not click from a single stale geometry sample.
+	var previous := Rect2()
+	for frame in range(12):
+		await process_frame
+		var rect := _night_visible_hud_rect(hud, name)
+		if rect.has_area() and previous.has_area() and rect.position.is_equal_approx(previous.position) \
+				and rect.size.is_equal_approx(previous.size):
+			await _click(rect.get_center())
+			return true
+		previous = rect
+	return false
+
+
+func _night_visible_hud_rect(hud: Node, name: String) -> Rect2:
 	var button := hud.find_child(name, true, false) as Button
 	if button == null or not button.is_visible_in_tree() or button.disabled:
-		return false
+		return Rect2()
 	var rect := button.get_global_rect()
 	var parent := button.get_parent()
 	while parent is Control:
 		if parent.clip_contents:
 			rect = rect.intersection(parent.get_global_rect())
 		parent = parent.get_parent()
-	rect = rect.intersection(root.get_visible_rect())
-	if not rect.has_area():
-		return false
-	await _click(rect.get_center())
-	return true
+	return rect.intersection(root.get_visible_rect())
 
 
 func _night_arch_diag(stage: int, status: Dictionary, hud: Node, name: String) -> void:
