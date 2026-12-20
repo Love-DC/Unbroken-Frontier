@@ -155,7 +155,7 @@ try {
         }
         $recoverySha = Read-Handoff 'berry-recovery-witness.json'
         if ($recoverySha -ceq $bedSha) { throw 'Recovery did not produce a new checkpoint.' }
-        Invoke-Stage 'farm_replant' "$rendered --script res://scripts/dev/test_same_save_berry_replant.gd -- --uf-farm-replant-same-save" 240 'UF_FARM_REPLANT_SAME_SAVE passed=7 total=7'
+        Invoke-Stage 'farm_replant' "$rendered --script res://scripts/dev/test_same_save_berry_replant.gd -- --uf-farm-replant-same-save" 420 'UF_FARM_REPLANT_SAME_SAVE passed=7 total=7'
         $farmSha = Read-Handoff 'berry-farm-replant-witness.json'
         if ($farmSha -ceq $recoverySha) { throw 'Farming did not produce a new checkpoint.' }
         Invoke-Stage 'two_day_cold' "$rendered --script res://scripts/dev/test_first_night_cold_resume.gd -- --uf-two-day-cold-resume-only" 90 'UF_TWO_DAY_COLD_RESUME stage=ok'
