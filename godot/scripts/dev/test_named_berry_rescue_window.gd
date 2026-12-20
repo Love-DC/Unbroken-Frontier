@@ -661,14 +661,29 @@ func preventive_reserve(colony: Object, pantry: String, resident: String) -> voi
 	reserve_only = true
 	reserve_before = int(colony.call("storage_total", pantry, BERRY))
 	reserve_meals = int(colony.call("storage_total", pantry, "food.meal"))
-	var actor: Node2D = game.call("_colonist_by_id", resident)
+	# The regular carry command needs a free pair of hands and an idle actor.
+	# Prefer the original resident, then select another through the real roster.
+	var candidates: Array[String] = [resident]
+	for id: Variant in game.call("_living_ids"):
+		if str(id) != resident:
+			candidates.append(str(id))
+	var actor: Node2D = null
 	var player_selected := false
-	if is_instance_valid(actor) and not bool(colony.call("should_seek_food", resident)) \
-			and (colony.call("cargo_of", resident) as Dictionary).is_empty():
-		var card: Rect2 = hud.call("colonist_strip_button_rect", resident)
-		if card.has_area():
-			await mouse(card.get_center())
-			player_selected = str(game.call("selected_colonist_id")) == resident
+	for candidate: String in candidates:
+		if bool(colony.call("should_seek_food", candidate)) or bool(game.call("_is_busy", candidate)) \
+				or not (colony.call("cargo_of", candidate) as Dictionary).is_empty():
+			continue
+		var candidate_actor: Node2D = game.call("_colonist_by_id", candidate)
+		var card: Rect2 = hud.call("colonist_strip_button_rect", candidate)
+		if not is_instance_valid(candidate_actor) or bool(candidate_actor.get("incapacitated")) or not card.has_area():
+			continue
+		await mouse(card.get_center())
+		if str(game.call("selected_colonist_id")) != candidate:
+			continue
+		resident = candidate
+		actor = candidate_actor
+		player_selected = true
+		break
 	if player_selected:
 		var scan: Dictionary = await scan_preventive_berries(actor)
 		if not bool(scan.found) and int(scan.eligible) == 0:
@@ -778,10 +793,16 @@ func scout_preventive_frontier(actor: Node2D, resident: String) -> String:
 				and int(actor.get("move_order_serial")) > serial and actor.get("path_goal_tile") == tile:
 			game.call("set_simulation_paused", false)
 			var deadline := Time.get_ticks_msec() + 25000
-			while Time.get_ticks_msec() < deadline and actor.call("world_tile") != tile:
+			# Entering the goal tile is earlier than completing movement to its center.
+			# Leave simulation running until the real move command releases the actor.
+			while Time.get_ticks_msec() < deadline:
+				if actor.call("world_tile") == tile and not bool(actor.get("has_move_target")):
+					break
 				await process_frame
 			game.call("set_simulation_paused", true)
-			return "arrived" if actor.call("world_tile") == tile else "move_not_arrived"
+			if actor.call("world_tile") != tile or bool(actor.get("has_move_target")):
+				return "move_not_arrived"
+			return "arrived"
 		if dispatches >= 3 or str(game.call("selected_colonist_id")) != resident:
 			break
 	return "move_no_candidate" if dispatches == 0 else "move_no_dispatch"
