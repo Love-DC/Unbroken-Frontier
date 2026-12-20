@@ -86,7 +86,7 @@ const GUIDE_STEPS: Array = [
 	{"id": "move", "action": "move", "title": "Look around and move",
 		"detail": "WASD / arrow keys pan, the wheel zooms. Right click open ground to move the selected colonist."},
 	{"id": "mine", "action": "mine", "title": "Mine visible ore",
-		"detail": "Right click visible ore and choose Mine from the menu. Trees are felled automatically by the chopping job."},
+		"detail": "Right-click visible ore and choose Mine. Tip: right-click a mature tree to assign chopping, or a ripe berry bush to mark it for harvest."},
 	{"id": "priority", "action": "priority", "title": "Set work priorities",
 		"detail": "0-4 sets mining priority, Shift+0-4 research. H and C toggle hauling and construction for the selected colonist."},
 	{"id": "blueprint", "action": "blueprint", "title": "Place a blueprint",
@@ -521,7 +521,7 @@ static func guide_detail(index: int) -> String:
 		return ""
 	match index:
 		1:
-			return _t("Move the camera with %s to pan (arrow keys also work); the wheel zooms. Right click open ground to move the selected colonist.") % _camera_pan_hint()
+			return _t("%s: pan; wheel: zoom. Right-click visible ground to move, or choose Explore toward here when offered.") % _camera_pan_hint()
 		3:
 			var digits: String = _digit_range_hint(0, 4)
 			return _t("%s sets mining priority; Shift+%s sets research priority. %s and %s toggle hauling and construction for the selected colonist.") % [
