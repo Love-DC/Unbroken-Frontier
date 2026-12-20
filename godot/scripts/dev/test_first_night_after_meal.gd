@@ -13,11 +13,12 @@ func _run() -> void:
 	if OS.get_cmdline_user_args() != PackedStringArray(["--uf-first-night-after-meal"]) \
 			or not isolated_rendered_profile() or DisplayServer.window_get_size() != Vector2i(900, 600) \
 			or not FileAccess.file_exists(EAT_WITNESS) or FileAccess.file_exists(NIGHT_WITNESS):
-		printerr("UF_FIRST_NIGHT_REFUSED")
+		printerr("UF_FIRST_NIGHT_DIAG phase=0 result=refused")
 		quit(2)
 		return
 	var source: Variant = JSON.parse_string(FileAccess.get_file_as_string(EAT_WITNESS))
 	if not source is Dictionary or str(source.get("slot", "")) != "colony_1":
+		printerr("UF_FIRST_NIGHT_DIAG phase=0 result=invalid_witness")
 		quit(2)
 		return
 	var slot := str(source.get("slot", ""))
@@ -25,12 +26,12 @@ func _run() -> void:
 	var meals := int(source.get("meals", -1))
 	var path := WorldSave.new(slot).save_path()
 	var baseline := FileAccess.get_sha256(path) if FileAccess.file_exists(path) else ""
-	if not _check(not bin.is_empty() and meals >= 0 and not baseline.is_empty() \
+	if not _night_check(1, not bin.is_empty() and meals >= 0 and not baseline.is_empty() \
 			and baseline == str(source.get("sha", "")) and _saved_item_count(path, bin, FOOD) == meals,
 			"exact earlier phase saved this pantry after eating"):
 		quit(1)
 		return
-	if not _check(change_scene_to_file(MENU) == OK, "formal menu opens"):
+	if not _night_check(2, change_scene_to_file(MENU) == OK, "formal menu opens"):
 		quit(1)
 		return
 	for frame in 18:
@@ -38,13 +39,13 @@ func _run() -> void:
 	if not await _click_new_colony_button("ColoniesButton") or not await _click_new_colony_button("Load_" + slot):
 		quit(1)
 		return
-	if not _check(await _wait(func(): return current_scene != null and current_scene.has_method("session_slot"), 45),
+	if not _night_check(3, await _wait(func(): return current_scene != null and current_scene.has_method("session_slot"), 45),
 			"normal Continue enters the earlier session"):
 		quit(1)
 		return
 	var world := current_scene
 	var colony: Object = world.call("colony_object")
-	if not _check(str(world.call("session_slot")) == slot and not bool(world.call("load_failed")) \
+	if not _night_check(4, str(world.call("session_slot")) == slot and not bool(world.call("load_failed")) \
 			and colony != null and bool(colony.call("is_complete", bin)) \
 			and int(colony.call("storage_total", bin, FOOD)) == meals and FileAccess.get_sha256(path) == baseline,
 			"same real pantry and its exact starting stock survive Continue"):
@@ -65,11 +66,11 @@ func _bed(world: Node, colony: Object, slot: String, bin: String, path: String, 
 	var hud := world.get_node("HUD")
 	hud.call("dismiss_guide")
 	var ids: Array = world.call("_living_ids")
-	if not _check(ids.size() == 2, "two original living founders"):
+	if not _night_check(5, ids.size() == 2, "two original living founders"):
 		return false
 	var resident := str(ids[0])
 	var actor: Node2D = world.call("_colonist_by_id", resident)
-	if not _check(is_instance_valid(actor), "original founder can be addressed"):
+	if not _night_check(6, is_instance_valid(actor), "original founder can be addressed"):
 		return false
 	var here: Vector2i = actor.call("world_tile")
 	var origin := Vector2i(32767, 32767)
@@ -87,23 +88,23 @@ func _bed(world: Node, colony: Object, slot: String, bin: String, path: String, 
 				break
 		if origin.x != 32767:
 			break
-	if not _check(origin.x != 32767, "visible legal bed footprint on the older save"):
+	if not _night_check(7, origin.x != 32767, "visible legal bed footprint on the older save"):
 		return false
 	await _key(KEY_B)
 	var row := await ArchitectInput.find_row(world, BED, _key)
-	if not _check(row >= 0, "existing Architect bed entry"):
+	if not _night_check(8, row >= 0, "existing Architect bed entry"):
 		return false
 	await ArchitectInput.choose(world, row, _key)
 	await _center(world, origin)
 	await _click(_point(origin))
 	var state: Dictionary = world.call("architect_status")
 	var bed := str(state.get("last_placed_id", ""))
-	if not _check(not bed.is_empty() and world.call("building_record", bed).get("type") == BED \
+	if not _night_check(9, not bed.is_empty() and world.call("building_record", bed).get("type") == BED \
 			and world.call("building_state_of", bed) == "blueprint", "actual pointer places a bed blueprint"):
 		return false
 	var bill: Dictionary = world.call("building_bill", bed)
 	var logs := int(bill.get("wood.log", 0))
-	if not _check(logs > 0 and int((colony.call("delivered_of", bed) as Dictionary).get("wood.log", 0)) == 0,
+	if not _night_check(10, logs > 0 and int((colony.call("delivered_of", bed) as Dictionary).get("wood.log", 0)) == 0,
 			"new blueprint starts with a real unsupplied wood bill"):
 		return false
 	await _key(KEY_B)
@@ -114,16 +115,16 @@ func _bed(world: Node, colony: Object, slot: String, bin: String, path: String, 
 			world.call("set_work_priority", str(id), job, 3 if job == "chopping" else 1)
 	var fast: Rect2 = hud.call("time_control_button_rect", "3x")
 	var pause: Rect2 = hud.call("time_control_button_rect", "pause")
-	if not _check(fast.has_area() and pause.has_area(), "normal speed and pause controls"):
+	if not _night_check(11, fast.has_area() and pause.has_area(), "normal speed and pause controls"):
 		return false
 	await _click(fast.get_center())
 	if bool(world.call("is_simulation_paused")):
 		await _click(pause.get_center())
-	if not _check(not bool(world.call("is_simulation_paused")) \
+	if not _night_check(12, not bool(world.call("is_simulation_paused")) \
 			and is_equal_approx(float(world.call("player_simulation_speed")), 3.0),
 			"player 3x only during actual chopping, hauling and construction"):
 		return false
-	if not _check(await _wait(func(): return bool(world.call("is_building_complete", bed)), 180) \
+	if not _night_check(13, await _wait(func(): return bool(world.call("is_building_complete", bed)), 180) \
 			and int((colony.call("delivered_of", bed) as Dictionary).get("wood.log", 0)) == logs,
 			"real timber delivery builds the exact bed"):
 		return false
@@ -136,10 +137,10 @@ func _bed(world: Node, colony: Object, slot: String, bin: String, path: String, 
 	colony.call("set_food_value", resident, 90.0)
 	colony.call("set_energy_value", resident, 60.0)
 	var card: Rect2 = hud.call("colonist_strip_button_rect", resident)
-	if not _check(card.has_area(), "actual founder card in the HUD"):
+	if not _night_check(14, card.has_area(), "actual founder card in the HUD"):
 		return false
 	await _click(card.get_center())
-	if not _check(str(world.call("selected_colonist_id")) == resident, "real pointer selects the resting founder"):
+	if not _night_check(15, str(world.call("selected_colonist_id")) == resident, "real pointer selects the resting founder"):
 		return false
 	await _center(world, origin)
 	var offer: Dictionary = {}
@@ -157,16 +158,16 @@ func _bed(world: Node, colony: Object, slot: String, bin: String, path: String, 
 		if rest_row >= 0:
 			break
 		hud.call("close_context_menu")
-	if not _check(rest_row >= 0 and str(offer.get("offered_bed", "")) == bed \
+	if not _night_check(16, rest_row >= 0 and str(offer.get("offered_bed", "")) == bed \
 			and str(offer.get("offered_bed_actor", "")) == resident, "pointer offers this completed bed to this founder"):
 		return false
 	await _click((hud.call("context_menu_row_rect", rest_row) as Rect2).get_center())
 	world.call("set_simulation_paused", false)
-	if not _check(await _wait(func(): return bool(actor.get("is_resting")) and actor.call("world_tile") == origin, 75),
+	if not _night_check(17, await _wait(func(): return bool(actor.get("is_resting")) and actor.call("world_tile") == origin, 75),
 			"founder walks normally and sleeps on the newly built bed"):
 		return false
 	var at_bed := float(colony.call("energy_value", resident))
-	if not _check(await _wait(func(): return float(colony.call("energy_value", resident)) > at_bed \
+	if not _night_check(18, await _wait(func(): return float(colony.call("energy_value", resident)) > at_bed \
 			and bool(actor.get("is_resting")) and actor.call("world_tile") == origin, 12),
 			"real resting in the built bed restores energy"):
 		return false
@@ -176,20 +177,26 @@ func _bed(world: Node, colony: Object, slot: String, bin: String, path: String, 
 	# but let normal timed simulation make the actual final wake decision.
 	colony.call("set_energy_value", resident, RestRules.REST_END_THRESHOLD - 0.1)
 	world.call("set_simulation_paused", false)
-	if not _check(await _wait(func(): return not bool(actor.get("is_resting")) \
+	if not _night_check(19, await _wait(func(): return not bool(actor.get("is_resting")) \
 			and bool(colony.call("should_end_rest", resident)), 20),
 			"ordinary simulation wakes the same founder at the true threshold"):
 		return false
 	world.call("set_simulation_paused", true)
 	await _key(KEY_F5)
-	if not _check(await _wait(func(): return _same_slot_saved(world, slot, path, baseline), 20),
+	if not _night_check(20, await _wait(func(): return _same_slot_saved(world, slot, path, baseline), 20),
 			"real F5 writes the same slot after natural wake"):
 		return false
 	var after_meals := int(colony.call("storage_total", bin, FOOD))
 	var checkpoint := FileAccess.open(NIGHT_WITNESS, FileAccess.WRITE)
 	if checkpoint == null:
+		printerr("UF_FIRST_NIGHT_DIAG phase=21 result=write_failed")
 		return false
 	checkpoint.store_string(JSON.stringify({"slot": slot, "bin": bin, "meals": after_meals, "bed": bed, \
 		"resident": resident, "sha": FileAccess.get_sha256(path)}))
 	checkpoint.close()
 	return true
+
+
+func _night_check(phase: int, ok: bool, label: String) -> bool:
+	print("UF_FIRST_NIGHT_DIAG phase=", phase, " result=", "pass" if ok else "assertion")
+	return _check(ok, label)
