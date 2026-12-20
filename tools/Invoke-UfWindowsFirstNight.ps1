@@ -7,6 +7,33 @@ $profileDir = $null
 $oldAppData = $env:APPDATA
 $oldIsolation = $env:UF_CI_ISOLATED_PROFILE
 
+function Write-FixedBedDetail($stdout, $stderr) {
+  if ($stage -cne 'bed_window') { return }
+  $logs = @(@($stdout, $stderr) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
+  if ($logs.Count -eq 0) { return }
+  $reason = 'unknown'
+  if (Select-String -LiteralPath $logs -Pattern '^UF_BED_ACTION_REFUSED:' -Quiet -ErrorAction SilentlyContinue) {
+    $reason = 'profile_refused'
+  } elseif (Select-String -LiteralPath $logs -Pattern '^SCRIPT ERROR: Parse Error:' -Quiet -ErrorAction SilentlyContinue) {
+    $reason = 'script_parse'
+  }
+  $matchesInFixture = @(Select-String -LiteralPath $stdout -Pattern '^\[(PASS|FAIL)\] ' -ErrorAction SilentlyContinue)
+  $passed = 0
+  $firstFailed = 0
+  $total = 0
+  foreach ($hit in $matchesInFixture | Select-Object -First 24) {
+    $total++
+    if ($hit.Matches[0].Groups[1].Value -ceq 'PASS') {
+      $passed++
+    } elseif ($firstFailed -eq 0) {
+      $firstFailed = $total
+    }
+  }
+  if ($reason -ceq 'unknown' -and $firstFailed -gt 0) { $reason = 'assertion' }
+  if ($reason -ceq 'unknown' -and $total -gt 0 -and $total -lt 23) { $reason = 'incomplete' }
+  Write-Host "UF_PRIVATE_BED_DETAIL reason=$reason passed=$passed total=$total first_failed=$firstFailed"
+}
+
 function Invoke-BedPhase($arguments, $seconds, $marker) {
   $stdout = Join-Path $work "$stage.stdout"
   $stderr = Join-Path $work "$stage.stderr"
@@ -15,13 +42,18 @@ function Invoke-BedPhase($arguments, $seconds, $marker) {
   $script:kind = 'timeout'
   if (-not $process.WaitForExit($seconds * 1000)) {
     try { $process.Kill($true) } catch { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
+    Write-FixedBedDetail $stdout $stderr
     throw 'phase timeout'
   }
   $process.Refresh()
   $script:kind = 'nonzero'
-  if ($process.ExitCode -ne 0) { throw 'phase failed' }
+  if ($process.ExitCode -ne 0) {
+    Write-FixedBedDetail $stdout $stderr
+    throw 'phase failed'
+  }
   $script:kind = 'missing_marker'
   if ($marker -and -not (Select-String -LiteralPath $stdout -Pattern $marker -Quiet)) {
+    Write-FixedBedDetail $stdout $stderr
     throw 'missing marker'
   }
 }
