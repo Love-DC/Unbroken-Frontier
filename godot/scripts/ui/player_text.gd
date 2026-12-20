@@ -853,6 +853,8 @@ static func inspection_lines(target: Dictionary) -> String:
 	match kind:
 		"colonist":
 			lines.append(_t("Colonist: %s") % str(target.get("id", "")))
+			if target.has("health"):
+				lines.append(_t("Health %d%%") % int(round(float(target["health"]))))
 			var recovery := _recovery_hint(target)
 			if recovery != "":
 				if bool(target.get("can_reenable_emergency_forage", false)):
