@@ -217,6 +217,11 @@ Looking for food,Looking for food,正在寻找食物,正在尋找食物,Recherch
 berry target was lost,berry target was lost,浆果目标已失效,漿果目標已失效,cible de baies perdue
 ate berries,ate berries,吃了浆果,吃了漿果,a mangé des baies
 Energy %d%%,Energy %d%%,精力 %d%%,精力 %d%%,Énergie %d%%
+Return to automatic work,Return to automatic work,恢复自动工作,恢復自動工作,Reprendre le travail automatique
+"Finish this job, then go off duty","Finish this job, then go off duty",做完当前工作后休班,做完當前工作後休班,Terminer le travail en cours puis se mettre en pause
+Work availability changed. Open the menu again.,Work availability changed. Open the menu again.,工作可用状态已变化。请重新打开菜单。,工作可用狀態已變更。請重新開啟選單。,La disponibilité a changé. Rouvrez le menu.
+%s can take automatic work again,%s can take automatic work again,%s已恢复接自动工作,%s已恢復接自動工作,%s peut reprendre les tâches automatiques
+%s will not take new automatic work this session,%s will not take new automatic work this session,%s在本次游戏中暂不再接新自动工作,%s在本次遊戲中暫不再接新自動工作,%s ne prendra plus de nouvelle tâche automatique pour cette session
 Resting,Resting,正在休息,正在休息,Se repose
 mining,mining,采矿,採礦,extraction
 research,research,研究,研究,recherche

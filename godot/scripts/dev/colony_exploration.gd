@@ -322,6 +322,8 @@ var scheduler: Object = null
 ## colonist stable id -> {"key": target key, "job": job id}. Runtime only; never
 ## persisted, because an unfinished assignment must not survive a load.
 var _auto_assignments: Dictionary = {}
+# A player availability choice for this session only; never saved.
+var _off_duty_workers: Dictionary = {}
 ## colonist stable id -> target key held by a *manual* order. Manual work goes
 ## through the same reservation table as the scheduler, so the automatic pass
 ## cannot hand the same ore tile or tech to somebody else while the player is
@@ -723,6 +725,7 @@ func _enter_load_failure(error: String) -> void:
 	if scheduler != null:
 		scheduler.call("reset")
 	_auto_assignments.clear()
+	_off_duty_workers.clear()
 	_manual_claims.clear()
 	_manual_farm_seed_fetches.clear()
 	_manual_carry_harvest.clear()
@@ -1327,6 +1330,7 @@ func _reset_runtime_work_state() -> void:
 	if scheduler != null:
 		scheduler.call("reset")
 	_auto_assignments.clear()
+	_off_duty_workers.clear()
 	_manual_claims.clear()
 	_manual_next_chop.clear()
 	_manual_farm_seed_fetches.clear()
@@ -3839,6 +3843,11 @@ func _stationed_for_safety(id: String, reconcile_shelter: bool) -> bool:
 	return not reconcile_shelter or not _valid_shelter_order(actor).is_empty()
 
 
+func _accepts_ordinary_automatic_work(id: String, reconcile_shelter: bool) -> bool:
+	# Dispatch must still process any stale shelter state before this opt-out.
+	return not _stationed_for_safety(id, reconcile_shelter) and not _off_duty_workers.has(id)
+
+
 func _dispatch_pass() -> void:
 	if _load_failed or work_settings == null or scheduler == null:
 		return
@@ -3849,7 +3858,7 @@ func _dispatch_pass() -> void:
 		var id: String = str(id_value)
 		if colony.has_method("is_alive") and not bool(colony.call("is_alive", id)):
 			continue
-		if _stationed_for_safety(id, true):
+		if not _accepts_ordinary_automatic_work(id, true):
 			continue
 		ids.append(id)
 	var duplicates: Array = duplicate_stable_ids()
@@ -8951,6 +8960,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		actions.append({"id": "stockpile_to_farm", "label": tr("Convert empty storage square to berry field")})
 	if kind == "colonist":
 		var resident := str(target.get("id", ""))
+		var duty := _automatic_duty_offer(resident)
+		if not duty.is_empty():
+			var duty_label := tr("Return to automatic work") if bool(duty.off_duty) \
+				else tr("Finish this job, then go off duty")
+			actions.append({"id": "toggle_automatic_duty", "label": duty_label, "offer": duty})
 		var shelter_end := _shelter_release_offer(resident)
 		if not shelter_end.is_empty():
 			actions.append({"id": "release_shelter", "offer": shelter_end, "label": tr("End indoor shelter order")})
@@ -10143,6 +10157,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_wood_stockpile_mode"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "guard_until_clear":
 			_context_target["offered_guard_until_clear"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "toggle_automatic_duty":
+			_context_target["offered_automatic_duty"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "drop_own_carried_stack":
 			_context_target["offered_carried_drop"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "bed_reassign_preference":
@@ -10546,6 +10562,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		if shown_one.is_empty() or shown_one != _carried_one_drop_offer(str(shown_one.get("resident", ""))):
 			return {"ok": false, "error": tr("Carried stack changed. Open the menu again.")}
 		return drop_cargo_for(str(shown_one.resident), shown_one.tile, true, 1)
+	if action_id == "toggle_automatic_duty":
+		return _execute_toggle_automatic_duty()
 	if action_id == "drop_own_carried_stack":
 		var shown: Dictionary = _context_target.get("offered_carried_drop", {})
 		_context_target = {}
@@ -14730,6 +14748,33 @@ func command_selected_pickup(world_tile: Vector2i, exact_cooked_meal: bool = fal
 	return {"ok": true, "error": ""}
 
 
+func _automatic_duty_offer(resident: String) -> Dictionary:
+	if colony == null or resident.is_empty() or selected_colonist_ids() != [resident]:
+		return {}
+	var actor := _colonist_by_id(resident)
+	if not _can_world_select(actor) or bool(actor.get("incapacitated")) \
+			or tile_state(actor.call("world_tile")) != ExplorationScript.VISIBLE:
+		return {}
+	return {"resident": resident, "off_duty": _off_duty_workers.has(resident)}
+
+
+func _execute_toggle_automatic_duty() -> Dictionary:
+	var shown: Dictionary = _context_target.get("offered_automatic_duty", {})
+	_context_target = {}
+	if shown.is_empty() or shown != _automatic_duty_offer(str(shown.get("resident", ""))):
+		return {"ok": false, "error": tr("Work availability changed. Open the menu again.")}
+	var resident := str(shown.resident)
+	# No stop, reassignment, priority edit or needs rule: only the ordinary
+	# dispatcher ignores their ID on later passes.
+	if bool(shown.off_duty):
+		_off_duty_workers.erase(resident)
+		show_toast(tr("%s can take automatic work again") % _resident_display_name(resident))
+	else:
+		_off_duty_workers[resident] = true
+		show_toast(tr("%s will not take new automatic work this session") % _resident_display_name(resident))
+	return {"ok": true, "error": ""}
+
+
 ## Snapshot a visible, sole selection's exact stack for an explicit menu choice.
 ## The transfer itself is still the existing keyboard action.
 func _carried_drop_offer(resident: String) -> Dictionary:
@@ -16257,7 +16302,7 @@ func production_report(only_id: String = "") -> Array:
 				# Only the shortfall must be available in storage. Keep cargo
 				# out of both warehouse counts and leave routes to dispatch.
 				if not checked_residents:
-					residents = _living_ids().filter(func(id: String): return not _stationed_for_safety(id, false))
+					residents = _living_ids().filter(func(id: String): return _accepts_ordinary_automatic_work(id, false))
 					checked_residents = true
 				var supply := ProductionInput.choose_carrier(colony, work_settings, residents,
 					input_item, input_count, _auto_assignments)
