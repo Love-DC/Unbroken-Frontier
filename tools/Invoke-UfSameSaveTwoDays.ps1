@@ -204,7 +204,7 @@ function Write-PreventiveReserveDiagnostic([string]$Reason, [string]$OutLog) {
     )
     $lines = @(Get-Content -LiteralPath $OutLog -ErrorAction SilentlyContinue)
     $causes = @(
-        foreach ($cause in @('pointer','no_site','move_no_candidate','move_no_dispatch','move_not_arrived')) {
+        foreach ($cause in @('pointer','no_site','move_no_candidate','move_no_dispatch','move_not_arrived','actor','pantry_changed')) {
             $known = 'UF_PREVENTIVE_DIAG phase=4 result={0}' -f $cause
             foreach ($line in $lines) {
                 if ($line -ceq $known) { $known }
