@@ -10,9 +10,9 @@ class PreviousState:
 	var copies := 0
 
 	func mark_visible(tile: Vector2i, terrain: int, ore: Variant = null, plant_code: int = -1,
-			fauna_code: int = -1) -> void:
+			fauna_code: int = -1) -> bool:
 		if not _allows_observation(tile):
-			return
+			return false
 		var k: String = key(tile)
 		_visible[k] = true
 		var previous: Variant = _cells.get(k)
@@ -40,6 +40,7 @@ class PreviousState:
 			else:
 				_ore_tiles.erase(k)
 		_cells[k] = cell
+		return previous == null
 	
 var game: Node
 var total := 0

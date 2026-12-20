@@ -1197,6 +1197,9 @@ static func _local_food(data: Object, pos: Vector2i, species: int, ctx: Dictiona
 		slice_time: float = -1.0) -> float:
 	var radius: int = TypesScript.birth_food_radius(species)
 	var bite: float = TypesScript.bite_biomass(species)
+	var survey: Callable = ctx.get("_timed_food_total", Callable())
+	if slice_time >= 0.0 and survey.is_valid():
+		return survey.call(pos, radius, slice_time, bite)
 	var total: float = 0.0
 	for dy in range(-radius, radius + 1):
 		for dx in range(-radius, radius + 1):

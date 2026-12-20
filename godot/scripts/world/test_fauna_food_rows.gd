@@ -134,6 +134,14 @@ func _initialize() -> void:
 					var expected := int(not cell.is_empty() and not cell.corrupted and cell.species != Plants.NONE and cell.biomass >= bite)
 					different += int(mask[x] != expected)
 					checked += 1
+		var original := {"plant_at_at_time": reference._fauna_plant_at_at_time.bind(reference._active[key], key, OWNER)}
+		var survey := {"_timed_food_total": fast._fauna_food_total.bind(fast._active[key], key, OWNER)}
+		for y in range(-34, 3):
+			for x in range(-35, 4, 3):
+				var tile := Vector2i(x, y)
+				var expected := Fauna._local_food(null, tile, Animals.HERBIVORE, original, at)
+				var observed_total := Fauna._local_food(null, tile, Animals.HERBIVORE, survey, at)
+				different += int(expected != observed_total)
 	for data: Chunk in fast._active.values():
 		var actual: Chunk = fast._fauna_history_by_chunk[key].view.snapshot(data.coord)
 		var expected: Chunk = reference._fauna_history_by_chunk[key].view.snapshot(data.coord)

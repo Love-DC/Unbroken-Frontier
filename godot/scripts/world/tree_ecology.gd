@@ -75,23 +75,24 @@ static func baseline_growth(wx: int, wy: int, seed: int, noise: FastNoiseLite) -
 static func fill_chunk(data: Object, seed: int) -> void:
 	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
 	var noise := distribution_noise(seed)
-	for ly in CHUNK_SIZE:
-		for lx in CHUNK_SIZE:
-			var idx: int = ly * CHUNK_SIZE + lx
-			clear_tree(data, idx)
-			if int(data.corruption[idx]) != 0:
-				continue
-			if int(data.tiles[idx]) != TypesScript.TERRAIN_FOREST:
-				continue
-			var wx: int = origin.x + lx
-			var wy: int = origin.y + ly
+	# Reset the entire channel, including non-forest tiles on reused data.
+	data.tree_id.fill(TypesScript.TREE_NONE)
+	data.tree_growth.fill(0)
+	data.tree_roots.fill(0)
+	data.tree_updated.fill(0.0)
+	var terrain: PackedByteArray = data.tiles
+	var corruption: PackedByteArray = data.corruption
+	var idx := terrain.find(TypesScript.TERRAIN_FOREST)
+	while idx >= 0:
+		if corruption[idx] == 0:
+			var wx := origin.x + idx % CHUNK_SIZE
+			var wy := origin.y + int(idx / CHUNK_SIZE)
 			var growth := baseline_growth(wx, wy, seed, noise)
-			if growth == 0:
-				continue
-			data.tree_id[idx] = TypesScript.stable_id(seed, wx, wy)
-			data.tree_growth[idx] = growth
-			data.tree_roots[idx] = TypesScript.FLAG_ROOTS
-			data.tree_updated[idx] = 0.0
+			if growth > 0:
+				data.tree_id[idx] = TypesScript.stable_id(seed, wx, wy)
+				data.tree_growth[idx] = growth
+				data.tree_roots[idx] = TypesScript.FLAG_ROOTS
+		idx = terrain.find(TypesScript.TERRAIN_FOREST, idx + 1)
 
 
 ## --- queries ---------------------------------------------------------------
@@ -227,12 +228,15 @@ static func _has_immature(data: Object) -> bool:
 ## was unloaded. INF means "never".
 static func _earliest_maturity(data: Object) -> float:
 	var best: float = INF
+	var ids: PackedInt64Array = data.tree_id
+	var corruption: PackedByteArray = data.corruption
+	var stages: PackedByteArray = data.tree_growth
 	for idx in CELL_COUNT:
-		if int(data.tree_id[idx]) == TypesScript.TREE_NONE:
+		if ids[idx] == TypesScript.TREE_NONE:
 			continue
-		if int(data.corruption[idx]) != 0:
+		if corruption[idx] != 0:
 			continue
-		var growth: int = int(data.tree_growth[idx])
+		var growth: int = stages[idx]
 		if growth >= TypesScript.GROWTH_MATURE:
 			continue
 		var missing: float = float(TypesScript.GROWTH_MATURE - growth)
@@ -268,16 +272,19 @@ static func _earliest_outside_maturity(data: Object, provider: Callable,
 		return INF
 	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
 	var best: float = INF
+	const R := TypesScript.SEED_SOURCE_RADIUS
 	var seen: Dictionary = {}
-	for idx in CELL_COUNT:
-		if int(data.tiles[idx]) != TypesScript.TERRAIN_FOREST:
-			continue
-		if int(data.tree_id[idx]) != TypesScript.TREE_NONE:
-			continue
-		if int(data.corruption[idx]) != 0:
-			continue
+	var terrain: PackedByteArray = data.tiles
+	var next := terrain.find(TypesScript.TERRAIN_FOREST)
+	while next >= 0:
+		var idx := next
+		next = terrain.find(TypesScript.TERRAIN_FOREST, idx + 1)
 		var lx: int = idx % CHUNK_SIZE
 		var ly: int = int(idx / CHUNK_SIZE)
+		if lx >= R and lx < CHUNK_SIZE - R and ly >= R and ly < CHUNK_SIZE - R:
+			continue
+		if int(data.tree_id[idx]) != TypesScript.TREE_NONE or int(data.corruption[idx]) != 0:
+			continue
 		for dy in range(-TypesScript.SEED_SOURCE_RADIUS, TypesScript.SEED_SOURCE_RADIUS + 1):
 			for dx in range(-TypesScript.SEED_SOURCE_RADIUS, TypesScript.SEED_SOURCE_RADIUS + 1):
 				if dx == 0 and dy == 0:
@@ -287,10 +294,9 @@ static func _earliest_outside_maturity(data: Object, provider: Callable,
 				if nx >= 0 and ny >= 0 and nx < CHUNK_SIZE and ny < CHUNK_SIZE:
 					continue
 				var tile: Vector2i = Vector2i(origin.x + nx, origin.y + ny)
-				var key: String = "%d,%d" % [tile.x, tile.y]
-				if seen.has(key):
+				if seen.has(tile):
 					continue
-				seen[key] = true
+				seen[tile] = true
 				var cell_v: Variant = provider.call(tile, slice_time)
 				if not (cell_v is Dictionary):
 					return slice_time

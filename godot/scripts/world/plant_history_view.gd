@@ -60,6 +60,9 @@ var _event_sequence_max_by_chunk: Dictionary = {}
 var _event_cursor_by_chunk: Dictionary = {}
 var _latest_applied_event_time: Dictionary = {}
 ## Only sampled tiles outside the replay window, never live neighbours.
+# Slot-local read-only generation cache. Never use active chunks here:
+# only the unmodified time-zero channels are valid outside the view.
+var _origins: Dictionary
 var _border_fields: ChunkGeneratorScript.BorderNoise
 var _baseline_cache: Dictionary[Vector2i, Dictionary] = {}
 ## Hard upper bound per ecology tick for replaying the eight neighbours. This
@@ -76,7 +79,8 @@ var _tick_budget_exhausted: bool = false
 
 
 func _init(seed: int = CoordsScript.SEED, generate_corruption: bool = true,
-		world_bounds: BoundsScript.Finite = null) -> void:
+		world_bounds: BoundsScript.Finite = null, origins: Dictionary = {}) -> void:
+	_origins = origins
 	_seed = seed
 	_generate_corruption = generate_corruption
 	_world_bounds = world_bounds
@@ -300,6 +304,12 @@ func _spread_cell(tile: Vector2i, time: float) -> Dictionary:
 	if key.is_empty():
 		if _world_bounds != null and not _world_bounds.contains_chunk(coord):
 			return _empty_cell()
+		var baseline: ChunkDataScript = _origins.get(CoordsScript.chunk_key(coord))
+		if baseline != null:
+			var pos := tile - CoordsScript.chunk_to_world_origin(coord)
+			var idx := pos.y * CoordsScript.CHUNK_SIZE + pos.x
+			return {"species": baseline.plant_type[idx], "biomass": baseline.plant_biomass[idx],
+				"corrupted": baseline.corruption[idx] != 0}
 		return _baseline_cell_at(tile)
 	var data: ChunkDataScript = _chunks[key]
 	var events: Array = _events_by_chunk[key]
