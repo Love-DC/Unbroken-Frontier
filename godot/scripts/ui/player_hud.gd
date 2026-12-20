@@ -1319,7 +1319,7 @@ func _input(event: InputEvent) -> void:
 	# it has returned to the Architect menu, right click backs out like Esc
 	# before the GUI or world can interpret this same press as another action.
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT \
-			and (not _guide_open or _guide_is_materials_step()) \
+			and (not _guide_open or _guide_docks_at_right()) \
 			and not (_help_open or _roster_open or _renaming or world_map_open()) \
 			and _controller != null and _controller.has_method("architect_status") \
 			and _controller.has_method("consume_architect_escape"):
