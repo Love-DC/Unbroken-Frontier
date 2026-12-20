@@ -1155,17 +1155,27 @@ static func _find_food(data: Object, pos: Vector2i, species: int, ctx: Dictionar
 		var edible := PackedByteArray()
 		if rows.is_valid():
 			edible = rows.call(pos + Vector2i(-radius, dy), 2 * radius + 1, slice_time, bite)
+		# Rows are still fully observed. Only strictly closer tiles can
+		# beat an earlier row-major winner, including on a distance tie.
+		if not edible.is_empty():
+			if absi(dy) >= best_distance:
+				continue
+			var column := edible.find(1, radius - best_distance + 1)
+			while column >= 0 and column < radius + best_distance:
+				var distance := maxi(absi(column - radius), absi(dy))
+				best_distance = distance
+				best = {"world": pos + Vector2i(column - radius, dy), "distance": distance}
+				if distance == absi(dy):
+					break
+				column = edible.find(1, column + 1)
+			continue
 		for dx in range(-radius, radius + 1):
 			var tile := Vector2i(pos.x + dx, pos.y + dy)
-			if not edible.is_empty():
-				if edible[dx + radius] == 0:
-					continue
-			else:
-				var info := _plant_at(data, ctx, tile, slice_time)
-				if info.is_empty() or bool(info.get("corrupted", false)) \
-						or int(info.get("species", PlantTypesScript.NONE)) == PlantTypesScript.NONE \
-						or float(info.get("biomass", 0.0)) < bite:
-					continue
+			var info := _plant_at(data, ctx, tile, slice_time)
+			if info.is_empty() or bool(info.get("corrupted", false)) \
+					or int(info.get("species", PlantTypesScript.NONE)) == PlantTypesScript.NONE \
+					or float(info.get("biomass", 0.0)) < bite:
+				continue
 			var distance: int = maxi(absi(dx), absi(dy))
 			if best.is_empty() or distance < best_distance or (distance == best_distance and _world_before(tile, best["world"] as Vector2i)):
 				best = {"world": tile, "distance": distance}
