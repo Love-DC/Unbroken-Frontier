@@ -303,8 +303,8 @@ func run() -> void:
 		finish()
 		return
 	await drag_tile(zone)
-	check(settings.stockpile_tiles.size() == 1 and game.call("toast_text") == tr("No new stockpile tiles. Drag over visible open ground that is not already marked."),
-		"duplicate drag preserves markings and explains where to add new cells")
+	check(settings.stockpile_tiles.size() == 1 and game.call("toast_text") == tr("This tile is already a stockpile. Choose Stockpile again and drag across unmarked ground."),
+		"duplicate drag preserves markings and explains that the selected cell is already marked")
 	if not await choose_tool("ClearStockpile"):
 		finish()
 		return
