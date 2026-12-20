@@ -129,6 +129,8 @@ var _roster_scroll: ScrollContainer = null
 var _roster_rows: VBoxContainer = null
 var _roster_row_labels: Array = []
 var _work_mouse_scope: Label
+var _work_priority_hint: Label
+var _roster_shortcut_footer: Label
 var _work_mouse_job: Button
 var _work_mouse_personal: Button
 var _work_mouse_assign: Button
@@ -2948,7 +2950,6 @@ func _roster_lines() -> Array:
 	if _roster_focus == "identities":
 		rows.append(_roster_line(tr("Up/Down: identity") + "   " + tr("0-4: level   J: job")))
 	rows.append(_roster_line(tr("A: assign   N: new   E: rename   D: copy   X: delete")))
-	rows.append(_roster_line(tr("Tab: colonists / identities") + "   " + tr("Esc: close")))
 	return rows
 
 
@@ -2960,7 +2961,13 @@ func _roster_body_text() -> String:
 	var lines: Array = []
 	for row_v in _roster_lines():
 		lines.append(str((row_v as Dictionary).get("text", "")))
+	if not lines.is_empty():
+		lines.append(_roster_shortcut_text())
 	return "\n".join(lines)
+
+
+func _roster_shortcut_text() -> String:
+	return tr("Tab: colonists / identities") + "   " + tr("Esc: close")
 
 
 ## Replaces the roster's single body Label with a scroll view of one Label per
@@ -2983,6 +2990,12 @@ func _attach_roster_scroll(panel: PanelContainer) -> void:
 	panel.add_child(contents)
 	_build_work_mouse_controls(contents)
 	contents.add_child(_roster_scroll)
+	# Keep targeting and close shortcuts visible while the list scrolls.
+	_roster_shortcut_footer = Label.new()
+	_roster_shortcut_footer.name = "RosterShortcutFooter"
+	_roster_shortcut_footer.theme = UI_THEME
+	_roster_shortcut_footer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	contents.add_child(_roster_shortcut_footer)
 	_roster_rows = VBoxContainer.new()
 	_roster_rows.theme = UI_THEME
 	_roster_rows.name = "Rows"
@@ -3028,6 +3041,11 @@ func _build_work_mouse_controls(parent: VBoxContainer) -> void:
 	_work_mouse_scope.name = "WorkPriorityScope"
 	_work_mouse_scope.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	parent.add_child(_work_mouse_scope)
+	_work_priority_hint = Label.new()
+	_work_priority_hint.name = "WorkPriorityHint"
+	_work_priority_hint.theme = UI_THEME
+	_work_priority_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(_work_priority_hint)
 	var row := HFlowContainer.new()
 	row.name = "WorkPriorityMouse"
 	parent.add_child(row)
@@ -3051,6 +3069,8 @@ func _build_work_mouse_controls(parent: VBoxContainer) -> void:
 func _refresh_work_mouse_controls() -> void:
 	if _work_mouse_scope == null or _controller == null:
 		return
+	_work_priority_hint.text = tr("Priority: 0 off, 1 highest, 4 lowest")
+	_roster_shortcut_footer.text = _roster_shortcut_text()
 	var profile := _cursor_profile_id()
 	var settings: Object = _controller.call("work_settings_object")
 	var members: Array = settings.call("member_ids", profile) if settings != null else []
