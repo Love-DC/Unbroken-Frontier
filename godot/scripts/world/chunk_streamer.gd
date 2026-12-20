@@ -563,8 +563,14 @@ func _poll_one_completed() -> void:
 			_stale_results_dropped += 1
 			return
 		if result is Object:
-			_queue_apply(str(info.get("key", "")), info.get("coord", Vector2i.ZERO),
-				result, int(info.get("epoch", -1)))
+			# Ecology or an archive read can materialize a writable owner while
+			# this pristine generation was pending. Prefer that same owner just
+			# like _ensure_chunk; a late result must not erase its transactions.
+			if _cached.has(key) and not _active.has(key) and not _queued_keys.has(key):
+				_queue_apply(key, info.get("coord", Vector2i.ZERO), _take_cached(key))
+			else:
+				_queue_apply(str(info.get("key", "")), info.get("coord", Vector2i.ZERO),
+					result, int(info.get("epoch", -1)))
 		return
 
 ## --- Unified FIFO TileMap operation queue ---------------------------------
