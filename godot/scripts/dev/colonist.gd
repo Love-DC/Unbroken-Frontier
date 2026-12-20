@@ -286,6 +286,32 @@ func command_move(world_pos: Vector2) -> void:
 	move_order_serial += 1
 
 
+## Installing a replacement route must not cancel work or issue a new order.
+func _install_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, budget: int,
+		replan: bool = false) -> bool:
+	path_tiles.clear()
+	for tile in tiles:
+		if tile is Vector2i:
+			path_tiles.append(tile as Vector2i)
+	if path_tiles.is_empty():
+		path_failure = "path has no Vector2i tiles"
+		return false
+	path_goal_tile = goal_tile
+	path_goal_world = final_pos
+	path_budget = maxi(1, budget)
+	path_active = true
+	path_index = 0
+	path_failure = ""
+	path_replans = path_replans + 1 if replan else 0
+	has_move_target = true
+	if path_tiles.size() > 1:
+		path_index = 1
+		move_target = ExplorationScript.tile_center_world(path_tiles[1])
+	else:
+		move_target = final_pos
+	return true
+
+
 ## Follow a finite world-tile path produced by the shared navigation service.
 ## `final_pos` keeps the exact pixel the player clicked once the last tile is
 ## reached, so old move assertions on final position still hold.
@@ -300,27 +326,9 @@ func command_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, budget:
 	cancel_work()
 	_clear_path()
 	work_source = "manual"
-	path_tiles.clear()
-	for tile in tiles:
-		if tile is Vector2i:
-			path_tiles.append(tile as Vector2i)
-	if path_tiles.is_empty():
-		path_failure = "path has no Vector2i tiles"
+	if not _install_path(tiles, final_pos, goal_tile, budget):
 		return false
-	path_goal_tile = goal_tile
-	path_goal_world = final_pos
 	_path_allowed_tile = allowed_tile
-	path_budget = maxi(1, budget)
-	path_active = true
-	path_index = 0
-	path_failure = ""
-	path_replans = 0
-	has_move_target = true
-	if path_tiles.size() > 1:
-		path_index = 1
-		move_target = ExplorationScript.tile_center_world(path_tiles[1])
-	else:
-		move_target = final_pos
 	move_order_serial += 1
 	return true
 
@@ -390,12 +398,7 @@ func command_work_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, ki
 		return false
 	cancel_work()
 	_clear_path()
-	path_tiles.clear()
-	for tile in tiles:
-		if tile is Vector2i:
-			path_tiles.append(tile as Vector2i)
-	if path_tiles.is_empty():
-		path_failure = "work path has no Vector2i tiles"
+	if not _install_path(tiles, final_pos, goal_tile, budget):
 		return false
 	work_tile = work_tile_in
 	work_kind = kind
@@ -405,18 +408,7 @@ func command_work_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, ki
 	has_work_target = true
 	work_progress = 0.0
 	work_source = source
-	path_goal_tile = goal_tile
-	path_goal_world = final_pos
-	path_budget = maxi(1, budget)
-	path_active = true
-	path_index = 0
-	path_failure = ""
-	path_replans = 0
-	has_move_target = true
-	if path_tiles.size() > 1:
-		path_index = 1
-		move_target = ExplorationScript.tile_center_world(path_tiles[1])
-	else:
+	if path_tiles.size() == 1:
 		# Already standing on the interaction cell: no walking, the work cycle
 		# starts on the next simulation frame.
 		move_target = final_pos
@@ -636,15 +628,16 @@ func _advance_path(delta: float) -> void:
 		return
 	var here: Vector2i = world_tile()
 	var waypoint: Vector2i = path_tiles[path_index]
-	if _path_allowed_tile.is_valid() and (not _explore_step_visible(here, waypoint)
-			or not _step_is_traversable(here, waypoint)):
+	var constrained := _path_allowed_tile.is_valid()
+	var clear := (not constrained or _explore_step_visible(here, waypoint)) and _step_is_traversable(here, waypoint)
+	if constrained and not clear:
 		# Do not turn a constrained movement into an ordinary reroute.
 		_abort_work("exploration path interrupted")
 		_path_allowed_tile = Callable()
 		if is_instance_valid(navigation_client) and navigation_client.has_method("report_interrupted_exploration"):
 			navigation_client.call("report_interrupted_exploration", self)
 		return
-	if navigation_client != null and not _step_is_traversable(here, waypoint):
+	if navigation_client != null and not clear:
 		# The world changed after A* planned this edge (building, dynamic block or
 		# missing data). Re-plan from the current tile; on failure stop safely.
 		# Never let the ordinary (unrestricted) re-planner bypass the safety
@@ -727,23 +720,9 @@ func _replan_path() -> bool:
 		_abort_failed_replan("%s: %s" % [str(result.get("status", "unknown")), str(result.get("reason", ""))])
 		return false
 	var replanned: Array = result.get("path", [])
-	if replanned.is_empty():
+	if not _install_path(replanned, path_goal_world, path_goal_tile, path_budget, true):
 		_abort_failed_replan("replan returned an empty path")
 		return false
-	path_tiles.clear()
-	for tile in replanned:
-		if tile is Vector2i:
-			path_tiles.append(tile as Vector2i)
-	path_index = 0
-	path_replans += 1
-	path_failure = ""
-	path_active = true
-	has_move_target = true
-	if path_tiles.size() > 1:
-		path_index = 1
-		move_target = ExplorationScript.tile_center_world(path_tiles[1])
-	else:
-		move_target = path_goal_world
 	return true
 
 
