@@ -669,21 +669,34 @@ func preventive_reserve(colony: Object, pantry: String, resident: String) -> voi
 			candidates.append(str(id))
 	var actor: Node2D = null
 	var player_selected := false
-	for candidate: String in candidates:
-		if bool(colony.call("should_seek_food", candidate)) or bool(game.call("_is_busy", candidate)) \
-				or not (colony.call("cargo_of", candidate) as Dictionary).is_empty():
-			continue
-		var candidate_actor: Node2D = game.call("_colonist_by_id", candidate)
-		var card: Rect2 = hud.call("colonist_strip_button_rect", candidate)
-		if not is_instance_valid(candidate_actor) or bool(candidate_actor.get("incapacitated")) or not card.has_area():
-			continue
-		await mouse(card.get_center())
-		if str(game.call("selected_colonist_id")) != candidate:
-			continue
-		resident = candidate
-		actor = candidate_actor
-		player_selected = true
-		break
+	var actor_deadline := Time.get_ticks_msec() + 8000
+	while true:
+		for candidate: String in candidates:
+			if bool(colony.call("should_seek_food", candidate)) or bool(game.call("_is_busy", candidate)) \
+					or not (colony.call("cargo_of", candidate) as Dictionary).is_empty():
+				continue
+			var candidate_actor: Node2D = game.call("_colonist_by_id", candidate)
+			var card: Rect2 = hud.call("colonist_strip_button_rect", candidate)
+			if not is_instance_valid(candidate_actor) or bool(candidate_actor.get("incapacitated")) or not card.has_area():
+				continue
+			await mouse(card.get_center())
+			if str(game.call("selected_colonist_id")) != candidate:
+				continue
+			resident = candidate
+			actor = candidate_actor
+			player_selected = true
+			break
+		if player_selected or Time.get_ticks_msec() >= actor_deadline:
+			break
+		game.call("set_simulation_paused", false)
+		for frame in 12:
+			await process_frame
+		game.call("set_simulation_paused", true)
+		if int(colony.call("storage_total", pantry, BERRY)) != reserve_before \
+				or int(colony.call("storage_total", pantry, "food.meal")) != reserve_meals:
+			print("UF_PREVENTIVE_DIAG phase=4 result=pantry_changed")
+			quit(1)
+			return
 	if player_selected:
 		var scan: Dictionary = await scan_preventive_berries(actor)
 		if not bool(scan.found) and int(scan.eligible) == 0:
