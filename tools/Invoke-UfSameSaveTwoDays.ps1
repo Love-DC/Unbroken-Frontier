@@ -7,9 +7,21 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$publicEvidence = $env:GITHUB_ACTIONS -ceq 'true' -and
+    $env:GITHUB_REPOSITORY -ceq 'Love-DC/CI' -and
+    $env:RUNNER_ENVIRONMENT -ceq 'github-hosted' -and $env:RUNNER_OS -ceq 'Windows' -and
+    $env:GITHUB_EVENT_NAME -ceq 'push' -and
+    $env:GITHUB_REF -ceq 'refs/heads/evidence/uf-two-days-stage-one' -and
+    $env:GITHUB_WORKFLOW_REF -ceq 'Love-DC/CI/.github/workflows/uf-two-days-stage-one.yml@refs/heads/evidence/uf-two-days-stage-one'
 if (-not $IsWindows -or ($env:GITHUB_ACTIONS -eq 'true' -and
-        $env:GITHUB_REPOSITORY -cne 'Love-DC/Unbroken-Frontier')) {
-    throw 'Private Windows developer or private Windows CI context required.'
+        $env:GITHUB_REPOSITORY -cne 'Love-DC/Unbroken-Frontier' -and -not $publicEvidence)) {
+    throw 'Approved Windows runner context required.'
+}
+if ($publicEvidence) {
+    if (-not $IncludeFirstNight -or -not $env:RUNNER_TEMP -or
+        $GodotArchive -cne (Join-Path $env:RUNNER_TEMP 'uf-stage-one-godot.zip')) {
+        throw 'Public evidence runs only the fixed Stage 1 input set.'
+    }
 }
 $source = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $head = & git -C $source rev-parse HEAD 2>$null
@@ -115,6 +127,10 @@ try {
         }
         Write-Output 'UF_TWO_DAY bed_checkpoint_read_only=true'
     }
+    Write-Output 'UF_TWO_DAY terminal=true'
+} catch {
+    Write-Output 'UF_TWO_DAY terminal=false'
+    throw 'Native Stage 1 runner stopped.'
 } finally {
     $env:APPDATA = $oldAppData
     $env:UF_CI_FIRST_MEAL_PROFILE = $oldGuard
