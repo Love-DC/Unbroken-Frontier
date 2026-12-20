@@ -344,8 +344,9 @@ func _deliver_produced_boards(colony: Object, workshop: String, worker: Node2D, 
 		return
 	var blueprint := _first_storage_blueprint(worker, original)
 	var site := str(blueprint.get("id", ""))
+	var initial_delivery: Dictionary = colony.call("delivered_of", site)
 	if not ck(not site.is_empty() and int(colony.call("missing_materials", site).get(Items.ID_WOOD_PLANK, 0)) == 4
-			and (colony.call("delivered_of", site) as Dictionary).is_empty(),
+			and initial_delivery.values().all(func(amount: Variant) -> bool: return int(amount) == 0),
 			"the first storage blueprint starts empty; no material is injected"):
 		return
 	game.call("set_work_priority", id, Settings.JOB_PRODUCTION, 0)
