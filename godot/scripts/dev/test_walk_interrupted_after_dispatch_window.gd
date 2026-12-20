@@ -195,7 +195,10 @@ func run() -> void:
 		or not bool(game.call("demolish_building", str(walls.get(second_gate, "")))):
 		finish()
 		return
-	await frames(165)
+	# Wait for the previous warning in real time, independent of render FPS.
+	var deadline := Time.get_ticks_msec() + 5000
+	while game.call("toast_text") == NO_ROUTE and Time.get_ticks_msec() < deadline:
+		await process_frame
 	await mouse(point(destination), MOUSE_BUTTON_RIGHT)
 	var personal_path: Array = actor.get("path_tiles")
 	var chosen_gate: Vector2i = first_gate if personal_path.has(first_gate) else second_gate
