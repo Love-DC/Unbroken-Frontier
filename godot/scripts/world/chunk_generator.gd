@@ -4,6 +4,7 @@ extends RefCounted
 const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const ChunkDataScript = preload("res://scripts/world/chunk_data.gd")
 const SurfaceOreScript = preload("res://scripts/world/surface_ore.gd")
+const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
 const PlantEcologyScript = preload("res://scripts/world/plant_ecology.gd")
 const TreeEcologyScript = preload("res://scripts/world/tree_ecology.gd")
 
@@ -62,6 +63,25 @@ static func guarantee_cells(seed: int, noise: FastNoiseLite = null) -> Dictionar
 static func surface_ore_at_world(wx: int, wy: int, seed: int = ChunkCoordsScript.SEED) -> Dictionary:
 	var terrain: int = tile_id_at_world(wx, wy, seed)
 	return SurfaceOreScript.ore_at_world(wx, wy, terrain, seed, guarantee_cells(seed))
+
+
+## The single cell that ChunkGenerator + PlantEcology.fill_chunk would produce,
+## computed directly instead of generating all 1024 cells of a chunk nobody has
+## touched yet. Kept in lockstep with fill_chunk(): same corruption test, same
+## species pick, same biomass roll.
+static func plant_at_world(world_tile: Vector2i, world_seed: int, generate_corruption: bool) -> Dictionary:
+	if generate_corruption and PlantEcologyScript.corruption_at(world_tile.x, world_tile.y, world_seed):
+		return {"species": PlantTypesScript.NONE, "biomass": 0.0, "corrupted": true}
+	var terrain: int = tile_id_at_world(world_tile.x, world_tile.y, world_seed)
+	var species: int = PlantEcologyScript.baseline_species_at(world_tile.x, world_tile.y, terrain, world_seed)
+	if species == PlantTypesScript.NONE:
+		return {"species": PlantTypesScript.NONE, "biomass": 0.0, "corrupted": false}
+	var maximum: float = PlantTypesScript.max_biomass(species)
+	return {
+		"species": species,
+		"biomass": PlantEcologyScript.baseline_biomass(world_tile.x, world_tile.y, world_seed, maximum),
+		"corrupted": false,
+	}
 
 
 static func generate(coord: Vector2i, seed: int = ChunkCoordsScript.SEED,
