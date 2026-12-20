@@ -143,10 +143,17 @@ func run() -> void:
 		return
 	var chosen := marked[0]
 	await open_tile(chosen)
-	if not check(str(hud.call("inspect_text")).contains("可容纳 %d 份原木或浆果" % Items.MAX_STACK_COUNT),
-			"left-clicking an empty mark shows the actually accepted items and capacity"):
+	if not check(str(hud.call("inspect_text")).contains("单一品类最多 %d 份（如原木或生肉）" % Items.MAX_STACK_COUNT),
+			"left-clicking an empty mark shows capacity for one accepted type and examples"):
 		finish()
 		return
+	game.call("debug_add_ground_items", chosen, Items.ID_FOOD_RAW_MEAT, 1)
+	await frames(12)
+	if not check(str(hud.call("inspect_text")).contains("仅能再放 %d × 生肉" % (Items.MAX_STACK_COUNT - 1)),
+			"without reclicking the visible raw meat pile restricts intake to that type"):
+		finish()
+		return
+	game.call("debug_remove_ground_items", chosen, Items.ID_FOOD_RAW_MEAT, 1)
 	game.call("debug_add_ground_items", chosen, Items.ID_WOOD_LOG, Items.MAX_STACK_COUNT)
 	await frames(12)
 	if not check(str(hud.call("inspect_text")).contains("储存区：已满"),

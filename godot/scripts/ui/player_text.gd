@@ -1022,7 +1022,7 @@ static func inspection_lines(target: Dictionary) -> String:
 		"open":
 			var room_left := int(intake.room)
 			var item := str(intake.item)
-			lines.append(_t("Stockpile: room for %d logs or berries") % room_left if item.is_empty()
+			lines.append(_t("Stockpile: %d units of one accepted type (e.g. logs or raw meat)") % room_left if item.is_empty()
 				else _t("Stockpile: room for %d × %s only") % [room_left, item_name(item)])
 	var underground: Dictionary = target.get("underground", {})
 	if not underground.is_empty():

@@ -694,7 +694,7 @@ Remove this stockpile tile (keep items),Remove this stockpile tile (keep items),
 Stockpile: tile blocked,Stockpile: tile blocked,储存区：此格被占用,儲存區：此格被占用,Stockage : case bloquée
 Stockpile: incompatible items on this tile,Stockpile: incompatible items on this tile,储存区：此格有不兼容物品,儲存區：此格有不相容物品,Stockage : objets incompatibles sur cette case
 Stockpile: full (%s),Stockpile: full (%s),储存区：已满（%s）,儲存區：已滿（%s）,Stockage : plein (%s)
-Stockpile: room for %d logs or berries,Stockpile: room for %d logs or berries,储存区：可容纳 %d 份原木或浆果,儲存區：可容納 %d 份原木或漿果,Stockage : place pour %d bûches ou baies
+Stockpile: %d units of one accepted type (e.g. logs or raw meat),Stockpile: %d units of one accepted type (e.g. logs or raw meat),储存区：单一品类最多 %d 份（如原木或生肉）,儲存區：單一品類最多 %d 份（如原木或生肉）,Stockage : %d unités d’un seul type accepté (p. ex. bûches ou viande crue)
 Stockpile: room for %d × %s only,Stockpile: room for %d × %s only,储存区：仅能再放 %d × %s,儲存區：僅能再放 %d × %s,Stockage : place pour %d × %s uniquement
 Select one colonist to plant,Select one colonist to plant,请选择一名居民播种,請選擇一名居民播種,Sélectionnez un colon pour semer
 Convert empty storage square to berry field,Convert empty storage square to berry field,把空堆放格改为浆果田,把空堆放格改為漿果田,Convertir la case de stockage vide en champ de baies
