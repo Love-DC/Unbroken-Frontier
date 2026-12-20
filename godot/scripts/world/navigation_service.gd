@@ -60,6 +60,33 @@ func is_reachable(from_tile: Vector2i, to_tile: Vector2i, expansion_budget: int 
 	return bool(find_path(from_tile, to_tile, expansion_budget).get("ok", false))
 
 
+## A dispatch probe is only a hint. Check every tile against one fresh
+## snapshot, including the two side cells that A* requires on diagonals.
+func path_is_clear(path: Array, start: Vector2i, goal: Vector2i) -> bool:
+	if path.is_empty() or path.front() != start or path.back() != goal or walkability == null:
+		return false
+	walkability.call("begin_query")
+	var clear := _passable(start)
+	var previous := start
+	for i in range(1, path.size()):
+		if not clear or not path[i] is Vector2i:
+			clear = false
+			break
+		var tile: Vector2i = path[i]
+		var delta := (tile - previous).abs()
+		clear = maxi(delta.x, delta.y) == 1 and _passable(tile)
+		if clear and delta == Vector2i.ONE:
+			clear = _passable(Vector2i(previous.x, tile.y)) and _passable(Vector2i(tile.x, previous.y))
+		previous = tile
+	walkability.call("end_query")
+	return clear
+
+
+func _passable(tile: Vector2i) -> bool:
+	var result: Dictionary = walkability.call("check", tile)
+	return result.get("available", false) and result.get("walkable", false)
+
+
 ## Optional visibility filter for explicit scouting. Check it before probing
 ## walkability, including the two side cells on a diagonal.
 func find_path(start: Vector2i, goal: Vector2i, expansion_budget: int = -1,

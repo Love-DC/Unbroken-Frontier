@@ -4266,6 +4266,8 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 				plan.path.reverse()
 				plan.goal = target_tile
 				plan.cost += onward.cost
+				if work_kind == "produce_fetch" and not ctx.has("nav"):
+					plan["onward"] = onward.path
 			else:
 				plan = onward
 	elif candidate.has("food_pantry_destination") and work_kind == "pickup":
@@ -4403,8 +4405,19 @@ func _backup_blueprint_ground_stack(candidate: Dictionary, primary: Vector2i) ->
 		HAUL_SEARCH_CHUNK_RADIUS, excluded, gate)
 
 
-## Preflight both fetch legs in the same context, then keep only the path to
-## the crate. The fetch cycle still reacquires a path after the actual pickup.
+## Consume once, on the owning assignment. Cancellation drops the hint
+## with the assignment. A changed endpoint or blocked edge gets one fresh A*.
+func _onward_plan(trip: Dictionary, here: Vector2i, goal: Vector2i) -> Dictionary:
+	var path: Array = trip.get("onward", [])
+	trip.erase("onward")
+	if not path.is_empty() and navigation is NavigationServiceScript \
+			and navigation.path_is_clear(path, here, goal):
+		return {"ok": true, "path": path, "goal": goal}
+	return _plan_direct(here, goal, MOVE_PATH_BUDGET)
+
+
+## Only unrestricted fetches may reuse the second leg. Never carry a scoped
+## navigation probe into ordinary movement.
 func _plan_dispatch_fetch(from_tile: Vector2i, storage: Vector2i, destination: Vector2i,
 		ctx: Dictionary) -> Dictionary:
 	var first := _plan_direct(from_tile, storage, WORK_PATH_BUDGET, ctx)
@@ -4414,6 +4427,8 @@ func _plan_dispatch_fetch(from_tile: Vector2i, storage: Vector2i, destination: V
 	if not onward.get("ok", false):
 		return onward
 	first.cost += onward.cost
+	if not ctx.has("nav"):
+		first["onward"] = onward.path
 	return first
 
 
@@ -5852,6 +5867,8 @@ func _assign_work(colonist: Object, colonist_id: String, sample: Dictionary) -> 
 		return false
 	_auto_assignments[colonist_id] = {"key": key, "job": job, "tile": target_tile,
 		"cost": float(sample.get("cost", 0.0))}
+	if plan.has("onward") and sample.get("work_kind", "") in ["haul_fetch", "produce_fetch"]:
+		_auto_assignments[colonist_id]["onward"] = plan.onward
 	if key.begins_with("haul:"):
 		_auto_assignments[colonist_id]["delivery"] = {
 			"building_id": sample.building, "item": sample.item, "count": sample.count}
@@ -17287,7 +17304,7 @@ func _apply_site_fetch_cycle(colonist: Node, tile: Vector2i) -> void:
 		_fail_work_target(colonist, "materials or bill changed", false)
 		return
 	var goal: Vector2i = colony.call("building_interact_tile", site)
-	var plan := _plan_direct(here, goal, MOVE_PATH_BUDGET)
+	var plan := _onward_plan(trip, here, goal)
 	if not plan.get("ok", false):
 		_fail_work_target(colonist, "site no longer reachable", false)
 		return
@@ -17458,7 +17475,8 @@ func _apply_named_smelter_stockpile_fetch(colonist: Node, workshop: String, tile
 		_fail_work_target(colonist, refused, false)
 		return
 	var goal: Vector2i = colony.call("building_interact_tile", workshop)
-	if not bool(_plan_direct(here, goal, MOVE_PATH_BUDGET).get("ok", false)):
+	var plan := _onward_plan(trip, here, goal)
+	if not bool(plan.get("ok", false)):
 		_fail_work_target(colonist, "site no longer reachable", false)
 		return
 	var taken := pickup_from_tile(id, tile, count, item)
@@ -17471,7 +17489,7 @@ func _apply_named_smelter_stockpile_fetch(colonist: Node, workshop: String, tile
 	scheduler.call("release", key, id)
 	trip.erase("ground_pickup")
 	trip.erase("reserved")
-	_continue_production_trip(colonist, workshop, here, count, item)
+	_continue_production_trip(colonist, workshop, here, count, item, plan)
 
 
 func _apply_named_stockpile_plank_fetch(colonist: Node, workshop: String, tile: Vector2i,
@@ -17543,10 +17561,12 @@ func _apply_zoned_berry_fetch(colonist: Node, workshop: String, tile: Vector2i,
 	_continue_production_trip(colonist, workshop, here, count, item)
 
 
-func _continue_production_trip(colonist: Node, workshop: String, here: Vector2i, need: int, item: String) -> void:
+func _continue_production_trip(colonist: Node, workshop: String, here: Vector2i, need: int,
+		item: String, plan: Dictionary = {}) -> void:
 	var colonist_id := str(colonist.get("stable_id"))
 	var interact: Vector2i = colony.call("building_interact_tile", workshop)
-	var plan: Dictionary = _plan_direct(here, interact, MOVE_PATH_BUDGET)
+	if plan.is_empty() or plan.get("goal") != interact:
+		plan = _onward_plan(_auto_assignments.get(colonist_id, {}), here, interact)
 	if not bool(plan.get("ok", false)):
 		# This assignment already brought the input into cargo. The ordinary
 		# dispatch interval and path budget govern the next carried-input
