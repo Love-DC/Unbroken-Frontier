@@ -9673,6 +9673,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					delivery["id"] = "deliver_blueprint"
 					delivery["label"] = tr("Deliver %d × %s") % [delivery.count, PlayerTextScript.item_name(delivery.item)]
 					actions.append(delivery)
+			elif not actor_id.is_empty() and selected_colonist_ids() == [actor_id]:
+				var mismatch := _blueprint_carried_material_note(building_id, actor_id)
+				if not mismatch.is_empty():
+					notes.append(mismatch)
 			var shelter_here := _door_shelter_offer(building_id)
 			if not shelter_here.is_empty():
 				actions.append({"id": "shelter_inside_door", "offer": shelter_here,
@@ -14601,6 +14605,25 @@ func _cancel_named_blueprint_log_fetch_offer(site: String) -> Dictionary:
 			or key.is_empty() or str(scheduler.call("owner_of", key)) != actor_id:
 		return {}
 	return {"actor": actor_id, "site": site, "ticket": ticket, "item": str(fixed.item)}
+
+
+## This describes only the current load and outstanding bill, not route or availability.
+func _blueprint_carried_material_note(site: String, actor_id: String) -> String:
+	if colony == null or not bool(colony.call("is_alive", actor_id)):
+		return ""
+	var record: Dictionary = colony.call("get_building", site)
+	if str(record.get("state", "")) != "blueprint" or not _building_visible(record):
+		return ""
+	var missing: Dictionary = colony.call("missing_materials", site)
+	if int(missing.get(ItemTypesScript.ID_WOOD_LOG, 0)) <= 0 \
+			and int(missing.get(ItemTypesScript.ID_WOOD_PLANK, 0)) <= 0:
+		return ""
+	var cargo: Dictionary = colony.call("cargo_of", actor_id)
+	var item := str(cargo.get("item_type_id", ""))
+	if item.is_empty() or str(cargo.get("cargo_id", "")).is_empty() \
+			or int(cargo.get("count", 0)) <= 0 or int(missing.get(item, 0)) > 0:
+		return ""
+	return tr("Carrying %s — this blueprint does not need it.") % PlayerTextScript.item_name(item)
 
 
 func _blueprint_hand_delivery(building_id: String, actor_id: String) -> Dictionary:
