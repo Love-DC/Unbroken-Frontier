@@ -1,0 +1,114 @@
+# Private Windows development runner. It never builds, uploads, or triggers CI.
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$ExpectedSourceSha,
+    [Parameter(Mandatory)][string]$GodotArchive,
+    [switch]$IncludeFirstNight
+)
+
+$ErrorActionPreference = 'Stop'
+if (-not $IsWindows -or ($env:GITHUB_ACTIONS -eq 'true' -and
+        $env:GITHUB_REPOSITORY -cne 'Love-DC/Unbroken-Frontier')) {
+    throw 'Private Windows developer or private Windows CI context required.'
+}
+$source = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+$head = & git -C $source rev-parse HEAD 2>$null
+if ($LASTEXITCODE -ne 0 -or $head -cne $ExpectedSourceSha) { throw 'Unexpected source identity.' }
+$dirty = & git -C $source status --porcelain --untracked-files=no 2>$null
+if ($LASTEXITCODE -ne 0 -or $dirty) { throw 'Clean tracked exact checkout required.' }
+$project = Join-Path $source 'godot'
+$phaseScripts = @('test_fresh_first_meal.gd', 'test_first_meal_cold_restore.gd',
+    'test_fresh_meal_ingestion.gd')
+if ($IncludeFirstNight) { $phaseScripts += 'test_first_night_after_meal.gd' }
+foreach ($entry in $phaseScripts) {
+    $path = "godot/scripts/dev/$entry"
+    & git -C $source cat-file -e ("{0}:{1}" -f $head, $path) 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $source $path) -PathType Leaf)) {
+        throw 'Exact commit does not contain all selected stages.'
+    }
+}
+
+$archive = (Resolve-Path -LiteralPath $GodotArchive).Path
+$archiveSha = '731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953'
+if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne $archiveSha) {
+    throw 'Expected official Godot 4.7.2 Windows editor archive.'
+}
+
+$temp = [System.IO.Path]::GetTempPath()
+$profile = Join-Path $temp ('uf-ci-first-meal-' + [guid]::NewGuid().ToString('N'))
+$scratch = Join-Path $temp ('uf-two-day-tools-' + [guid]::NewGuid().ToString('N'))
+$app = Join-Path $profile 'Godot/app_userdata/Unbroken Frontier'
+$world = Join-Path $app 'saves/colony_1/world.json'
+$rendered = '--path . --resolution 900x600 --rendering-method gl_compatibility'
+$oldAppData = $env:APPDATA
+$oldGuard = $env:UF_CI_FIRST_MEAL_PROFILE
+
+function Read-Handoff([string]$WitnessName) {
+    $path = Join-Path $app $WitnessName
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $world -PathType Leaf)) { throw 'Checkpoint missing.' }
+    $w = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json -AsHashtable
+    if ($w.slot -cne 'colony_1' -or $w.sha -cnotmatch '^[0-9a-f]{64}$') { throw 'Checkpoint identity invalid.' }
+    $actual = (Get-FileHash -LiteralPath $world -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($w.sha -cne $actual) { throw 'Checkpoint does not describe current slot bytes.' }
+    return $actual
+}
+
+function Invoke-Stage([string]$Id, [string]$Arguments, [int]$Seconds, [string]$Marker) {
+    $stdout = Join-Path $scratch "$Id.out"
+    $stderr = Join-Path $scratch "$Id.err"
+    try {
+        $start = @{
+            FilePath = $godot; WorkingDirectory = $project; ArgumentList = $Arguments
+            RedirectStandardOutput = $stdout; RedirectStandardError = $stderr; PassThru = $true
+        }
+        $p = Start-Process @start
+        if (-not $p.WaitForExit($Seconds * 1000)) {
+            try { $p.Kill($true) } catch { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+            throw 'timeout'
+        }
+        $p.Refresh()
+        if ($p.ExitCode -ne 0 -or ($Marker -and
+            @(Get-Content -LiteralPath $stdout | Where-Object { $_ -ceq $Marker }).Count -ne 1)) {
+            throw 'not passed'
+        }
+    } catch {
+        Write-Output "UF_TWO_DAY $Id=false"
+        throw 'Selected native stage did not pass.'
+    }
+    Write-Output "UF_TWO_DAY $Id=true"
+}
+
+try {
+    New-Item -ItemType Directory -Path $profile,$scratch | Out-Null
+    $env:APPDATA = $profile
+    $env:UF_CI_FIRST_MEAL_PROFILE = $profile
+    Expand-Archive -LiteralPath $archive -DestinationPath $scratch
+    $candidate = @(Get-ChildItem -LiteralPath $scratch -Filter '*_console.exe' -File -Recurse)
+    if ($candidate.Count -ne 1) { throw 'Unexpected official archive layout.' }
+    $godot = $candidate[0].FullName
+    Invoke-Stage 'import' '--headless --editor --path . --import --quit' 180 ''
+    Invoke-Stage 'stocked' "$rendered --script res://scripts/dev/test_fresh_first_meal.gd -- --uf-first-meal" 660 'UF_FIRST_MEAL_STOCKED'
+    Invoke-Stage 'stocked_cold' "$rendered --script res://scripts/dev/test_first_meal_cold_restore.gd -- --uf-first-meal-cold-restore-only" 90 'UF_FIRST_MEAL_COLD_RESTORE_RESULT passed=7 total=7 failed=0'
+    Invoke-Stage 'eaten' "$rendered --script res://scripts/dev/test_fresh_meal_ingestion.gd -- --uf-first-meal-eat" 150 'UF_FIRST_MEAL_EAT_PASSED'
+    $mealSha = Read-Handoff 'first-meal-eaten-witness.json'
+    Invoke-Stage 'eaten_cold' "$rendered --script res://scripts/dev/test_fresh_meal_ingestion.gd -- --uf-first-meal-eat-cold" 90 'UF_FIRST_MEAL_EAT_COLD_PASSED'
+    if ((Read-Handoff 'first-meal-eaten-witness.json') -cne $mealSha) {
+        throw 'Read-only restart rewrote the meal checkpoint.'
+    }
+    if ($IncludeFirstNight) {
+        Invoke-Stage 'first_night' "$rendered --script res://scripts/dev/test_first_night_after_meal.gd -- --uf-first-night-after-meal" 360 'UF_FIRST_NIGHT_AFTER_MEAL_PASSED'
+        if ((Read-Handoff 'first-night-bed-witness.json') -ceq $mealSha) {
+            throw 'First night did not produce a new checkpoint.'
+        }
+        if ((Get-Content -Raw -LiteralPath (Join-Path $app 'first-meal-eaten-witness.json') |
+            ConvertFrom-Json -AsHashtable).sha -cne $mealSha) {
+            throw 'First night rewrote the predecessor witness.'
+        }
+        Write-Output 'UF_TWO_DAY bed_checkpoint=true'
+    }
+} finally {
+    $env:APPDATA = $oldAppData
+    $env:UF_CI_FIRST_MEAL_PROFILE = $oldGuard
+    Remove-Item -LiteralPath $profile,$scratch -Recurse -Force -ErrorAction SilentlyContinue
+}
