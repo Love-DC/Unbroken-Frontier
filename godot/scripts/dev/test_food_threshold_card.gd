@@ -13,6 +13,9 @@ func _initialize() -> void:
 	run.call_deferred()
 
 func run() -> void:
+	if OS.get_cmdline_user_args() == PackedStringArray(["--uf-food-scout-card"]):
+		await run_scout_card()
+		return
 	if OS.get_cmdline_user_args() != PackedStringArray(["--uf-food-threshold-card"]) \
 			or DisplayServer.get_name() != "X11" or Guard.exact_home("uf-food-threshold-card.") == "" \
 			or DirAccess.dir_exists_absolute("user://saves"):
@@ -92,3 +95,59 @@ func check(ok: bool, label: String) -> void:
 	if ok:
 		passes += 1
 	print("PASS " if ok else "FAIL ", label)
+
+# Isolated UI projection only: report the existing reason without changing
+# hunger, stocks, visibility, world timing or path search.
+func run_scout_card() -> void:
+	var home := OS.get_environment("APPDATA").replace("\\", "/").trim_suffix("/")
+	var expected := OS.get_environment("UF_CI_ISOLATED_PROFILE").replace("\\", "/").trim_suffix("/")
+	var app := ProjectSettings.globalize_path("user://").replace("\\", "/").trim_suffix("/")
+	if DisplayServer.get_name() != "Windows" or DisplayServer.window_get_size() != Vector2i(900, 600) \
+			or not home.is_absolute_path() or home != home.simplify_path() or home.to_lower() != expected.to_lower() \
+			or not home.get_file().begins_with("uf-food-scout-card-") \
+			or app.to_lower() != home.path_join("Godot/app_userdata/Unbroken Frontier").to_lower() \
+			or DirAccess.dir_exists_absolute("user://saves"):
+		quit(2)
+		return
+	if change_scene_to_file("res://scenes/game/colony_world.tscn") != OK:
+		quit(2)
+		return
+	for _i in 12:
+		await process_frame
+	var world := current_scene
+	if world == null or not bool(world.call("start_new_world", "food_scout_card")):
+		quit(2)
+		return
+	for _i in 40:
+		await process_frame
+	world.call("select_colonist", 0)
+	var hud := world.get_node("HUD")
+	hud.call("dismiss_guide")
+	TranslationServer.set_locale("zh_CN")
+	var id := str(world.call("selected_colonist_id"))
+	var label := hud.find_child("ColonistCard", true, false) as Label
+	if label == null or id.is_empty():
+		quit(1)
+		return
+	world.set_process(false)
+	world.call("_note", id, "no reachable known food")
+	hud.call("refresh_now")
+	for _i in 10:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	const LINE := "无可达的已知食物。可沿可见安全路线寻找成熟莓丛。"
+	check(Text.reason_label("no reachable known food") == LINE, "current Chinese binding")
+	var shown := ""
+	for row: String in label.text.split("\n"):
+		if row.contains(LINE):
+			shown = row
+	check(label.is_visible_in_tree() and not shown.is_empty(), "actual selected-card scout hint")
+	var card: Rect2 = hud.call("colonist_card_rect")
+	var font := label.get_theme_font("font")
+	var px := label.get_theme_font_size("font_size")
+	check(card.has_area() and root.get_visible_rect().encloses(card) and label.get_line_count() == label.get_visible_line_count()
+		and font.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x <= card.size.x, "unclipped and one line at 900x600")
+	check(not Text.reason_label("stored food out of sight").contains(LINE)
+		and not Text.reason_label("no reachable known food: emergency foraging off").contains(LINE), "other food warnings keep distinct guidance")
+	print("UF_FOOD_SCOUT_CARD passed=", passes, " total=", checks)
+	quit(0 if checks == 4 and passes == checks else 1)
