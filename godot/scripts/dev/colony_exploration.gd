@@ -1301,6 +1301,7 @@ func _prepare_work_settings(settings: Object) -> bool:
 ## the policy: dropping them on load/switch/new world is what keeps a loaded
 ## slot from inheriting claims nobody holds.
 func _reset_runtime_work_state() -> void:
+	_camera_follow = false
 	_ground_rest_tool_actor = ""
 	if _hud != null and _hud.has_method("clear_map_return_view"):
 		_hud.call("clear_map_return_view")
