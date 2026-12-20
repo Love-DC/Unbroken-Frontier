@@ -60,7 +60,10 @@ func is_reachable(from_tile: Vector2i, to_tile: Vector2i, expansion_budget: int 
 	return bool(find_path(from_tile, to_tile, expansion_budget).get("ok", false))
 
 
-func find_path(start: Vector2i, goal: Vector2i, expansion_budget: int = -1) -> Dictionary:
+## Optional visibility filter for explicit scouting. Check it before probing
+## walkability, including the two side cells on a diagonal.
+func find_path(start: Vector2i, goal: Vector2i, expansion_budget: int = -1,
+		allowed_tile: Callable = Callable()) -> Dictionary:
 	var budget: int = default_max_expansions if expansion_budget <= 0 else expansion_budget
 	var started_ms: int = Time.get_ticks_msec()
 	last_result = _result(STATUS_INVALID_REQUEST, [], 0.0, 0, started_ms,
@@ -76,18 +79,24 @@ func find_path(start: Vector2i, goal: Vector2i, expansion_budget: int = -1) -> D
 		last_result["reason"] = "expansion budget must be positive"
 		return last_result
 
+	if allowed_tile.is_valid() and (not bool(allowed_tile.call(start)) or not bool(allowed_tile.call(goal))):
+		last_result["reason"] = "endpoint excluded by tile filter"
+		return last_result
+
 	# Exactly one begin/end pair per search. This bracket owns the lifecycle, so
 	# the start == goal fast path and every failure branch below cannot leak an
 	# open query the way an inline `return` after begin_query() would.
 	walkability.call("begin_query")
-	last_result = _search_path(start, goal, budget, started_ms)
+	last_result = _search_path(start, goal, budget, started_ms, allowed_tile)
 	walkability.call("end_query")
 	return last_result
 
 
 ## Runs inside a Walkability query that the caller has already opened and will
 ## close. Never call begin_query()/end_query() from here.
-func _search_path(start: Vector2i, goal: Vector2i, budget: int, started_ms: int) -> Dictionary:
+func _search_path(start: Vector2i, goal: Vector2i, budget: int, started_ms: int,
+		allowed_tile: Callable) -> Dictionary:
+	var restricted := allowed_tile.is_valid()
 	var goal_check: Dictionary = walkability.call("check", goal)
 	if not bool(goal_check.get("available", false)):
 		return _finish_unavailable(goal_check, started_ms, start, goal, goal)
@@ -147,12 +156,16 @@ func _search_path(start: Vector2i, goal: Vector2i, budget: int, started_ms: int)
 			var delta: Vector2i = direction as Vector2i
 			var next_tile: Vector2i = tile + delta
 			var next_key: String = _tile_key(next_tile)
-			if closed.has(next_key) or not _valid_tile(next_tile):
+			if closed.has(next_key) or not _valid_tile(next_tile) \
+					or (restricted and not bool(allowed_tile.call(next_tile))):
 				continue
 
 			# No corner cutting: both orthogonal cells beside a diagonal step
 			# must be passable as well.
 			if delta.x != 0 and delta.y != 0:
+				if restricted and (not bool(allowed_tile.call(Vector2i(tile.x + delta.x, tile.y)))
+						or not bool(allowed_tile.call(Vector2i(tile.x, tile.y + delta.y)))):
+					continue
 				var side_a: Dictionary = walkability.call("check", Vector2i(tile.x + delta.x, tile.y))
 				var side_b: Dictionary = walkability.call("check", Vector2i(tile.x, tile.y + delta.y))
 				if not bool(side_a.get("available", true)):
