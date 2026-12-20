@@ -41,6 +41,7 @@ const WorkSchedulerScript = preload("res://scripts/world/work_scheduler.gd")
 const ArchitectModeScript = preload("res://scripts/world/architect_mode.gd")
 const BlueprintPreviewScript = preload("res://scripts/world/blueprint_preview.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
+const ProductionInput := preload("res://scripts/world/production_input.gd")
 const RecipeTypesScript = preload("res://scripts/world/recipe_types.gd")
 const FoodConfigScript = preload("res://scripts/world/food_config.gd")
 const RestConfigScript = preload("res://scripts/world/rest_config.gd")
@@ -3810,6 +3811,18 @@ func _dispatch_order(ids: Array) -> Array:
 	return ordered
 
 
+## Guards and sheltered civilians can have no move or work target.
+## Only dispatch may cancel a stale shelter order. Inspection treats it as
+## reserved until the next simulation pass, even while the game is paused.
+func _stationed_for_safety(id: String, reconcile_shelter: bool) -> bool:
+	if combat_mode(id) in ["hold", "hold_until_clear"]:
+		return true
+	var actor := _colonist_by_id(id)
+	if not is_instance_valid(actor) or not actor.has_meta(SHELTER_ORDER_META):
+		return false
+	return not reconcile_shelter or not _valid_shelter_order(actor).is_empty()
+
+
 func _dispatch_pass() -> void:
 	if _load_failed or work_settings == null or scheduler == null:
 		return
@@ -3820,11 +3833,7 @@ func _dispatch_pass() -> void:
 		var id: String = str(id_value)
 		if colony.has_method("is_alive") and not bool(colony.call("is_alive", id)):
 			continue
-		# A stationed guard has no walk or work target while standing still.
-		# Do not let an ordinary job silently pull either kind of guard away.
-		if combat_mode(id) in ["hold", "hold_until_clear"]:
-			continue
-		if not _valid_shelter_order(_colonist_by_id(id)).is_empty():
+		if _stationed_for_safety(id, true):
 			continue
 		ids.append(id)
 	var duplicates: Array = duplicate_stable_ids()
@@ -5142,30 +5151,18 @@ func _production_candidates(ids: Array, only_dormant: String = "", visible_sourc
 		var input_count: int = int(inputs["count"])
 		var key: String = "produce:%s" % workshop
 		var head: Dictionary = {}
-		var partial_carrier: String = ""
-		var partial_count: int = 0
-		for id_v in ids:
-			var carrier: String = str(id_v)
-			# Holding the ingredient does not enable a job the player turned off.
-			if not work_settings.is_enabled(carrier, WorkSettings.JOB_PRODUCTION):
-				continue
-			var cargo: Dictionary = colony.call("cargo_of", carrier)
-			if cargo.is_empty() or str(cargo.get("item_type_id", "")) != input_item:
-				continue
-			var held: int = int(cargo.get("count", 0))
-			if held >= input_count:
-				head = _produce_candidate(workshop, key, input_item,
-					colony.call("building_interact_tile", workshop), carrier)
-				break
-			if held > partial_count and not continuation_offered.has(carrier):
-				partial_carrier = carrier
-				partial_count = held
-		if head.is_empty():
+		var supply := ProductionInput.choose_carrier(colony, work_settings, ids,
+			input_item, input_count, _auto_assignments, continuation_offered)
+		if supply.missing == 0:
+			head = _produce_candidate(workshop, key, input_item,
+				colony.call("building_interact_tile", workshop), supply.carrier)
+		else:
+			var partial_carrier: String = supply.carrier
+			var missing: int = supply.missing
 			if not ownership.has(input_item):
 				ownership[input_item] = _crate_ownership(input_item, only_dormant, visible_sources_only)
 			var crates: Dictionary = ownership[input_item]
 			var eligible: Array = _crates_of_workshop(crates, workshop)
-			var missing: int = input_count - partial_count
 			var offer := _production_stock_offer(eligible, input_item, missing)
 			if not shared_pool_offered.has(input_item) and (offer.is_empty()
 					or (int(offer.count) == missing and not offer.has("fallback"))):
@@ -16133,6 +16130,8 @@ func production_report(only_id: String = "") -> Array:
 	var out: Array = []
 	if colony == null or not colony.has_method("production_ids"):
 		return out
+	var residents: Array
+	var checked_residents := false
 	for workshop_v in ([only_id] if only_id != "" else (colony.call("production_ids") as Array)):
 		var workshop: String = str(workshop_v)
 		if not bool(colony.call("is_production_building", workshop)):
@@ -16151,9 +16150,6 @@ func production_report(only_id: String = "") -> Array:
 		if worker != "" and carrier == worker:
 			var node: Object = _colonist_by_id(worker)
 			working = node != null and bool(node.call("is_working"))
-		var holder: String = ""
-		if carrier == "" and input_item != "":
-			holder = _production_holder_of(input_item, input_count)
 		var available: int = -1
 		var status: String = "not finished"
 		if complete:
@@ -16169,13 +16165,19 @@ func production_report(only_id: String = "") -> Array:
 				status = "working" if working else "carrying input"
 			elif fetching != "":
 				status = "fetching input"
-			elif worker != "" or holder != "":
-				# The log may already be on somebody's back, or in a crate with
-				# nobody assigned. Neither case is "waiting for wood".
+			elif worker != "":
 				status = "waiting for worker"
 			else:
-				available = _available_recipe_stock(input_item, input_count)
-				status = "waiting for worker" if input_count > 0 and available >= input_count else "waiting for input"
+				# Only the shortfall must be available in storage. Keep cargo
+				# out of both warehouse counts and leave routes to dispatch.
+				if not checked_residents:
+					residents = _living_ids().filter(func(id: String): return not _stationed_for_safety(id, false))
+					checked_residents = true
+				var supply := ProductionInput.choose_carrier(colony, work_settings, residents,
+					input_item, input_count, _auto_assignments)
+				if supply.missing > 0:
+					available = _available_recipe_stock(input_item, input_count)
+				status = "waiting for worker" if supply.missing == 0 or available >= supply.missing else "waiting for input"
 		var row := {
 			"id": workshop,
 			"type": type_id,
@@ -16260,24 +16262,6 @@ func _available_recipe_stock(input_item: String, input_count: int) -> int:
 		if free >= input_count:
 			return input_count
 	return free
-
-
-## Mirror dispatch eligibility: cargo held by someone with production off
-## is not usable input for this order.
-func _production_holder_of(input_item: String, input_count: int) -> String:
-	if colony == null or input_item == "" or input_count <= 0:
-		return ""
-	for colonist in _colonists:
-		if colonist == null or not is_instance_valid(colonist):
-			continue
-		var id: String = str((colonist as Object).get("stable_id"))
-		if not work_settings.is_enabled(id, WorkSettings.JOB_PRODUCTION):
-			continue
-		var cargo: Dictionary = colony.call("cargo_of", id)
-		if str(cargo.get("item_type_id", "")) == input_item \
-				and int(cargo.get("count", 0)) >= input_count:
-			return id
-	return ""
 
 
 ## Deterministic second-leg choice: the first nearby walkable tile with a real
