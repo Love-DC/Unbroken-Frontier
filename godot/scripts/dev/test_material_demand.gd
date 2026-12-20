@@ -39,7 +39,7 @@ func _initialize() -> void:
 	world._streamer = EmptyGround.new()
 	var ledger := CountedColony.new()
 	world.colony = ledger
-	var ok := check_pass(world, ledger)
+	var ok := check_pass(world, ledger) and check_busy(world, ledger)
 	world.free()
 	quit(0 if ok else 1)
 
@@ -63,7 +63,8 @@ func check_pass(world: Node, ledger: CountedColony) -> bool:
 	ledger.lists = 0
 	ledger.bills = 0
 	ledger.packs = 0
-	var offers: Array = world._work_candidates(ids)
+	var offers: Array = world._work_candidates(ids, world._material_demand(), {
+		Jobs.JOB_PRODUCTION: true, Jobs.JOB_HAULING: true, Jobs.JOB_CONSTRUCTION: true})
 	var hauls := offers.filter(func(row): return row.work_kind == "haul").size()
 	var batches := offers.filter(func(row): return row.work_kind == "produce").size()
 	print("DEMAND_PASS lists=", ledger.lists, " bills=", ledger.bills, " cargo=", ledger.packs,
@@ -85,3 +86,21 @@ func check_pass(world: Node, ledger: CountedColony) -> bool:
 	world._manual_blueprint_deliveries.clear()
 	world._auto_assignments[ids[1]].reserved = 0
 	return bounded and world._material_demand(ids[0], true).uncovered(site, LOG) == 0
+
+
+func check_busy(world: Node, ledger: CountedColony) -> bool:
+	world._auto_assignments.clear()
+	for id: String in ["Colonist0", "Colonist1"]:
+		var actor := Colonist.new()
+		actor.stable_id = id
+		world.add_child(actor)
+		world._colonists.append(actor)
+		actor.start_rest()
+	ledger.lists = 0
+	ledger.bills = 0
+	ledger.packs = 0
+	for i in 30:
+		world._dispatch_pass()
+	print("BUSY_PASS lists=", ledger.lists, " bills=", ledger.bills, " cargo=", ledger.packs,
+		" passes=", world._dispatch_passes)
+	return world._dispatch_passes == 30 and ledger.lists == 0 and ledger.bills == 0 and ledger.packs == 0
