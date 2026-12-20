@@ -80,7 +80,7 @@ func check_pass(world: Node, ledger: CountedColony) -> bool:
 	world._manual_blueprint_deliveries[ids[0]] = order
 	var pickup = world._material_demand(ids[1])
 	if pickup.uncovered(site, LOG) != 0 or pickup.missing(site).get(LOG) != 2 \
-			or pickup.carriers(ids, LOG).has(ids[0]):
+			or not pickup.delivering(ids[0]):
 		return false
 	world._manual_blueprint_deliveries.clear()
 	world._auto_assignments[ids[1]].reserved = 0

@@ -11,7 +11,7 @@ static func choose_carrier(demand: Demand, settings: Jobs, residents: Array,
 	var carrier := ""
 	var missing := required
 	for id: String in demand.carriers(residents, item):
-		if not settings.is_enabled(id, Jobs.JOB_PRODUCTION):
+		if demand.delivering(id) or not settings.is_enabled(id, Jobs.JOB_PRODUCTION):
 			continue
 		# Inputs already travelling to another bench belong to that trip.
 		if assignments.has(id) and assignments[id].get("job") == Jobs.JOB_PRODUCTION:

@@ -60,6 +60,10 @@ func uncovered(site: String, item: String) -> int:
 	return maxi(0, due - int(_incoming.get(site, {}).get(item, 0)))
 
 
+func delivering(actor: String) -> bool:
+	return _committed.has(actor)
+
+
 func cargo(actor: String) -> Dictionary:
 	if not _cargo.has(actor):
 		_cargo[actor] = _colony.cargo_of(actor)
@@ -71,8 +75,6 @@ func carriers(ids: Array, item: String) -> Array:
 	if not _indexed:
 		_indexed = true
 		for actor: String in ids:
-			if _committed.has(actor):
-				continue
 			var held := cargo(actor)
 			if held.is_empty():
 				continue
