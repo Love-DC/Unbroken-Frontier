@@ -94,6 +94,10 @@ func _initialize() -> void:
 	_check("controller health gate compiles", ControllerScript != null)
 	var old_locale: String = TranslationServer.get_locale()
 	TranslationServer.set_locale("zh_CN")
+	var visible_patient := {"kind": "colonist", "visible": true, "id": "Patient", "health": 37.0}
+	_check("visible patient inspection labels actual health", PlayerTextScript.inspection_lines(visible_patient).contains("生命值 37%"))
+	visible_patient["visible"] = false
+	_check("hidden patient inspection conceals health", not PlayerTextScript.inspection_lines(visible_patient).contains("37%"))
 	_check("dead state is localized", PlayerTextScript.job_label({"state": "dead"}) == "死亡")
 	TranslationServer.set_locale(old_locale)
 	print("[HEALTH_STATE_RESULT] total=%d failed=%d ok=%s" % [_checks, _failed, str(_failed == 0)])
