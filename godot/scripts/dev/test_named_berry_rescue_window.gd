@@ -4,11 +4,17 @@ extends SceneTree
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const World := preload("res://scripts/world/exploration_state.gd")
 const Settings := preload("res://scripts/world/work_settings.gd")
+const Save := preload("res://scripts/world/world_save.gd")
+const RECOVERY_WITNESS := "user://berry-recovery-witness.json"
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 var game: Node
 var hud: Node
 var total := 0
 var passed := 0
+var replenish := false
+var save_replenished := false
+var after_first_night_witness := false
+const OVERNIGHT_WITNESS := "user://first-night-bed-witness.json"
 
 
 func _initialize() -> void:
@@ -30,7 +36,7 @@ func ck(value: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_NAMED_BERRY_RESCUE passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 5 else 1)
+	quit(0 if passed == total and total == (12 if save_replenished else (10 if replenish else 5)) else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -107,16 +113,24 @@ func click_row(i: int) -> void:
 	await mouse((hud.call("context_menu_row_rect", i) as Rect2).get_center())
 
 
-func exact_window() -> bool:
+func exact_window(after_first_night: bool = false) -> bool:
 	if OS.get_name() != "Windows":
-		return DisplayServer.get_name() == "X11" and Guard.exact_home("uf-named-berry-rescue.") != ""
-	var home := OS.get_environment("APPDATA").replace("\\", "/").trim_suffix("/")
-	var requested := OS.get_environment("UF_CI_ISOLATED_PROFILE").replace("\\", "/").trim_suffix("/")
-	var app := ProjectSettings.globalize_path("user://").replace("\\", "/").trim_suffix("/")
-	return DisplayServer.get_name() == "Windows" and DisplayServer.window_get_size() == Vector2i(900, 600) \
-		and home.is_absolute_path() and home == home.simplify_path() \
-		and home.to_lower() == requested.to_lower() and home.get_file().begins_with("uf-named-berry-rescue-") \
-		and app.to_lower() == home.path_join("Godot/app_userdata/Unbroken Frontier").to_lower()
+		return not after_first_night and DisplayServer.get_name() == "X11" and Guard.exact_home("uf-named-berry-rescue.") != ""
+	var home: String = OS.get_environment("APPDATA").replace("\\", "/").trim_suffix("/")
+	var requested: String = OS.get_environment("UF_CI_ISOLATED_PROFILE").replace("\\", "/").trim_suffix("/")
+	var app: String = ProjectSettings.globalize_path("user://").replace("\\", "/").trim_suffix("/")
+	if DisplayServer.get_name() != "Windows" or DisplayServer.window_get_size() != Vector2i(900, 600) \
+			or not home.is_absolute_path() or home != home.simplify_path() \
+			or home.to_lower() != requested.to_lower() \
+			or app.to_lower() != home.path_join("Godot/app_userdata/Unbroken Frontier").to_lower():
+		return false
+	var profile_name: String = home.get_file()
+	if not after_first_night:
+		return profile_name.begins_with("uf-named-berry-rescue-")
+	var first_meal_profile: String = OS.get_environment("UF_CI_FIRST_MEAL_PROFILE").replace("\\", "/").trim_suffix("/")
+	var suffix: String = profile_name.trim_prefix("uf-ci-first-meal-")
+	return home.to_lower() == first_meal_profile.to_lower() \
+		and profile_name.begins_with("uf-ci-first-meal-") and suffix.length() == 32 and suffix.is_valid_hex_number(false)
 
 
 const Plant := preload("res://scripts/world/plant_types.gd")
@@ -125,6 +139,15 @@ const ACTION := "pick_one_berry_meal"
 
 
 func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args == PackedStringArray(["--uf-overnight-recovery"]):
+		await overnight_recovery()
+		return
+	if args == PackedStringArray(["--cold-replenishment"]):
+		await cold_replenishment()
+		return
+	replenish = "--replenish" in args
+	save_replenished = replenish and "--save-replenished" in args
 	if not exact_window() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
@@ -190,6 +213,26 @@ func run() -> void:
 	if chosen == here:
 		finish()
 		return
+	var pantry := ""
+	var pantry_site := here
+	if replenish:
+		for offset in [Vector2i(0, 4), Vector2i(0, -4), Vector2i(4, 0), Vector2i(-4, 0)]:
+			var site: Vector2i = here + offset
+			if site == chosen or site + Vector2i.DOWN == chosen \
+					or game.call("tile_state", site) != World.VISIBLE \
+					or not bool((game.call("find_path", here, site + Vector2i.DOWN, 2048) as Dictionary).get("ok", false)):
+				continue
+			pantry = str((game.call("place_building", "wood_food_bin", site) as Dictionary).get("id", ""))
+			if not pantry.is_empty():
+				pantry_site = site
+				break
+		if not ck(not pantry.is_empty() and bool(game.call("is_building_complete", pantry))
+				and int(colony.call("storage_total", pantry)) == 0
+				and int(colony.call("storage_total_all", BERRY)) == 0
+				and int(colony.call("storage_total_all", "food.meal")) == 0,
+				"same pantry exists empty before rescue; no berries or meals in any storage"):
+			finish()
+			return
 	var settings: Object = game.get("work_settings")
 	var scheduler: Object = game.get("scheduler")
 	var forage_key: String = game.call("_berry_key", chosen)
@@ -243,4 +286,308 @@ func run() -> void:
 		and str(scheduler.call("owner_of", forage_key)).is_empty() and str(scheduler.call("owner_of", food_key)).is_empty()
 		and (colony.call("cargo_of", id) as Dictionary).is_empty() and not bool(settings.get("emergency_foraging")),
 		"ordinary eating actually consumes just that berry, restores nutrition and leaves the global policy off")
+	if replenish and passed == total:
+		await replenish_pantry(colony, other_id, chosen, pantry, pantry_site)
 	finish()
+
+
+## Reuse the same bush, but require a new physical berry after the first was eaten.
+## The other resident arrives with empty hands and is not forced hungry.
+func replenish_pantry(colony: Object, id: String, bush: Vector2i, pantry: String, pantry_site: Vector2i) -> void:
+	var carrier: Node2D = game.call("_colonist_by_id", id)
+	if not await choose_actor(carrier, id):
+		return
+	# Carry harvesting is a farm action. Convert the naturally growing source
+	# through the same RMB row a player uses; never set farm marks in the test.
+	var zone: int = row_index(await open_site(bush), "mark_existing_berry_farm")
+	if zone >= 0:
+		await click_row(zone)
+	var settings: Object = game.get("work_settings")
+	var harvest: int = row_index(await open_site(bush), "carry_berry_harvest") if zone >= 0 else -1
+	if not ck(zone >= 0 and settings.farm_marks.has(bush) and harvest >= 0
+			and int(game.call("ground_item_count", bush, BERRY)) == 0
+			and (colony.call("cargo_of", id) as Dictionary).is_empty(),
+			"player creates a growing zone on the used bush and unlocks harvest-to-carry"):
+		return
+	await click_row(harvest)
+	game.call("set_simulation_paused", false)
+	var load_count := 0
+	for frame in 1400:
+		var cargo: Dictionary = colony.call("cargo_of", id)
+		if str(cargo.get("item_type_id", "")) == BERRY:
+			load_count = int(cargo.get("count", 0))
+			if load_count > 0:
+				break
+		await process_frame
+	game.call("set_simulation_paused", true)
+	if not ck(load_count > 0 and int(colony.call("storage_total", pantry)) == 0,
+			"newly harvested berry cargo exists while the pantry is still empty"):
+		return
+	var deposit := row_index(await open_site(pantry_site), "store_carried_food")
+	if deposit < 0:
+		return
+	await click_row(deposit)
+	var entry: Vector2i = colony.call("building_interact_tile", pantry)
+	if not ck(str(carrier.get("work_kind")) == "store_carried_food"
+			and carrier.call("world_tile") != entry and int(colony.call("storage_total", pantry)) == 0,
+			"manual deposit dispatches a real walk rather than immediately crediting the pantry"):
+		return
+	game.call("set_simulation_paused", false)
+	for frame in 1400:
+		if int(colony.call("storage_total", pantry, BERRY)) == load_count:
+			break
+		await process_frame
+	game.call("set_simulation_paused", true)
+	ck(int(colony.call("storage_total", pantry, BERRY)) == load_count
+		and (colony.call("cargo_of", id) as Dictionary).is_empty()
+		and carrier.call("world_tile") == entry,
+		"same previously empty pantry receives the exact new berry cargo on arrival")
+
+	if save_replenished and passed == total:
+		await write_replenishment(pantry, load_count)
+
+
+## F5 follows the same player save path as the independent first-meal test.
+## The witness only records identity/hash; the actual save is read by Continue.
+func write_replenishment(pantry: String, berries: int) -> void:
+	var slot: String = str(game.call("session_slot"))
+	var save_path: String = Save.new(slot).save_path()
+	var old_sha: String = FileAccess.get_sha256(save_path) if FileAccess.file_exists(save_path) else ""
+	await key(KEY_F5)
+	var deadline: int = Time.get_ticks_msec() + 20000
+	var saved_sha: String = ""
+	while Time.get_ticks_msec() < deadline:
+		if bool(game.call("last_save_ok")) and FileAccess.file_exists(save_path):
+			saved_sha = FileAccess.get_sha256(save_path)
+			if not saved_sha.is_empty() and saved_sha != old_sha:
+				break
+		await process_frame
+	if not ck(slot == "colony_1" and not saved_sha.is_empty() and saved_sha != old_sha
+			and saved_berry_count(save_path, pantry) == berries,
+			"real F5 writes exact recovered berries into the original slot and pantry"):
+		return
+	var witness: FileAccess = FileAccess.open(RECOVERY_WITNESS, FileAccess.WRITE)
+	if not ck(witness != null and not pantry.is_empty() and berries > 0, "write private witness for clean Continue"):
+		return
+	var payload: Dictionary = {"slot": slot, "pantry": pantry, "berries": berries, "sha": saved_sha}
+	if after_first_night_witness:
+		payload["verified_first_night"] = true
+	witness.store_string(JSON.stringify(payload))
+	witness.close()
+
+
+func cold_replenishment() -> void:
+	if (not exact_window() and not exact_window(true)) or not FileAccess.file_exists(RECOVERY_WITNESS):
+		quit(2)
+		return
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(RECOVERY_WITNESS))
+	if not data is Dictionary or str(data.get("slot", "")) != "colony_1" \
+			or int(data.get("berries", 0)) <= 0 or str(data.get("pantry", "")).is_empty():
+		quit(2)
+		return
+	var is_after_first_night: bool = data.get("verified_first_night", false) == true
+	if not exact_window(is_after_first_night) or (is_after_first_night and not FileAccess.file_exists(OVERNIGHT_WITNESS)):
+		quit(2)
+		return
+	var pantry: String = str(data.get("pantry", ""))
+	var expected: int = int(data.get("berries", 0))
+	var path: String = Save.new("colony_1").save_path()
+	var sha: String = str(data.get("sha", ""))
+	if not FileAccess.file_exists(path) or sha.is_empty() or FileAccess.get_sha256(path) != sha \
+			or saved_berry_count(path, pantry) != expected:
+		quit(2)
+		return
+	if change_scene_to_file(MENU) != OK:
+		finish_cold()
+		return
+	await frames(30)
+	if not ck(await click_node("ColoniesButton", current_scene), "formal colonies list opens"):
+		finish_cold()
+		return
+	await frames(8)
+	if not ck(await click_node("Load_colony_1", current_scene), "click Continue for original slot"):
+		finish_cold()
+		return
+	var deadline: int = Time.get_ticks_msec() + 35000
+	while Time.get_ticks_msec() < deadline:
+		if current_scene != null and current_scene.has_method("session_slot"):
+			break
+		await process_frame
+	game = current_scene
+	if not ck(game != null and game.has_method("session_slot") and str(game.call("session_slot")) == "colony_1"
+			and not bool(game.call("load_failed")), "separate process loads original colony"):
+		finish_cold()
+		return
+	game.call("set_simulation_paused", true)
+	var colony: Object = game.call("colony_object")
+	var building: Dictionary = game.call("building_record", pantry)
+	ck(colony != null and str(building.get("type", "")) == "wood_food_bin"
+		and str(building.get("id", "")) == pantry and bool(colony.call("is_complete", pantry))
+		and int(colony.call("storage_total", pantry, BERRY)) == expected
+		and FileAccess.get_sha256(path) == sha,
+		"same original food box still has exact recovered berries; checkpoint untouched")
+	finish_cold()
+
+
+func finish_cold() -> void:
+	print("UF_PANTRY_REPLENISHMENT_COLD passed=%d total=%d" % [passed, total])
+	quit(0 if passed == total and total == 4 else 1)
+
+
+## Match the same on-disk schema the existing first-meal cold test reads.
+func saved_berry_count(path: String, pantry: String) -> int:
+	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not raw is Dictionary:
+		return -1
+	var colony_payload: Variant = raw.get("colony_state")
+	if not colony_payload is Dictionary:
+		return -1
+	var storage: Variant = colony_payload.get("storage")
+	if not storage is Dictionary:
+		return -1
+	var entries: Variant = storage.get("entries")
+	if not entries is Array:
+		return -1
+	for row: Variant in entries:
+		if not row is Array or row.size() != 2 or row[0] != pantry or not row[1] is Array:
+			continue
+		for stack: Variant in row[1]:
+			if stack is Array and stack.size() == 2 and stack[0] == BERRY \
+					and (stack[1] is int or stack[1] is float):
+				return int(stack[1])
+		return 0
+	return -1
+
+
+## Same-day integration only. The predecessor owns this slot and can have a
+## successful first night without having a subsequent food crisis.
+func overnight_recovery() -> void:
+	if not exact_window(true) or not FileAccess.file_exists(OVERNIGHT_WITNESS) \
+			or FileAccess.file_exists(RECOVERY_WITNESS):
+		quit(2)
+		return
+	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(OVERNIGHT_WITNESS))
+	if not raw is Dictionary or str(raw.get("slot", "")) != "colony_1":
+		quit(2)
+		return
+	var bin: String = str(raw.get("bin", ""))
+	var bed: String = str(raw.get("bed", ""))
+	var resident: String = str(raw.get("resident", ""))
+	var sha: String = str(raw.get("sha", ""))
+	var path: String = Save.new("colony_1").save_path()
+	if not ck(not bin.is_empty() and not bed.is_empty() and not resident.is_empty()
+			and sha.length() == 64 and sha.is_valid_hex_number(false) and FileAccess.file_exists(path)
+			and FileAccess.get_sha256(path) == sha, "accept only the actual first-night checkpoint"):
+		finish_overnight()
+		return
+	if change_scene_to_file(MENU) != OK:
+		finish_overnight()
+		return
+	await frames(30)
+	if not await click_node("ColoniesButton", current_scene):
+		finish_overnight()
+		return
+	await frames(8)
+	if not await click_node("Load_colony_1", current_scene):
+		finish_overnight()
+		return
+	var deadline: int = Time.get_ticks_msec() + 35000
+	while Time.get_ticks_msec() < deadline:
+		if current_scene != null and current_scene.has_method("session_slot"):
+			break
+		await process_frame
+	game = current_scene
+	if not ck(game != null and game.has_method("session_slot") and str(game.call("session_slot")) == "colony_1" \
+			and not bool(game.call("load_failed")), "normal Continue enters the exact first-night slot"):
+		finish_overnight()
+		return
+	game.call("set_simulation_paused", true)
+	hud = game.get_node("HUD")
+	hud.call("dismiss_guide")
+	var colony: Object = game.call("colony_object")
+	var building: Dictionary = game.call("building_record", bin)
+	if not ck(colony != null and not building.is_empty() and str(building.get("type", "")) == "wood_food_bin"
+			and bool(colony.call("is_complete", bin)) and bool(colony.call("is_complete", bed))
+			and bool(colony.call("is_alive", resident)) and int(raw.get("meals", -1)) >= 0
+			and int(colony.call("storage_total", bin, "food.meal")) == int(raw.meals)
+			and FileAccess.get_sha256(path) == sha, "same original pantry, bed, resident and checkpoint"):
+		finish_overnight()
+		return
+	# A bounded observation clarifies the current outcome only. Never change
+	# appetite, increase simulation speed, clear inventory or fabricate food.
+	var shortage: bool = false
+	game.call("set_simulation_paused", false)
+	var observe_until: int = Time.get_ticks_msec() + 8000
+	while Time.get_ticks_msec() < observe_until:
+		if int(colony.call("storage_total", bin)) == 0 and bool(colony.call("should_seek_food", resident)) \
+				and bool(game.call("work_note_contains", resident, "no reachable known food")):
+			shortage = true
+			break
+		await process_frame
+	game.call("set_simulation_paused", true)
+	if not shortage:
+		print("UF_OVERNIGHT_RECOVERY_NOT_OBSERVED")
+		quit(3)
+		return
+	var actor: Node2D = game.call("_colonist_by_id", resident)
+	if not is_instance_valid(actor) or not await choose_actor(actor, resident):
+		finish_overnight()
+		return
+	var origin: Vector2i = actor.call("world_tile")
+	var found: bool = false
+	var bush: Vector2i = origin
+	for radius in range(1, 9):
+		for dx in range(-radius, radius + 1):
+			for dy in range(-radius, radius + 1):
+				if maxi(absi(dx), absi(dy)) != radius:
+					continue
+				var tile: Vector2i = origin + Vector2i(dx, dy)
+				var info: Dictionary = game.call("_forage_info", tile)
+				if bool(info.get("mature", false)) and float(info.get("biomass", 0)) >= 2.0 \
+						and int(game.call("ground_item_count", tile, BERRY)) == 0 \
+						and not (game.call("_named_berry_meal_offer", tile) as Dictionary).is_empty():
+					found = true
+					bush = tile
+					break
+			if found:
+				break
+		if found:
+			break
+	var order: int = row_index(await open_site(bush), ACTION) if found else -1
+	if not ck(order >= 0, "a real player order is visible on an existing ripe bush"):
+		finish_overnight()
+		return
+	var before: float = float(colony.call("food_value", resident))
+	await click_row(order)
+	game.call("set_simulation_paused", false)
+	var saw_berry: bool = false
+	var recovery_until: int = Time.get_ticks_msec() + 25000
+	while Time.get_ticks_msec() < recovery_until:
+		if str(actor.get("work_kind")) == "eat" and int(game.call("ground_item_count", bush, BERRY)) == 1:
+			saw_berry = true
+		if float(colony.call("food_value", resident)) > before:
+			break
+		await process_frame
+	game.call("set_simulation_paused", true)
+	if not ck(saw_berry and float(colony.call("food_value", resident)) > before
+			and int(game.call("ground_item_count", bush, BERRY)) == 0,
+			"watched an actual serving get eaten and raise the original resident's satiety"):
+		finish_overnight()
+		return
+	var other: String = ""
+	for id: Variant in game.call("_living_ids"):
+		if str(id) != resident and not bool(colony.call("should_seek_food", str(id))) \
+				and (colony.call("cargo_of", str(id)) as Dictionary).is_empty():
+			other = str(id)
+			break
+	if not other.is_empty():
+		save_replenished = true
+		after_first_night_witness = true
+		var bin_tile: Vector2i = colony.call("building_origin", bin)
+		await replenish_pantry(colony, other, bush, bin, bin_tile)
+	finish_overnight()
+
+
+func finish_overnight() -> void:
+	print("UF_OVERNIGHT_RECOVERY passed=%d total=%d" % [passed, total])
+	quit(0 if passed == total and total == 11 else 1)
