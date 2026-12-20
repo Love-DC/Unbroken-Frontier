@@ -187,6 +187,35 @@ function Write-FirstNightDirectDiagnostic([string]$OutLog, [string]$ErrorLog) {
     if (@($errLines | Where-Object { $_ -ceq $writeFailed }).Count -eq 1) { Write-Output $writeFailed }
 }
 
+function Write-PreventiveReserveDiagnostic([string]$Reason, [string]$OutLog) {
+    Write-Output "UF_PREVENTIVE_RESERVE_DIAG $Reason"
+    $labels = @(
+        'accept only the actual first-night checkpoint',
+        'normal Continue enters the exact first-night slot',
+        'same original pantry, bed, resident and checkpoint',
+        'player finds a naturally ripe visible berry site for the reserve',
+        'player creates a growing zone on the used bush and unlocks harvest-to-carry',
+        'newly harvested berry cargo exists while pantry stock is unchanged',
+        'manual deposit dispatches a real walk rather than immediately crediting the pantry',
+        'same original pantry receives the exact new berry cargo on arrival',
+        'real F5 writes exact recovered berries into the original slot and pantry',
+        'write private witness for clean Continue'
+    )
+    $lines = @(Get-Content -LiteralPath $OutLog -ErrorAction SilentlyContinue)
+    for ($i = 0; $i -lt $labels.Count; $i++) {
+        $pass = 'NAMED_BERRY_RESCUE PASS ' + $labels[$i]
+        $failed = 'NAMED_BERRY_RESCUE FAIL ' + $labels[$i]
+        $passCount = @($lines | Where-Object { $_ -ceq $pass }).Count
+        $failCount = @($lines | Where-Object { $_ -ceq $failed }).Count
+        if ($passCount -eq 1 -and $failCount -eq 0) {
+            Write-Output ('UF_PREVENTIVE_RESERVE_ASSERT phase={0} result=pass' -f ($i + 1))
+        }
+        if ($passCount -eq 0 -and $failCount -eq 1) {
+            Write-Output ('UF_PREVENTIVE_RESERVE_ASSERT phase={0} result=assertion' -f ($i + 1))
+        }
+    }
+}
+
 function Invoke-Stage([string]$Id, [string]$Arguments, [int]$Seconds, [string]$Marker) {
     $stdout = Join-Path $scratch "$Id.out"
     $stderr = Join-Path $scratch "$Id.err"
@@ -225,6 +254,7 @@ function Invoke-Stage([string]$Id, [string]$Arguments, [int]$Seconds, [string]$M
             Write-FirstNightDirectDiagnostic $stdout $stderr
         }
         if ($Id -ceq 'eaten') { Write-EatenDiagnostic $reason $stderr }
+        if ($Id -ceq 'preventive_reserve') { Write-PreventiveReserveDiagnostic $reason $stdout }
         Write-Output "UF_TWO_DAY $Id=false"
         throw 'Selected native stage did not pass.'
     }
