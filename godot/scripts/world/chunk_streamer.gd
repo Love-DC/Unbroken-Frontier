@@ -1963,6 +1963,14 @@ func _plant_history_source_for(coord: Vector2i) -> Object:
 	baseline.plant_flags = (generated.plant_flags as PackedByteArray).duplicate()
 	baseline.plant_updated = (generated.plant_updated as PackedFloat32Array).duplicate()
 	baseline.corruption = (generated.corruption as PackedByteArray).duplicate()
+	# The ordinary cache is a mutable world owner: animals can graze here,
+	# and streaming can later use it without launching a generator. Never
+	# put the read-only ecology projection (with no resource layer) there.
+	baseline.tree_id = (generated.tree_id as PackedInt64Array).duplicate()
+	baseline.tree_growth = (generated.tree_growth as PackedByteArray).duplicate()
+	baseline.tree_roots = (generated.tree_roots as PackedByteArray).duplicate()
+	baseline.tree_updated = (generated.tree_updated as PackedFloat32Array).duplicate()
+	GeneratorScript.fill_surface_ore(baseline, CoordsScript.SEED)
 	_cache_chunk(key, baseline)
 	return baseline
 
