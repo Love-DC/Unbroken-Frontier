@@ -31,7 +31,7 @@ func ck(value: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_RECOVERY_BED_ORDER passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 6 else 1)
+	quit(0 if passed == total and total == 8 else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -244,6 +244,26 @@ func run() -> void:
 			"the existing fed recovery rate fills real health and the explicit bed order then ends"):
 		finish()
 		return
+	# The resident is awake and still physically covers the bed's pointer
+	# hit following normal recovery. Set only test energy/appetite.
+	colony.call("set_energy_value", id, 60.0)
+	colony.call("set_food_value", id, 95.0)
+	rows = await menu_at(goal)
+	var rest_row := row_index(rows, "rest_at_bed")
+	var target: Dictionary = game.get("_context_target")
+	if not ck(actor.call("world_tile") == goal and str(target.get("kind", "")) == "colonist" \
+			and str(target.get("id", "")) == id and rest_row >= 0,
+			"selected resident pointer hit no longer hides the ordinary bed order"):
+		finish()
+		return
+	await click_row(rest_row)
+	if not ck(bool(actor.get("is_resting")) and actor.call("world_tile") == goal \
+			and str(actor.get("work_source")) != "chosen_recovery_bed_rest",
+			"real ordinary bed click starts rest at the covered bed without a healing order"):
+		finish()
+		return
+	actor.call("stop_rest")
+	colony.call("set_energy_value", id, Rest.MAX_ENERGY)
 	colony.call("apply_damage", id, 0.07)
 	colony.call("set_food_value", id, Health.RECOVERY_MIN_FOOD)
 	rows = await menu_at(goal)
