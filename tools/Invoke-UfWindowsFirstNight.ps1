@@ -27,8 +27,13 @@ function Invoke-BedPhase($arguments, $seconds, $marker) {
 }
 
 try {
+  $privateContext = $env:GITHUB_REPOSITORY -ceq 'Love-DC/Unbroken-Frontier'
+  $approvedEvidenceContext = $env:GITHUB_REPOSITORY -ceq 'Love-DC/CI' -and
+      $env:GITHUB_EVENT_NAME -ceq 'push' -and
+      $env:GITHUB_REF -ceq 'refs/heads/evidence/uf-first-night-bed' -and
+      $env:GITHUB_WORKFLOW_REF -ceq 'Love-DC/CI/.github/workflows/uf-first-night-bed.yml@refs/heads/evidence/uf-first-night-bed'
   if (-not $IsWindows -or $env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_OS -cne 'Windows' -or
-      $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:GITHUB_REPOSITORY -cne 'Love-DC/Unbroken-Frontier' -or
+      $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or (-not $privateContext -and -not $approvedEvidenceContext) -or
       $env:UF_EXPECTED_SHA -cnotmatch '^[0-9a-f]{40}$' -or -not [IO.Path]::IsPathFullyQualified($env:RUNNER_TEMP)) {
     throw 'refused'
   }
