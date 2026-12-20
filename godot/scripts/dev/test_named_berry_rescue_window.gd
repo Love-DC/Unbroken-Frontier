@@ -284,10 +284,17 @@ func replenish_pantry(colony: Object, id: String, bush: Vector2i, pantry: String
 	var carrier: Node2D = game.call("_colonist_by_id", id)
 	if not await choose_actor(carrier, id):
 		return
-	var harvest := row_index(await open_site(bush), "carry_berry_harvest")
-	if not ck(harvest >= 0 and int(game.call("ground_item_count", bush, BERRY)) == 0
+	# Carry harvesting is a farm action. Convert the naturally growing source
+	# through the same RMB row a player uses; never set farm marks in the test.
+	var zone: int = row_index(await open_site(bush), "mark_existing_berry_farm")
+	if zone >= 0:
+		await click_row(zone)
+	var settings: Object = game.get("work_settings")
+	var harvest: int = row_index(await open_site(bush), "carry_berry_harvest") if zone >= 0 else -1
+	if not ck(zone >= 0 and settings.farm_marks.has(bush) and harvest >= 0
+			and int(game.call("ground_item_count", bush, BERRY)) == 0
 			and (colony.call("cargo_of", id) as Dictionary).is_empty(),
-			"explicit harvest-to-carry is available after first berry was consumed"):
+			"player creates a growing zone on the used bush and unlocks harvest-to-carry"):
 		return
 	await click_row(harvest)
 	game.call("set_simulation_paused", false)
