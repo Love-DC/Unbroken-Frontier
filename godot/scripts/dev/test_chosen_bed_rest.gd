@@ -212,7 +212,8 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		# Use the normal player movement command to clear physical occupancy;
 		# moving a resident still asleep would hide a failure to wake.
 		_controller.call("select_colonist", 0)
-		var left := a.call("world_tile") != dest
+		var current_tile: Vector2i = a.call("world_tile")
+		var left: bool = current_tile != dest
 		if not left and bool(_controller.call("command_selected_move", ExplorationScript.tile_center_world(here))):
 			for frame in 360:
 				await _wait_frames(1)
