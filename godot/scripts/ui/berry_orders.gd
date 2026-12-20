@@ -170,6 +170,8 @@ func _stockpile_add_rejection() -> String:
 			return tr("This tile is already a stockpile. Choose Stockpile again and drag across unmarked ground.")
 		if not (get_parent().building_at(origin) as Dictionary).is_empty():
 			return tr("A building or blueprint occupies this tile. Mark empty ground instead.")
+		if settings != null and settings.farm_marks.has(origin):
+			return tr("This tile is a growing zone. Mark empty ground outside it.")
 	return tr("No new stockpile tiles. Drag over visible open ground that is not already marked.")
 
 
