@@ -137,8 +137,8 @@ func run() -> void:
 		return
 	var before: Dictionary = mem.serialize()
 	var nav: Dictionary = world.colonist_navigation_state(0)
-	for expectation in [["zh_CN", "不可见", "右键", "空地"], ["zh_TW", "不可見", "右鍵", "空地"],
-			["en", "Not currently visible", "right-click", "open ground"], ["fr", "visible", "clic droit", "case libre"]]:
+	for expectation in [["zh_CN", "不可见"], ["zh_TW", "不可見"],
+			["en", "Not currently visible"], ["fr", "visible"]]:
 		TranslationServer.set_locale(expectation[0])
 		await click(point, MOUSE_BUTTON_RIGHT)
 		var actual := rows(hud)
@@ -148,9 +148,9 @@ func run() -> void:
 			and actual.contains(expectation[1]), "unknown target offers only explicit exploration")
 		ck(actual.contains(tr("Map: unexplored")) and not actual.contains(tr("Map: explored earlier")),
 			"black tile says unexplored without disclosing its contents")
-		ck(actual.contains(expectation[2]) and actual.contains(expectation[3])
-			and actual.contains("Échap" if expectation[0] == "fr" else "Esc"),
-			"close popup, then right-click visible open ground")
+		ck(actual.contains(tr("Choose Explore to approach the visible edge"))
+			and not actual.contains("Échap" if expectation[0] == "fr" else "Esc"),
+			"black tile with Explore explains the visible edge without telling players to close the popup")
 		ck(root.get_visible_rect().encloses(hud.context_menu_rect()), "translated menu fits the window")
 		ck(world.colonist_navigation_state(0) == nav and mem.serialize() == before,
 			"right-click orders nothing and exposes no hidden map facts")
@@ -309,8 +309,10 @@ func check_plant_waypoint(world: Node, hud: Node, actor: Node2D, mem: Object) ->
 	mem.clear_visible()
 	var remembered_menu: Dictionary = world.context_actions_for_target({"tile": tile, "visible": false})
 	ck(mem.get_state(tile) == Memory.EXPLORED and remembered_menu["actions"].is_empty()
-		and "Map: explored earlier" in remembered_menu["notes"],
-		"a remembered tile is distinguished without enabling hidden actions")
+		and "Map: explored earlier" in remembered_menu["notes"]
+		and "Esc, then right-click visible open ground to scout closer" in remembered_menu["notes"]
+		and not "Choose Explore to approach the visible edge" in remembered_menu["notes"],
+		"a remembered tile keeps the visible-ground guidance without offering hidden actions")
 	var hidden: Dictionary = world.execute_context_action("move_to_tile")
 	ck(hidden == {"ok": false, "error": "Not currently visible"} and world.colonist_navigation_state(0) == prior_nav,
 		"an outdated plant menu cannot issue a move under fog")
