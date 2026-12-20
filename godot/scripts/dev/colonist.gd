@@ -639,8 +639,10 @@ func _advance_path(delta: float) -> void:
 	if _path_allowed_tile.is_valid() and (not _explore_step_visible(here, waypoint)
 			or not _step_is_traversable(here, waypoint)):
 		# Do not turn a constrained movement into an ordinary reroute.
-		_abort_failed_replan("exploration path interrupted")
+		_abort_work("exploration path interrupted")
 		_path_allowed_tile = Callable()
+		if is_instance_valid(navigation_client) and navigation_client.has_method("report_interrupted_exploration"):
+			navigation_client.call("report_interrupted_exploration", self)
 		return
 	if navigation_client != null and not _step_is_traversable(here, waypoint):
 		# The world changed after A* planned this edge (building, dynamic block or
