@@ -1507,8 +1507,8 @@ func _refresh() -> void:
 	# Let the actual Architect menu and map receive pointer input without
 	# dismissing or advancing the blueprint lesson.
 	_guide_panel.visible = _guide_open and not (_architect_panel.visible and _guide_is_blueprint_step()) \
-		and not (_context_menu_open and _guide_is_materials_step())
-	if _guide_open and _guide_is_materials_step():
+		and not (_context_menu_open and _guide_docks_at_right())
+	if _guide_open and _guide_docks_at_right():
 		_layout_guide_panel()
 	_refresh_architect_choices()
 	# The expanded colonist details and Architect menu share the left column.
@@ -1936,7 +1936,7 @@ func close_context_menu() -> void:
 	_context_notes.clear()
 	_context_target = {}
 	_clear_context_rows()
-	if _guide_open and _guide_is_materials_step():
+	if _guide_open and _guide_docks_at_right():
 		_guide_panel.show()
 	_refresh_management_controls()
 
@@ -3303,8 +3303,14 @@ func _guide_is_materials_step() -> bool:
 	return Text.guide_action(_guide_step) == "build"
 
 
+## These lessons can stay open while the player runs the colony; leave the
+## central map available for ordinary workshop and construction commands.
+func _guide_docks_at_right() -> bool:
+	return _guide_is_materials_step() or Text.guide_action(_guide_step) == "research"
+
+
 func _layout_guide_panel() -> void:
-	var docked := _guide_is_materials_step()
+	var docked := _guide_docks_at_right()
 	var body := _guide_panel.get_node("Body") as Label
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if docked else TextServer.AUTOWRAP_OFF
 	_guide_panel.anchor_left = 1.0 if docked else 0.5
