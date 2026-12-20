@@ -5124,10 +5124,10 @@ func _production_candidates(ids: Array, only_dormant: String = "", visible_sourc
 	var ownership: Dictionary = {}
 	var shared_pool_offered: Dictionary = {}
 	var continuation_offered: Dictionary = {}
-	# At most one resident-chunk timber search per automatic production pass.
-	# Rotate eligible benches already inside the existing candidate window.
+	# At most one timber source check per automatic production pass. Rotate
+	# eligible finite benches within the existing candidate and route budget.
 	var finite_plank_benches: Array[String] = []
-	if only_dormant.is_empty() and not work_settings.stockpile_tiles.is_empty():
+	if only_dormant.is_empty():
 		for candidate: String in window:
 			if int(colony.call("production_remaining", candidate)) > 0 \
 					and str(colony.call("production_recipe_of", candidate)) == RecipeTypesScript.RECIPE_PLANK:
@@ -5810,6 +5810,7 @@ func _assign_work(colonist: Object, colonist_id: String, sample: Dictionary) -> 
 		if bool(sample.get("stockpile_plank_source", false)):
 			_auto_assignments[colonist_id]["stockpile_plank_source"] = true
 			_auto_assignments[colonist_id]["shared_stockpile_plank"] = bool(sample.get("shared_stockpile_plank", false))
+			_auto_assignments[colonist_id]["loose_plank_source"] = bool(sample.get("loose_plank_source", false))
 		if bool(sample.get("smelter_stockpile", false)):
 			_auto_assignments[colonist_id].merge({"smelter_stockpile": true, "item": sample.item,
 				"ground_stacks": sample.ground_stacks})
@@ -15442,11 +15443,36 @@ func _named_plank_trip(order: Dictionary) -> Dictionary:
 
 
 func _stockpile_plank_candidate(workshop: String, resident: String, shared: bool) -> Dictionary:
-	if _streamer == null or work_settings == null or work_settings.stockpile_tiles.is_empty():
+	if _streamer == null or work_settings == null:
 		return {}
 	var finish_at: Vector2i = colony.call("building_interact_tile", workshop)
-	var stack: Dictionary = _streamer.call("find_ground_stack", ItemTypesScript.ID_WOOD_LOG,
-		finish_at, HAUL_SEARCH_CHUNK_RADIUS, [], Callable(self, "_named_plank_stockpile_source"))
+	var stack: Dictionary = {}
+	if not work_settings.stockpile_tiles.is_empty():
+		stack = _streamer.call("find_ground_stack", ItemTypesScript.ID_WOOD_LOG, finish_at,
+			HAUL_SEARCH_CHUNK_RADIUS, [], Callable(self, "_named_plank_stockpile_source"))
+	var loose := false
+	# The later fallback is only for a player's running finite shared board bill.
+	# Know at most the thirteen tiles around this single visible workshop.
+	if stack.is_empty() and shared and _loose_plank_order_available(workshop, finish_at):
+		for distance in range(3):
+			for y in range(-distance, distance + 1):
+				for x in range(-distance, distance + 1):
+					if absi(x) + absi(y) != distance:
+						continue
+					var tile := finish_at + Vector2i(x, y)
+					if not _stockpile_ground(tile) or work_settings.stockpile_tiles.has(tile) \
+							or not _loose_log_on_workshop_path(finish_at, tile) \
+							or ground_item_count(tile, ItemTypesScript.ID_WOOD_LOG) <= 0 \
+							or not _blueprint_ground_log_unclaimed(tile) \
+							or (_wood_batch_enabled and _wood_batch_taken_by_other(tile, "")):
+						continue
+					stack = {"tile": tile}
+					loose = true
+					break
+				if loose:
+					break
+			if loose:
+				break
 	if stack.is_empty():
 		return {}
 	var source: Vector2i = stack.tile
@@ -15454,8 +15480,36 @@ func _stockpile_plank_candidate(workshop: String, resident: String, shared: bool
 		"work_kind": "produce_fetch", "item": ItemTypesScript.ID_WOOD_LOG, "count": 1,
 		"tile": source, "building": workshop, "destination": finish_at, "carrier": resident,
 		"ground_pickup": _ground_pickup_key(source), "stockpile_plank_source": true,
-		"shared_stockpile_plank": shared, "needs_empty_cargo": true}
+		"shared_stockpile_plank": shared, "loose_plank_source": loose, "needs_empty_cargo": true}
 
+
+## A two-cell local shortcut only uses logs visibly connected to the bench.
+## The dispatch budget still tests the real two legs before reserving anything.
+func _loose_log_on_workshop_path(bench: Vector2i, tile: Vector2i) -> bool:
+	var delta := tile - bench
+	var distance := absi(delta.x) + absi(delta.y)
+	if distance <= 1:
+		return true
+	if distance != 2:
+		return false
+	if delta.x != 0:
+		var step_x := bench + Vector2i(signi(delta.x), 0)
+		if tile_state(step_x) == ExplorationScript.VISIBLE and is_tile_walkable(step_x):
+			return true
+	if delta.y != 0:
+		var step_y := bench + Vector2i(0, signi(delta.y))
+		return tile_state(step_y) == ExplorationScript.VISIBLE and is_tile_walkable(step_y)
+	return false
+
+
+func _loose_plank_order_available(workshop: String, finish_at: Vector2i) -> bool:
+	var record: Dictionary = colony.call("get_building", workshop)
+	if record.get("type", "") != BuildingTypesScript.TYPE_WOOD_WORKSHOP or not _building_visible(record) \
+			or tile_state(finish_at) != ExplorationScript.VISIBLE or not production_order_enabled(workshop) \
+			or int(colony.call("production_remaining", workshop)) <= 0:
+		return false
+	var priority := str(colony.call("preferred_construction_site"))
+	return priority.is_empty() or int(colony.call("missing_materials", priority).get(ItemTypesScript.ID_WOOD_LOG, 0)) == 0
 
 func _named_plank_stockpile_source(tile: Vector2i) -> bool:
 	return work_settings.stockpile_tiles.has(tile) and _stockpile_ground(tile) \
@@ -17149,6 +17203,12 @@ func _apply_named_stockpile_plank_fetch(colonist: Node, workshop: String, tile: 
 	var id := str(colonist.get("stable_id"))
 	var key := _ground_pickup_key(tile)
 	var item := ItemTypesScript.ID_WOOD_LOG
+	var loose := bool(trip.get("loose_plank_source", false))
+	var destination: Vector2i = colony.call("building_interact_tile", workshop)
+	var valid_source: bool = _stockpile_ground(tile) and (work_settings.stockpile_tiles.has(tile) if not loose else (
+		not work_settings.stockpile_tiles.has(tile)
+		and _loose_log_on_workshop_path(destination, tile)
+		and _loose_plank_order_available(workshop, destination)))
 	if here != tile or trip.get("tile") != tile or trip.get("ground_pickup") != key \
 			or int(trip.get("reserved", 0)) != 1 \
 			or (int(trip.get("selected_plank_ticket", 0)) <= 0 and (not bool(trip.get("shared_stockpile_plank", false)) \
@@ -17156,9 +17216,9 @@ func _apply_named_stockpile_plank_fetch(colonist: Node, workshop: String, tile: 
 			or scheduler.owner_of(key) != id or scheduler.owner_of("produce:" + workshop) != id \
 			or not is_building_complete(workshop) or not production_order_enabled(workshop) \
 			or str(colony.call("production_recipe_of", workshop)) != RecipeTypesScript.RECIPE_PLANK \
-			or not work_settings.stockpile_tiles.has(tile) or not _stockpile_ground(tile) \
+			or not valid_source \
 			or not (colony.call("cargo_of", id) as Dictionary).is_empty():
-		_fail_work_target(colonist, "stockpile log pickup is no longer available", false)
+		_fail_work_target(colonist, "workshop log pickup is no longer available", false)
 		return
 	var result := pickup_from_tile(id, tile, 1, item)
 	if not bool(result.get("ok", false)):
