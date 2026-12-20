@@ -140,6 +140,8 @@ func run() -> void:
 		print("FOG ACTION ", expectation[0], ": ", actual)
 		ck(hud.context_menu_open() and hud.context_menu_actions().is_empty()
 			and actual.contains(expectation[1]), "visibility refusal remains explanation only")
+		ck(actual.contains(tr("Map: unexplored")) and not actual.contains(tr("Map: explored earlier")),
+			"black tile says unexplored without disclosing its contents")
 		ck(actual.contains(expectation[2]) and actual.contains(expectation[3])
 			and actual.contains("Échap" if expectation[0] == "fr" else "Esc"),
 			"close popup, then right-click visible open ground")
@@ -196,6 +198,10 @@ func check_plant_waypoint(world: Node, hud: Node, actor: Node2D, mem: Object) ->
 			"plant offers Move while keeping its existing work explanation"):
 		return
 	mem.clear_visible()
+	var remembered_menu: Dictionary = world.context_actions_for_target({"tile": tile, "visible": false})
+	ck(mem.get_state(tile) == Memory.EXPLORED and remembered_menu["actions"].is_empty()
+		and "Map: explored earlier" in remembered_menu["notes"],
+		"a remembered tile is distinguished without enabling hidden actions")
 	var hidden: Dictionary = world.execute_context_action("move_to_tile")
 	ck(hidden == {"ok": false, "error": "Not currently visible"} and world.colonist_navigation_state(0) == prior_nav,
 		"an outdated plant menu cannot issue a move under fog")
