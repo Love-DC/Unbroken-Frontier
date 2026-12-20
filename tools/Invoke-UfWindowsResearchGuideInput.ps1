@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
-  [Parameter(Mandatory=$true)][string]$Godot,
-  [Parameter(Mandatory=$true)][ValidatePattern('^[0-9a-f]{40}$')][string]$ExpectedSha
+  [string]$Godot,
+  [ValidatePattern('^[0-9a-f]{40}$')][string]$ExpectedSha
 )
 $ErrorActionPreference = 'Stop'
 $stage = 'preflight'
@@ -29,19 +29,53 @@ function Invoke-InputProbe([string]$Phase, [string]$Profile, [string]$Options,
 
 try {
   if (-not $IsWindows) { throw 'Windows required' }
+  $ci = $env:GITHUB_ACTIONS -ceq 'true'
+  $tempRoot = [IO.Path]::GetTempPath()
+  if ($ci) {
+    $approved = $env:GITHUB_REPOSITORY -ceq 'Love-DC/CI' -and
+      $env:GITHUB_EVENT_NAME -ceq 'push' -and $env:RUNNER_OS -ceq 'Windows' -and
+      $env:RUNNER_ENVIRONMENT -ceq 'github-hosted' -and
+      $env:GITHUB_REF -ceq 'refs/heads/evidence/uf-research-guide-input' -and
+      $env:GITHUB_WORKFLOW_REF -ceq 'Love-DC/CI/.github/workflows/uf-research-guide-input.yml@refs/heads/evidence/uf-research-guide-input'
+    if (-not $approved -or $PSBoundParameters.Count -ne 0 -or
+        -not [IO.Path]::IsPathFullyQualified($env:RUNNER_TEMP)) { throw 'unapproved CI context or input' }
+    $ExpectedSha = $env:UF_EXPECTED_SHA
+    $tempRoot = $env:RUNNER_TEMP
+  } elseif (-not $Godot) {
+    throw 'manual console engine required'
+  }
+  if ($ExpectedSha -cnotmatch '^[0-9a-f]{40}$') { throw 'exact source required' }
   $source = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
   $project = Join-Path $source 'godot'
-  $engine = (Resolve-Path -LiteralPath $Godot).Path
-  if ((Split-Path -Leaf $engine) -cnotmatch '_console\.exe$') { throw 'console engine required' }
   $actualSha = (& git -C $source rev-parse HEAD 2>$null | Out-String).Trim()
   if ($LASTEXITCODE -ne 0 -or $actualSha -cne $ExpectedSha) { throw 'wrong head' }
   $dirty = @(& git -C $source status --porcelain --untracked-files=no 2>$null)
   if ($LASTEXITCODE -ne 0 -or $dirty.Count -ne 0) { throw 'tracked checkout not clean' }
+
+  $stage = 'profile'
+  $work = Join-Path $tempRoot ('uf-research-guide-input-' + [guid]::NewGuid().ToString('N'))
+  New-Item -ItemType Directory -Path $work | Out-Null
+  if ($ci) {
+    $stage = 'download'
+    $zip = Join-Path $work 'godot.zip'
+    Invoke-WebRequest 'https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_win64.exe.zip' -OutFile $zip
+    $stage = 'archive_hash'
+    if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne
+        '731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953') {
+      throw 'unexpected archive digest'
+    }
+    $stage = 'editor'
+    Expand-Archive -LiteralPath $zip -DestinationPath $work
+    $engine = Join-Path $work 'Godot_v4.7.2-stable_win64_console.exe'
+  } else {
+    $stage = 'editor'
+    $engine = (Resolve-Path -LiteralPath $Godot).Path
+  }
+  if (-not (Test-Path -LiteralPath $engine -PathType Leaf) -or
+      (Split-Path -Leaf $engine) -cnotmatch '_console\.exe$') { throw 'console engine required' }
   $version = (& $engine --version 2>$null | Out-String).Trim()
   if ($LASTEXITCODE -ne 0 -or $version -cnotmatch '^4\.7\.2\.stable(?:\.|$)') { throw 'unexpected version' }
 
-  $stage = 'profile'
-  $work = Join-Path ([IO.Path]::GetTempPath()) ('uf-research-guide-input-' + [guid]::NewGuid().ToString('N'))
   $importProfile = Join-Path $work 'import'
   $windowProfile = Join-Path $work ('uf-architect-rmb-' + [guid]::NewGuid().ToString('N'))
   New-Item -ItemType Directory -Path $importProfile,$windowProfile | Out-Null
