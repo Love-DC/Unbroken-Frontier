@@ -6,6 +6,10 @@ const Save := preload("res://scripts/world/world_save.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 const WITNESS := "user://first-night-bed-witness.json"
 const MEAL := "food.meal"
+const FARM_WITNESS := "user://berry-farm-replant-witness.json"
+const RECOVERY_WITNESS := "user://berry-recovery-witness.json"
+const Plant := preload("res://scripts/world/plant_types.gd")
+const Food := preload("res://scripts/world/food_config.gd")
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -30,14 +34,16 @@ func isolated_rendered_profile() -> bool:
 
 
 func run() -> void:
-	if OS.get_cmdline_user_args() != PackedStringArray(["--uf-first-night-cold-resume-only"]) \
-			or not isolated_rendered_profile() or root.size != Vector2i(900, 600) \
+	var arguments := OS.get_cmdline_user_args()
+	var final_day := arguments == PackedStringArray(["--uf-two-day-cold-resume-only"])
+	if (not final_day and arguments != PackedStringArray(["--uf-first-night-cold-resume-only"])) \
+			or not isolated_rendered_profile() or DisplayServer.window_get_size() != Vector2i(900, 600) \
 			or not FileAccess.file_exists(WITNESS):
-		finish("profile")
+		finish("profile", final_day)
 		return
 	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(WITNESS))
 	if not raw is Dictionary:
-		finish("witness")
+		finish("witness", final_day)
 		return
 	var slot := str(raw.get("slot", ""))
 	var ordinal := slot.trim_prefix("colony_")
@@ -49,17 +55,37 @@ func run() -> void:
 	if not slot.begins_with("colony_") or not ordinal.is_valid_int() or str(int(ordinal)) != ordinal \
 			or int(ordinal) < 1 or bin.is_empty() or bed.is_empty() or resident.is_empty() \
 			or meals < 0 or sha.length() != 64 or not sha.is_valid_hex_number(false):
-		finish("identity")
+		finish("identity", final_day)
 		return
+	var first := Vector2i.ZERO
+	var second := Vector2i.ZERO
+	var berries := -1
+	if final_day:
+		var farm: Variant = JSON.parse_string(FileAccess.get_file_as_string(FARM_WITNESS))
+		var recovery: Variant = JSON.parse_string(FileAccess.get_file_as_string(RECOVERY_WITNESS))
+		if not farm is Dictionary or not recovery is Dictionary \
+				or farm.get("slot", "") != slot or recovery.get("slot", "") != slot \
+				or farm.get("pantry", "") != bin or recovery.get("pantry", "") != bin \
+				or not farm.get("first") is Array or not farm.get("second") is Array \
+				or farm.first.size() != 2 or farm.second.size() != 2:
+			finish("farm_witness", true)
+			return
+		first = Vector2i(int(farm.first[0]), int(farm.first[1]))
+		second = Vector2i(int(farm.second[0]), int(farm.second[1]))
+		berries = int(recovery.get("berries", 0)) - 1
+		sha = str(farm.get("sha", ""))
+		if first == second or berries < 0 or sha.length() != 64 or not sha.is_valid_hex_number(false):
+			finish("farm_identity", true)
+			return
 	var path := Save.new(slot).save_path()
 	if not FileAccess.file_exists(path) or FileAccess.get_sha256(path) != sha:
-		finish("checkpoint")
+		finish("checkpoint", final_day)
 		return
 	if change_scene_to_file(MENU) != OK:
-		finish("menu")
+		finish("menu", final_day)
 		return
 	if not await click_button("ColoniesButton") or not await click_button("Load_" + slot):
-		finish("slot_button")
+		finish("slot_button", final_day)
 		return
 	var deadline := Time.get_ticks_msec() + 35000
 	while Time.get_ticks_msec() < deadline:
@@ -69,7 +95,7 @@ func run() -> void:
 	var world := current_scene
 	if world == null or not world.has_method("session_slot") or str(world.call("session_slot")) != slot \
 			or bool(world.call("load_failed")):
-		finish("continued_slot")
+		finish("continued_slot", final_day)
 		return
 	var colony: Object = world.call("colony_object")
 	var live_bin: Dictionary = world.call("building_record", bin)
@@ -77,10 +103,22 @@ func run() -> void:
 	if colony == null or not bool(colony.call("is_complete", bin)) or not bool(colony.call("is_complete", bed)) \
 			or live_bin.get("id") != bin or live_bin.get("type") != "wood_food_bin" \
 			or live_bed.get("id") != bed or live_bed.get("type") != "wood_bed" \
-			or not bool(colony.call("is_alive", resident)) or int(colony.call("storage_total", bin, MEAL)) != meals:
-		finish("restored_colony")
+			or not bool(colony.call("is_alive", resident)) \
+			or (not final_day and int(colony.call("storage_total", bin, MEAL)) != meals):
+		finish("restored_colony", final_day)
 		return
-	finish("ok" if FileAccess.get_sha256(path) == sha else "checkpoint_modified")
+	if final_day:
+		var work: Object = world.call("work_settings_object")
+		var marks: Dictionary = work.get("farm_marks") if work != null else {}
+		var first_plant: Dictionary = world.call("plant_cell_anywhere", first)
+		var second_plant: Dictionary = world.call("plant_cell_anywhere", second)
+		if not marks.has(first) or not marks.has(second) \
+				or int(first_plant.get("species", -1)) != Plant.BERRY_BUSH \
+				or int(second_plant.get("species", -1)) != Plant.BERRY_BUSH \
+				or int(colony.call("storage_total", bin, Food.FOOD_ITEM_ID)) != berries:
+			finish("restored_farm", true)
+			return
+	finish("ok" if FileAccess.get_sha256(path) == sha else "checkpoint_modified", final_day)
 
 
 func click_button(id: String) -> bool:
@@ -113,6 +151,7 @@ func _click(point: Vector2, button: MouseButton = MOUSE_BUTTON_LEFT) -> void:
 		root.push_input(event, true)
 		await process_frame
 
-func finish(stage: String) -> void:
-	print("UF_FIRST_NIGHT_COLD_RESUME stage=%s" % stage)
+func finish(stage: String, final_day: bool) -> void:
+	var marker := "UF_TWO_DAY_COLD_RESUME" if final_day else "UF_FIRST_NIGHT_COLD_RESUME"
+	print("%s stage=%s" % [marker, stage])
 	quit(0 if stage == "ok" else 1)
