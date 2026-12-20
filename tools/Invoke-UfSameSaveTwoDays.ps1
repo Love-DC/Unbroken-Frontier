@@ -20,13 +20,14 @@ if (-not $IsWindows -or ($env:GITHUB_ACTIONS -eq 'true' -and
     throw 'Approved Windows runner context required.'
 }
 if ($IncludePreventiveReserve -and -not $IncludeDayTwo) { throw 'Preventive reserve requires Day Two.' }
-if ($IncludeDayTwo -and (-not $IncludeFirstNight -or $env:GITHUB_ACTIONS -eq 'true')) {
-    throw 'Day Two requires First Night and a private local Windows session.'
+if ($IncludeDayTwo -and (-not $IncludeFirstNight -or
+        ($env:GITHUB_ACTIONS -eq 'true' -and (-not $publicEvidence -or -not $IncludePreventiveReserve)))) {
+    throw 'Day Two requires a private Windows session or the fixed preventive-only evidence context.'
 }
 if ($publicEvidence) {
     if (-not $IncludeFirstNight -or -not $env:RUNNER_TEMP -or
         $GodotArchive -cne (Join-Path $env:RUNNER_TEMP 'uf-stage-one-godot.zip')) {
-        throw 'Public evidence runs only the fixed Stage 1 input set.'
+        throw 'Public evidence requires the fixed archive and First Night.'
     }
 }
 $source = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
