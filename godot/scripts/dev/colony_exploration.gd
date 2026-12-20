@@ -6941,14 +6941,21 @@ func command_selected_move(world_pos: Vector2) -> bool:
 	var result: Dictionary = find_path(start_tile, goal_tile, MOVE_PATH_BUDGET)
 	if not bool(result.get("ok", false)):
 		return false
+	return _dispatch_selected_walk(result.get("path", []), world_pos, goal_tile)
+
+
+func _dispatch_selected_walk(tiles: Array, world_pos: Vector2, goal_tile: Vector2i,
+		allowed: Callable = Callable()) -> bool:
+	if _selected == null or bool(_selected.get("incapacitated")) or tiles.is_empty():
+		return false
 	# The player's order wins: free the reservation before the walk starts so the
 	# scheduler cannot re-claim this target while the manual command runs.
 	_detach_auto(_selected, "manual move")
 	# A move also ends whatever manual work target this colonist was holding, so
 	# the ore tile or tech becomes available to the scheduler again.
 	_release_manual(str((_selected as Object).get("stable_id")))
-	var moved: bool = bool((_selected as Object).call("command_path", result.get("path", []),
-		world_pos, goal_tile, MOVE_PATH_BUDGET))
+	var moved: bool = bool((_selected as Object).call("command_path", tiles,
+		world_pos, goal_tile, MOVE_PATH_BUDGET, allowed))
 	if moved:
 		var id := str((_selected as Object).get("stable_id"))
 		_clear_walk_waypoints(id, false)
@@ -6963,6 +6970,63 @@ func report_interrupted_selected_walk(actor: Object) -> void:
 		or _combat_orders.has(str(actor.get("stable_id"))):
 		return
 	show_toast(tr("Movement blocked. Issue a new move order."))
+
+
+## An explicit exploration order can finish or stop while another resident is
+## selected. Report the interruption without exposing its location or reason.
+func report_interrupted_exploration(actor: Object) -> void:
+	if not is_instance_valid(actor) or colony == null or _load_failed:
+		return
+	var id := str(actor.get("stable_id"))
+	if not id.is_empty() and bool(colony.call("is_alive", id)):
+		show_toast(tr("Movement blocked. Issue a new move order."))
+
+
+func _explore_tile_visible(tile: Vector2i) -> bool:
+	return not _outside_world(tile) and tile_state(tile) == ExplorationScript.VISIBLE
+
+
+func _can_offer_explore(tile: Vector2i, id: String) -> bool:
+	return _selected != null and colony != null and not id.is_empty() \
+		and selected_colonist_ids() == [id] and bool(colony.call("is_alive", id)) \
+		and not bool(_selected.get("incapacitated")) and not _outside_world(tile) \
+		and tile_state(tile) == ExplorationScript.UNEXPLORED
+
+
+func _execute_frontier_explore(target: Vector2i, actor_id: String) -> Dictionary:
+	if not _can_offer_explore(target, actor_id) or navigation == null:
+		return {"ok": false, "error": tr("No visible route toward this area")}
+	var start: Vector2i = _selected.call("world_tile")
+	var toward := Vector2(target) - Vector2(start)
+	var candidates: Array[Vector2i] = []
+	for y in range(-8, 9):
+		for x in range(-8, 9):
+			var offset := Vector2i(x, y)
+			var candidate := start + offset
+			if Vector2(offset).dot(toward) <= 0.0 or not _explore_tile_visible(candidate):
+				continue
+			for side: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				var beyond := candidate + side
+				if Vector2(side).dot(toward) > 0.0 and not _outside_world(beyond) \
+						and tile_state(beyond) == ExplorationScript.UNEXPLORED:
+					candidates.append(candidate)
+					break
+	candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		var score_a := (Vector2(a) - Vector2(target)).length_squared()
+		var score_b := (Vector2(b) - Vector2(target)).length_squared()
+		if score_a == score_b:
+			return a.y < b.y or (a.y == b.y and a.x < b.x)
+		return score_a < score_b)
+	var allowed := Callable(self, "_explore_tile_visible")
+	for i in range(mini(candidates.size(), 6)):
+		var goal := candidates[i]
+		if _ordinary_click_goal_taken(goal):
+			continue
+		var route: Dictionary = navigation.call("find_path", start, goal, 384, allowed)
+		if bool(route.get("ok", false)) and _dispatch_selected_walk(route.get("path", []),
+				ExplorationScript.tile_center_world(goal), goal, allowed):
+			return {"ok": true, "error": ""}
+	return {"ok": false, "error": tr("No visible route toward this area")}
 
 
 func _walk_waypoint_ground_ok(tile: Vector2i) -> bool:
@@ -8899,6 +8963,8 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		var scout_id := selected_colonist_id()
 		if not scout_id.is_empty() and colony != null and bool(colony.call("is_alive", scout_id)):
 			notes.append("Esc, then right-click visible open ground to scout closer")
+			if _can_offer_explore(tile, scout_id):
+				actions.append({"id": "explore_frontier", "label": "Explore toward here"})
 		return {"target": target.duplicate(true), "actions": actions, "notes": notes}
 
 	var actor_id: String = selected_colonist_id()
@@ -10806,6 +10872,11 @@ func execute_context_action(action_id: String) -> Dictionary:
 			or not _building_visible(colony.call("get_building", offered_building) as Dictionary)):
 		_context_target = {}
 		return {"ok": false, "error": "Not currently visible"}
+	if action_id == "explore_frontier":
+		var explore_tile: Vector2i = _context_target.get("tile", Vector2i.ZERO)
+		var explore_actor := str(_context_target.get("actor_id", ""))
+		_context_target = {}
+		return _execute_frontier_explore(explore_tile, explore_actor)
 	if action_id == "move_to_tile":
 		var open_tile: Vector2i = _context_target.get("tile", Vector2i.ZERO)
 		if _outside_world(open_tile) or tile_state(open_tile) != ExplorationScript.VISIBLE:

@@ -68,6 +68,7 @@ var path_goal_world: Vector2 = Vector2.ZERO
 var path_failure: String = ""
 var path_replans: int = 0
 var path_budget: int = 4096
+var _path_allowed_tile: Callable
 
 ## Mining command state (transient, deliberately not persisted).
 var has_work_target: bool = false
@@ -288,7 +289,8 @@ func command_move(world_pos: Vector2) -> void:
 ## Follow a finite world-tile path produced by the shared navigation service.
 ## `final_pos` keeps the exact pixel the player clicked once the last tile is
 ## reached, so old move assertions on final position still hold.
-func command_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, budget: int = 4096) -> bool:
+func command_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, budget: int = 4096,
+		allowed_tile: Callable = Callable()) -> bool:
 	if incapacitated:
 		return false
 	if tiles.is_empty():
@@ -307,6 +309,7 @@ func command_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, budget:
 		return false
 	path_goal_tile = goal_tile
 	path_goal_world = final_pos
+	_path_allowed_tile = allowed_tile
 	path_budget = maxi(1, budget)
 	path_active = true
 	path_index = 0
@@ -489,6 +492,7 @@ func stop() -> void:
 
 
 func _clear_path() -> void:
+	_path_allowed_tile = Callable()
 	path_active = false
 	path_tiles.clear()
 	path_index = 0
@@ -632,6 +636,14 @@ func _advance_path(delta: float) -> void:
 		return
 	var here: Vector2i = world_tile()
 	var waypoint: Vector2i = path_tiles[path_index]
+	if _path_allowed_tile.is_valid() and (not _explore_step_visible(here, waypoint)
+			or not _step_is_traversable(here, waypoint)):
+		# Do not turn a constrained movement into an ordinary reroute.
+		_abort_work("exploration path interrupted")
+		_path_allowed_tile = Callable()
+		if is_instance_valid(navigation_client) and navigation_client.has_method("report_interrupted_exploration"):
+			navigation_client.call("report_interrupted_exploration", self)
+		return
 	if navigation_client != null and not _step_is_traversable(here, waypoint):
 		# The world changed after A* planned this edge (building, dynamic block or
 		# missing data). Re-plan from the current tile; on failure stop safely.
@@ -695,6 +707,15 @@ func _finish_path() -> void:
 	global_position = path_goal_world
 	has_move_target = false
 	_clear_path()
+
+
+func _explore_step_visible(here: Vector2i, next_tile: Vector2i) -> bool:
+	if not bool(_path_allowed_tile.call(here)) or not bool(_path_allowed_tile.call(next_tile)):
+		return false
+	if here.x != next_tile.x and here.y != next_tile.y:
+		return bool(_path_allowed_tile.call(Vector2i(here.x, next_tile.y))) \
+			and bool(_path_allowed_tile.call(Vector2i(next_tile.x, here.y)))
+	return true
 
 
 func _replan_path() -> bool:
