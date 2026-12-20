@@ -3146,7 +3146,7 @@ func _execute_feed_downed() -> Dictionary:
 		return {"ok": false, "error": error}
 	var helper := _colonist_by_id(str(offer.actor))
 	var tile: Vector2i = offer.tile
-	var plan := _plan_adjacent(helper.call("world_tile"), tile, WORK_APPROACH_PROBES, MOVE_PATH_BUDGET)
+	var plan := _plan_adjacent(helper.call("world_tile"), tile, MANUAL_APPROACH_PROBES, MOVE_PATH_BUDGET)
 	if not bool(plan.get("ok", false)):
 		error = tr("There is no route to that target")
 		show_toast(error)
