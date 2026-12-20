@@ -149,6 +149,22 @@ func run() -> void:
 			"right-click orders nothing and exposes no hidden map facts")
 		await esc()
 		ck(not hud.context_menu_open(), "Escape closes note before the next real input")
+	await click(point, MOUSE_BUTTON_RIGHT)
+	var explore_options: Array = hud.context_menu_actions()
+	var explore_index := explore_options.find_custom(func(action): return action.get("id") == "explore_frontier")
+	if not ck(explore_index >= 0, "reopening fog menu still offers exploration"):
+		finish()
+		return
+	hud.choose_context_action(explore_index)
+	var explored_route: Dictionary = world.colonist_navigation_state(0)
+	var destination: Vector2i = explored_route.get("path_goal_tile", Vector2i.ZERO)
+	var only_visible := true
+	for route_tile: Vector2i in explored_route.get("path_tiles", []):
+		only_visible = only_visible and mem.is_visible(route_tile)
+	ck(explored_route.get("path_active", false) and only_visible and destination != TARGET
+		and mem.get_state(TARGET) == Memory.UNEXPLORED,
+		"explicit exploration moves toward a visible frontier without revealing the black destination")
+	actor.call("stop")
 	world.set_player_simulation_speed(3.0)
 	world.set_simulation_paused(false)
 	if not ck(await walk(world, actor, hud, Vector2i(6, -4)), "colonist actually reaches first visible waypoint") \
