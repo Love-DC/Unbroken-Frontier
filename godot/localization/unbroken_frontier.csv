@@ -407,7 +407,7 @@ the workshop input is not being carried,the workshop input is not being carried,
 "G: mark berry bushes   Shift+G: unmark","G: mark berry bushes   Shift+G: unmark","G 框选采收浆果   Shift+G 取消标记","G 框選採收漿果   Shift+G 取消標記","G : marquer les baies   Maj+G : retirer"
 "Y: emergency foraging ON","Y: emergency foraging ON","Y 紧急采果自救：允许","Y 緊急採果自救：允許","Y : cueillette de secours autorisée"
 "Y: emergency foraging OFF","Y: emergency foraging OFF","Y 紧急采果自救：禁止","Y 緊急採果自救：禁止","Y : cueillette de secours interdite"
-"No food reachable. Emergency foraging is off.","No food reachable. Emergency foraging is off.","无可达食物，已禁止紧急采果","無可達食物，已禁止緊急採果","Aucune nourriture accessible. Cueillette de secours interdite."
+"No food reachable. Emergency foraging is off.","No food in reach. Open the roster and press Y to allow foraging.","无可达食物。打开殖民者名册，按 Y 允许紧急采果。","無可達食物。開啟殖民者名冊，按 Y 允許緊急採果。","Pas de nourriture accessible. Ouvrez la liste des colons et appuyez sur Y pour autoriser la cueillette."
 "No safe route to berries","No safe route to berries","没有安全的采果路线","沒有安全的採果路線","Aucun chemin sûr vers les baies"
 "Cannot place harvested berries","Cannot place harvested berries","采收失败，无法放置浆果","採收失敗，無法放置漿果","Impossible de déposer les baies"
 "Health %d%%","Health %d%%","健康 %d%%","健康 %d%%","Santé %d%%"
