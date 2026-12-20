@@ -10,6 +10,7 @@ const TEMPLATE := "wild_herbivore"
 const APPEARANCES := ["coat.ochre","coat.teal"]
 const ROOT_KEYS := ["schema","id","version","provider","default_enabled","animals"]
 const RECORD_KEYS := ["key","species_id","name","template","appearance"]
+const OPTIONAL_RECORD_KEYS := ["drop", "mature_age_seconds"]
 
 static func propose(selected: Array, installed: Dictionary, world_rules: Dictionary) -> Dictionary:
 	if world_rules.get("ok") != true or not world_rules.get("enabled") is Dictionary \
@@ -50,7 +51,13 @@ static func propose(selected: Array, installed: Dictionary, world_rules: Diction
 		for i in manifest.animals.size():
 			var row: Variant = manifest.animals[i]
 			var location := "%s: animals[%d]" % [id,i]
-			if not row is Dictionary or not _exact_keys(row, RECORD_KEYS + (["drop"] if row.has("drop") else [])):
+			if not row is Dictionary:
+				return error("unsupported animal record field",location)
+			var keys: Array = RECORD_KEYS.duplicate()
+			for optional_key: String in OPTIONAL_RECORD_KEYS:
+				if row.has(optional_key):
+					keys.append(optional_key)
+			if not _exact_keys(row, keys):
 				return error("unsupported animal record field",location)
 			if not row.key is String or not Catalog.valid_id(row.key) or row.key.begins_with("uf."):
 				return error("invalid canonical species key",location)
@@ -73,6 +80,10 @@ static func propose(selected: Array, installed: Dictionary, world_rules: Diction
 			var registered := {"key": row.key, "species_id": species, "name": row.name,
 				"template": row.template, "appearance": row.appearance, "pack_id": id,
 				"pack_version": int(manifest.version), "pack_digest": digest}
+			if row.has("mature_age_seconds"):
+				if not _int_between(row.mature_age_seconds, 60, 600):
+					return error("mature_age_seconds must be an integer from 60 to 600", location)
+				registered["mature_age_seconds"] = int(row.mature_age_seconds)
 			if row.has("drop"):
 				var drop: Variant = row.drop
 				if not drop is Dictionary or not _exact_keys(drop, ["item", "name", "count"]
