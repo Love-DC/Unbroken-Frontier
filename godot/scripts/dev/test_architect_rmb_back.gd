@@ -1,6 +1,8 @@
 extends SceneTree
 
-## Native-window portrait focus probe, launched from the official new-colony menu.
+## Native Architect cancellation probe through the official new-colony menu.
+## Windows: isolated 900×600 `uf-architect-rmb-<suffix>` profile + --research-guide-rmb.
+## Existing X11 profile and default 14 assertions still work unchanged.
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const World := preload("res://scripts/world/exploration_state.gd")
 const Text := preload("res://scripts/ui/player_text.gd")
@@ -94,8 +96,12 @@ func queued_for(id: String) -> Array:
 	return (game.get("_walk_waypoints") as Dictionary).get(id, [])
 
 func run() -> void:
-	if DisplayServer.get_name() != "X11" or Guard.exact_home("uf-architect-rmb.") == "" \
-			or DirAccess.dir_exists_absolute("user://saves"):
+	var windows := OS.get_name() == "Windows"
+	var valid_window := _research_case() and Guard.exact_native_window("uf-architect-rmb") if windows \
+			else DisplayServer.get_name() == "X11" and Guard.exact_home("uf-architect-rmb.") != ""
+	var profile := DirAccess.open("user://")
+	if not valid_window or profile == null or profile.dir_exists("saves") or profile.file_exists("saves") \
+			or profile.is_link("saves"):
 		quit(2)
 		return
 	if change_scene_to_file(MENU) != OK:
