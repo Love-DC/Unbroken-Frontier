@@ -59,7 +59,7 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_STOCKPILE_CAPACITY_INSPECT passed=%d total=%d" % [passed, total])
-	quit(0 if total == 4 and passed == total else 1)
+	quit(0 if total == 5 and passed == total else 1)
 
 
 func exact_home() -> bool:
