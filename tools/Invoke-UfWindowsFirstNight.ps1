@@ -32,6 +32,15 @@ function Write-FixedBedDetail($stdout, $stderr) {
   if ($reason -ceq 'unknown' -and $firstFailed -gt 0) { $reason = 'assertion' }
   if ($reason -ceq 'unknown' -and $total -gt 0 -and $total -lt 23) { $reason = 'incomplete' }
   Write-Host "UF_PRIVATE_BED_DETAIL reason=$reason passed=$passed total=$total first_failed=$firstFailed"
+  if ($reason -ceq 'script_parse') {
+    # Report a source line only from the fixed private fixture, not any
+    # compiler text or arbitrary dependency file path.
+    $fixtureLine = @(Select-String -LiteralPath $logs -Pattern '^\s+at: GDScript::reload \(res://scripts/dev/test_chosen_bed_rest\.gd:([1-9][0-9]{0,2})\)\s*$' -ErrorAction SilentlyContinue | Select-Object -First 1)
+    if ($fixtureLine.Count -eq 1) {
+      $line = [int]$fixtureLine[0].Matches[0].Groups[1].Value
+      if ($line -ge 1 -and $line -le 300) { Write-Host "UF_PRIVATE_BED_PARSE fixture_line=$line" }
+    }
+  }
 }
 
 function Invoke-BedPhase($arguments, $seconds, $marker) {
