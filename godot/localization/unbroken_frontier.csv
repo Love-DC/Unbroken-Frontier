@@ -981,3 +981,6 @@ Work progress %d%%,Work progress %d%%,工作进度 %d%%,工作進度 %d%%,Progre
 "Priority: 0 off, 1 highest, 4 lowest","Priority: 0 off, 1 highest, 4 lowest","优先级：0 关闭，1 最高，4 最低","優先順序：0 關閉，1 最高，4 最低","Priorité : 0 désactivé, 1 maximale, 4 minimale"
 This resident needs to eat before resting,This resident needs to eat before resting,这位居民需要先吃饭再休息,這位居民需要先吃飯再休息,Cette personne doit manger avant de se reposer
 Another resident is using this bed,Another resident is using this bed,另一位居民正在使用这张床,另一位居民正在使用這張床,Une autre personne utilise ce lit
+
+Explore toward here,Explore toward here,往此探索,往此探索,Explorer dans cette direction
+No visible route toward this area,No visible route toward this area,没有可见的探索路线,沒有可見的探索路線,Aucun chemin visible pour explorer par ici
