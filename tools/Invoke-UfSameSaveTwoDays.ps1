@@ -273,6 +273,15 @@ function Invoke-Stage([string]$Id, [string]$Arguments, [int]$Seconds, [string]$M
         }
         if ($Id -ceq 'eaten') { Write-EatenDiagnostic $reason $stderr }
         if ($Id -ceq 'preventive_reserve') { Write-PreventiveReserveDiagnostic $reason $stdout }
+        if ($Id -ceq 'farm_replant' -and (Test-Path -LiteralPath $stdout -PathType Leaf)) {
+            $farmLines = @(Get-Content -LiteralPath $stdout -ErrorAction SilentlyContinue)
+            $fixed = @(
+                foreach ($line in $farmLines) {
+                    if ($line -cmatch '\A(?:UF_FARM_REPLANT_DIAG stage=(?:guard|continue|pantry|select_resident|first_plot|seed_order|seed_delivery|mature|harvest_order|harvest|second_plot_order|replant|save) last_pass=[0-6])\z') { $line }
+                }
+            )
+            if ($fixed.Count -eq 1) { Write-Output $fixed[0] }
+        }
         Write-Output "UF_TWO_DAY $Id=false"
         throw 'Selected native stage did not pass.'
     }
