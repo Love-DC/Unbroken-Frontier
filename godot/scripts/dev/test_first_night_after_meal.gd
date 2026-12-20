@@ -90,11 +90,24 @@ func _bed(world: Node, colony: Object, slot: String, bin: String, path: String, 
 			break
 	if not _night_check(7, origin.x != 32767, "visible legal bed footprint on the older save"):
 		return false
-	await _key(KEY_B)
-	var row := await ArchitectInput.find_row(world, BED, _key)
-	if not _night_check(8, row >= 0, "existing Architect bed entry"):
+	var status: Dictionary = world.call("architect_status")
+	if not bool(status.get("active", false)):
+		if not await _click_visible_hud_button(hud, "BuildButton"):
+			await _key(KEY_B)
+	status = world.call("architect_status")
+	if str(status.get("category", "")) != "function":
+		await _click_visible_hud_button(hud, "Category_function")
+	status = world.call("architect_status")
+	var row := -1
+	var rows: Array = status.get("rows", [])
+	for i in rows.size():
+		if str(rows[i].get("type_id", "")) == BED:
+			row = i
+			break
+	if not _night_check(8, bool(status.get("active", false)) and row >= 0, "existing Architect bed entry"):
 		return false
-	await ArchitectInput.choose(world, row, _key)
+	if not await _click_visible_hud_button(hud, "Building_" + BED):
+		await ArchitectInput.choose(world, row, _key)
 	await _center(world, origin)
 	await _click(_point(origin))
 	var state: Dictionary = world.call("architect_status")
@@ -200,3 +213,20 @@ func _bed(world: Node, colony: Object, slot: String, bin: String, path: String, 
 func _night_check(phase: int, ok: bool, label: String) -> bool:
 	print("UF_FIRST_NIGHT_DIAG phase=", phase, " result=", "pass" if ok else "assertion")
 	return _check(ok, label)
+
+
+func _click_visible_hud_button(hud: Node, name: String) -> bool:
+	var button := hud.find_child(name, true, false) as Button
+	if button == null or not button.is_visible_in_tree() or button.disabled:
+		return false
+	var rect := button.get_global_rect()
+	var parent := button.get_parent()
+	while parent is Control:
+		if parent.clip_contents:
+			rect = rect.intersection(parent.get_global_rect())
+		parent = parent.get_parent()
+	rect = rect.intersection(root.get_visible_rect())
+	if not rect.has_area():
+		return false
+	await _click(rect.get_center())
+	return true
