@@ -90,7 +90,7 @@ const GUIDE_STEPS: Array = [
 	{"id": "priority", "action": "priority", "title": "Set work priorities",
 		"detail": "0-4 sets mining priority, Shift+0-4 research. H and C toggle hauling and construction for the selected colonist."},
 	{"id": "blueprint", "action": "blueprint", "title": "Place a blueprint",
-		"detail": "Press B, pick a building with 1-9 or Enter, then left click a legal tile. The panel explains a blocked spot."},
+		"detail": "Click Build or press B. Choose a building, then left-click a valid tile. The panel explains blocked spots."},
 	{"id": "build", "action": "build", "title": "Watch the materials arrive",
 		"detail": "Haulers and builders work on their own once their jobs are switched on."},
 	{"id": "research", "action": "research", "title": "Research at a bench",
@@ -528,8 +528,7 @@ static func guide_detail(index: int) -> String:
 				digits, digits, _shortcut("toggle_selected_hauling", "H"),
 				_shortcut("toggle_selected_construction", "C")]
 		4:
-			return _t("Press %s, pick a building with %s or Enter, then left click a legal tile. The panel explains a blocked spot.") % [
-				_shortcut("open_architect", "B"), _digit_range_hint(1, 9)]
+			return _t("Click Build or press %s. Choose a building, then left-click a valid tile. The panel explains blocked spots.") % _shortcut("open_architect", "B")
 		6:
 			return _t("With a finished bench under the cursor, press %s to start the next available research.") % _shortcut("start_research", "R")
 	return _t(str((GUIDE_STEPS[index] as Dictionary).get("detail", "")))

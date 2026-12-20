@@ -153,6 +153,7 @@ var _elapsed: float = 0.0
 var _guide_open: bool = false
 var _guide_start_button: Button = null
 var _guide_skip_mine_button: Button = null
+var _guide_build_button: Button = null
 var _help_open: bool = false
 var _guide_step: int = 0
 ## F1 from the first-entry guide opens help without consuming the guide: the
@@ -278,6 +279,13 @@ func _ready() -> void:
 	_guide_skip_mine_button.visible = false
 	_guide_skip_mine_button.pressed.connect(_skip_guide_step)
 	_guide_panel.add_child(_guide_skip_mine_button)
+	_guide_build_button = _management_button("GuideBuildButton", "Build", Vector2(140, 36))
+	_guide_build_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_guide_build_button.size_flags_vertical = Control.SIZE_SHRINK_END
+	_guide_build_button.focus_mode = Control.FOCUS_NONE
+	_guide_build_button.visible = false
+	_guide_build_button.pressed.connect(_on_guide_build_pressed)
+	_guide_panel.add_child(_guide_build_button)
 	_guide_panel.visibility_changed.connect(_focus_guide_start.call_deferred)
 	_help_panel = _make_panel("HelpPanel")
 	# Long camera bindings should wrap instead of growing beyond the window.
@@ -1056,6 +1064,15 @@ func _refresh_management_controls() -> void:
 	_refresh_time_controls()
 
 
+func _on_guide_build_pressed() -> void:
+	if _guide_open and _guide_is_blueprint_step() and not _architect_panel.visible:
+		_on_management_build_pressed()
+
+
+func _guide_is_blueprint_step() -> bool:
+	return Text.guide_action(_guide_step) == "blueprint"
+
+
 func _on_management_build_pressed() -> void:
 	if _controller == null or not _controller.has_method("toggle_architect"):
 		return
@@ -1486,6 +1503,9 @@ func _refresh() -> void:
 	(_architect_panel.get_node("Body") as Label).text = arch_text
 	_architect_placement_hint.text = arch_text
 	_architect_panel.visible = arch_text != ""
+	# Let the actual Architect menu and map receive pointer input without
+	# dismissing or advancing the blueprint lesson.
+	_guide_panel.visible = _guide_open and not (_architect_panel.visible and _guide_is_blueprint_step())
 	_refresh_architect_choices()
 	# The expanded colonist details and Architect menu share the left column.
 	# While building, the persistent colonist strip still identifies the selected
@@ -3281,6 +3301,9 @@ func _fill_guide() -> void:
 	if _guide_skip_mine_button != null:
 		_guide_skip_mine_button.text = tr("Skip optional mining")
 		_guide_skip_mine_button.visible = Text.guide_action(_guide_step) == "mine"
+	if _guide_build_button != null:
+		_guide_build_button.text = tr("Build")
+		_guide_build_button.visible = _guide_is_blueprint_step()
 
 
 func _layout_help_panel() -> void:
