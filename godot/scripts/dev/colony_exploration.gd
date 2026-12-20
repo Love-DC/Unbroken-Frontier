@@ -1796,11 +1796,12 @@ func _selected_bed_plan(building_id: String, recovery: bool = false, rejection: 
 		or str(_selected.get("work_kind")) in ["eat", "emergency_forage"]
 	if needs_food and (recovery or not rejection is Dictionary):
 		return {}
+	var well_rested := not recovery and bool(colony.call("should_end_rest", id))
 	if recovery:
 		if not _can_recover_in_bed(id) or bool(_selected.get("is_resting")) \
 				or _visible_threat_near_rest(_selected.call("world_tile")):
 			return {}
-	elif bool(colony.call("should_end_rest", id)):
+	elif well_rested and not rejection is Dictionary:
 		return {}
 	var bed: Dictionary = colony.call("get_building", building_id)
 	if bed.is_empty() or str(bed.get("type", "")) != BuildingTypesScript.TYPE_WOOD_BED \
@@ -1818,6 +1819,9 @@ func _selected_bed_plan(building_id: String, recovery: bool = false, rejection: 
 	if _occupied_bed_tiles(_selected, physically_occupied).has(goal):
 		if physically_occupied is Dictionary and physically_occupied.has(goal):
 			rejection["message"] = tr("Another resident is using this bed")
+		return {}
+	if well_rested:
+		rejection["message"] = tr("This resident is well rested and does not need to rest yet")
 		return {}
 	if recovery and _visible_threat_near_rest(goal):
 		return {}
