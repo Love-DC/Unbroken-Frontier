@@ -649,33 +649,17 @@ func preventive_reserve(colony: Object, pantry: String, resident: String) -> voi
 			await mouse(card.get_center())
 			player_selected = str(game.call("selected_colonist_id")) == resident
 	if player_selected:
-		var origin: Vector2i = actor.call("world_tile")
-		var chosen: Vector2i = origin
-		var found := false
-		var eligible_count := 0
-		var settings: Object = game.get("work_settings")
-		for radius in range(1, 12):
-			for dx in range(-radius, radius + 1):
-				for dy in range(-radius, radius + 1):
-					if maxi(absi(dx), absi(dy)) != radius:
-						continue
-					var tile: Vector2i = origin + Vector2i(dx, dy)
-					var info: Dictionary = game.call("_forage_info", tile)
-					if bool(info.get("mature", false)) and float(info.get("biomass", 0)) >= 1.0 \
-							and int(game.call("ground_item_count", tile, BERRY)) == 0 \
-							and int(game.call("tile_state", tile)) == World.VISIBLE \
-							and bool(game.call("_plan_adjacent", origin, tile, 8, 1024).get("ok", false)):
-						eligible_count += 1
-						var rows: Array = await open_site(tile)
-						var action := "carry_berry_harvest" if settings.farm_marks.has(tile) else "mark_existing_berry_farm"
-						if row_index(rows, action) >= 0:
-							chosen = tile
-							found = true
-							break
-				if found:
-					break
-			if found:
-				break
+		var scan: Dictionary = await scan_preventive_berries(actor)
+		if not bool(scan.found) and int(scan.eligible) == 0:
+			var move_result: String = await scout_preventive_frontier(actor, resident)
+			if move_result != "arrived":
+				print("UF_PREVENTIVE_DIAG phase=4 result=%s" % move_result)
+				quit(1)
+				return
+			scan = await scan_preventive_berries(actor)
+		var found: bool = bool(scan.found)
+		var eligible_count: int = int(scan.eligible)
+		var chosen: Vector2i = scan.tile
 		if not found and eligible_count > 0:
 			print("UF_PREVENTIVE_DIAG phase=4 result=pointer")
 			quit(1)
@@ -693,3 +677,89 @@ func preventive_reserve(colony: Object, pantry: String, resident: String) -> voi
 		print("UF_PREVENTIVE_DIAG phase=4 result=actor")
 	print("UF_PREVENTIVE_RESERVE passed=%d total=%d" % [passed, total])
 	quit(0 if passed == total and total == 10 else 1)
+
+
+func scan_preventive_berries(actor: Node2D) -> Dictionary:
+	var origin: Vector2i = actor.call("world_tile")
+	var chosen: Vector2i = origin
+	var found := false
+	var eligible_count := 0
+	var settings: Object = game.get("work_settings")
+	for radius in range(1, 12):
+		for dx in range(-radius, radius + 1):
+			for dy in range(-radius, radius + 1):
+				if maxi(absi(dx), absi(dy)) != radius:
+					continue
+				var tile: Vector2i = origin + Vector2i(dx, dy)
+				var info: Dictionary = game.call("_forage_info", tile)
+				if bool(info.get("mature", false)) and float(info.get("biomass", 0)) >= 1.0 \
+						and int(game.call("ground_item_count", tile, BERRY)) == 0 \
+						and int(game.call("tile_state", tile)) == World.VISIBLE \
+						and bool(game.call("_plan_adjacent", origin, tile, 8, 1024).get("ok", false)):
+					eligible_count += 1
+					var rows: Array = await open_site(tile)
+					var action := "carry_berry_harvest" if settings.farm_marks.has(tile) else "mark_existing_berry_farm"
+					if row_index(rows, action) >= 0:
+						chosen = tile
+						found = true
+						break
+			if found:
+				break
+		if found:
+			break
+	return {"found": found, "eligible": eligible_count, "tile": chosen}
+
+
+func scout_preventive_frontier(actor: Node2D, resident: String) -> String:
+	if str(game.call("selected_colonist_id")) != resident:
+		return "move_no_target"
+	if bool(hud.call("context_menu_open")):
+		await key(KEY_ESCAPE)
+		if bool(hud.call("context_menu_open")):
+			return "move_no_target"
+	var origin: Vector2i = actor.call("world_tile")
+	var checks := 0
+	for radius in range(3, 9):
+		for x in range(-radius, radius + 1):
+			for y in range(-radius, radius + 1):
+				if maxi(absi(x), absi(y)) != radius:
+					continue
+				var tile := origin + Vector2i(x, y)
+				if int(game.call("tile_state", tile)) != World.VISIBLE \
+						or not bool(game.call("is_tile_walkable", tile)) \
+						or bool(game.call("_ordinary_click_goal_taken", tile)):
+					continue
+				var borders_black := false
+				for direction: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+					if int(game.call("tile_state", tile + direction)) == World.UNEXPLORED:
+						borders_black = true
+						break
+				if not borders_black:
+					continue
+				checks += 1
+				if checks > 12:
+					return "move_no_target"
+				game.call("debug_move_camera", World.tile_center_world(tile))
+				await frames(8)
+				var screen := point(tile)
+				if not root.get_visible_rect().has_point(screen):
+					continue
+				var hit: Dictionary = game.call("world_hit_at_screen", screen)
+				if hit.get("kind", "") != "tile" or hit.get("tile") != tile \
+						or not bool(hit.get("visible", false)) or not bool(hit.get("walkable", false)):
+					continue
+				var actions: Dictionary = game.call("context_actions_for_target", hit)
+				if not (actions.get("actions", []) as Array).is_empty():
+					continue
+				var serial := int(actor.get("move_order_serial"))
+				await mouse(screen, MOUSE_BUTTON_RIGHT)
+				if str(game.call("selected_colonist_id")) != resident \
+						or int(actor.get("move_order_serial")) <= serial or actor.get("path_goal_tile") != tile:
+					return "move_no_target"
+				game.call("set_simulation_paused", false)
+				var deadline := Time.get_ticks_msec() + 25000
+				while Time.get_ticks_msec() < deadline and actor.call("world_tile") != tile:
+					await process_frame
+				game.call("set_simulation_paused", true)
+				return "arrived" if actor.call("world_tile") == tile else "move_not_arrived"
+	return "move_no_target"
