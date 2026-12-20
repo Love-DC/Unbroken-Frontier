@@ -8990,9 +8990,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			notes.append("Map: explored earlier")
 		var scout_id := selected_colonist_id()
 		if not scout_id.is_empty() and colony != null and bool(colony.call("is_alive", scout_id)):
-			notes.append("Esc, then right-click visible open ground to scout closer")
 			if _can_offer_explore(tile, scout_id):
 				actions.append({"id": "explore_frontier", "label": "Explore toward here"})
+				notes.append("Choose Explore to approach the visible edge")
+			else:
+				notes.append("Esc, then right-click visible open ground to scout closer")
 		return {"target": target.duplicate(true), "actions": actions, "notes": notes}
 
 	var actor_id: String = selected_colonist_id()
