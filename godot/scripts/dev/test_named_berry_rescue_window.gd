@@ -342,8 +342,9 @@ func write_replenishment(pantry: String, berries: int) -> void:
 			if not saved_sha.is_empty() and saved_sha != old_sha:
 				break
 		await process_frame
-	if not ck(slot == "colony_1" and not saved_sha.is_empty() and saved_sha != old_sha,
-			"real F5 writes the recovered colony to the original slot"):
+	if not ck(slot == "colony_1" and not saved_sha.is_empty() and saved_sha != old_sha
+			and saved_berry_count(save_path, pantry) == berries,
+			"real F5 writes exact recovered berries into the original slot and pantry"):
 		return
 	var witness: FileAccess = FileAccess.open(RECOVERY_WITNESS, FileAccess.WRITE)
 	if not ck(witness != null and not pantry.is_empty() and berries > 0, "write private witness for clean Continue"):
@@ -365,7 +366,8 @@ func cold_replenishment() -> void:
 	var expected: int = int(data.get("berries", 0))
 	var path: String = Save.new("colony_1").save_path()
 	var sha: String = str(data.get("sha", ""))
-	if not FileAccess.file_exists(path) or sha.is_empty() or FileAccess.get_sha256(path) != sha:
+	if not FileAccess.file_exists(path) or sha.is_empty() or FileAccess.get_sha256(path) != sha \
+			or saved_berry_count(path, pantry) != expected:
 		quit(2)
 		return
 	if change_scene_to_file(MENU) != OK:
@@ -403,3 +405,28 @@ func cold_replenishment() -> void:
 func finish_cold() -> void:
 	print("UF_PANTRY_REPLENISHMENT_COLD passed=%d total=%d" % [passed, total])
 	quit(0 if passed == total and total == 4 else 1)
+
+
+## Match the same on-disk schema the existing first-meal cold test reads.
+func saved_berry_count(path: String, pantry: String) -> int:
+	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not raw is Dictionary:
+		return -1
+	var colony_payload: Variant = raw.get("colony_state")
+	if not colony_payload is Dictionary:
+		return -1
+	var storage: Variant = colony_payload.get("storage")
+	if not storage is Dictionary:
+		return -1
+	var entries: Variant = storage.get("entries")
+	if not entries is Array:
+		return -1
+	for row: Variant in entries:
+		if not row is Array or row.size() != 2 or row[0] != pantry or not row[1] is Array:
+			continue
+		for stack: Variant in row[1]:
+			if stack is Array and stack.size() == 2 and stack[0] == BERRY \
+					and (stack[1] is int or stack[1] is float):
+				return int(stack[1])
+		return 0
+	return -1
