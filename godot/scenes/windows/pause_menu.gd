@@ -21,6 +21,16 @@ var open_window : Node
 var restarting : bool = false
 var _saving_to_menu := false
 
+# Colony HUD is on canvas layer 10; keep this modal and its backdrop above it.
+const PAUSE_MODAL_MIN_LAYER := 20
+
+
+func _add_parent_instance_coroutine() -> void:
+	await super._add_parent_instance_coroutine()
+	if _parent_instance is CanvasLayer:
+		_parent_instance.layer = maxi(_parent_instance.layer, PAUSE_MODAL_MIN_LAYER)
+
+
 func get_main_menu_scene_path() -> String:
 	return MaaacksGameTemplate.get_main_menu_path(main_menu_scene_path)
 
