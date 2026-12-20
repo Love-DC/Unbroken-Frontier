@@ -59,7 +59,7 @@ func begin(removing: bool, farm: bool = false, stockpile: bool = false, trees: b
 	stockpiling = stockpile
 	timber = trees
 	if timber:
-		get_parent().show_toast(tr("Drag to clear timber priorities") if erase else tr("Drag over mature trees to prioritize timber"), 5.0)
+		get_parent().show_toast(tr("Drag to clear timber priorities") if erase else tr("Drag over trees to mark them. Young trees can be cut only after they mature."), 5.0)
 		return
 	if stockpiling:
 		get_parent().show_toast(tr("Drag to clear stockpile. Right click to cancel.") if erase
