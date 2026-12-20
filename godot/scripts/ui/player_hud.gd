@@ -134,6 +134,7 @@ var _work_mouse_personal: Button
 var _work_mouse_assign: Button
 var _work_mouse_levels: Array[Button] = []
 var _farm_order_buttons: Dictionary = {}
+var _emergency_forage_button: Button
 var _sowing_pause_button: Button
 var _sowing_pause_hint: Label
 ## Line the viewport must reveal, -1 when nothing is pending.
@@ -2832,6 +2833,10 @@ func _fill_roster() -> void:
 		var button: Button = _farm_order_buttons[label]
 		button.text = tr(str(label))
 		button.tooltip_text = button.text
+	if _emergency_forage_button != null and _controller.work_settings != null:
+		_emergency_forage_button.text = tr("Y: emergency foraging ON") if _controller.work_settings.emergency_foraging \
+			else tr("Y: emergency foraging OFF")
+		_emergency_forage_button.tooltip_text = _emergency_forage_button.text
 	if _sowing_pause_button != null and _controller.work_settings != null:
 		_sowing_pause_button.text = tr("Colony: resume automatic sowing") if _controller.work_settings.sowing_paused \
 			else tr("Colony: pause automatic sowing")
@@ -3005,6 +3010,10 @@ func _attach_roster_scroll(panel: PanelContainer) -> void:
 			button.pressed.connect(_on_farm_order_pressed.bind(int(spec[2]), bool(spec[3])))
 			row.add_child(button)
 			_farm_order_buttons[label] = button
+	_emergency_forage_button = _management_button("ToggleEmergencyForaging", "Y: emergency foraging OFF", Vector2(0, 30))
+	_emergency_forage_button.clip_text = true
+	_emergency_forage_button.pressed.connect(func() -> void: press_roster_key(KEY_Y, false))
+	orders.add_child(_emergency_forage_button)
 	_sowing_pause_button = _management_button("ToggleAutomaticSowing", "Colony: pause automatic sowing", Vector2(0, 30))
 	_sowing_pause_button.clip_text = true
 	_sowing_pause_button.pressed.connect(_on_sowing_pause_pressed)
