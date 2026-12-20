@@ -4,12 +4,15 @@ extends SceneTree
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const World := preload("res://scripts/world/exploration_state.gd")
 const Settings := preload("res://scripts/world/work_settings.gd")
+const Save := preload("res://scripts/world/world_save.gd")
+const RECOVERY_WITNESS := "user://berry-recovery-witness.json"
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 var game: Node
 var hud: Node
 var total := 0
 var passed := 0
 var replenish := false
+var save_replenished := false
 
 
 func _initialize() -> void:
@@ -31,7 +34,7 @@ func ck(value: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_NAMED_BERRY_RESCUE passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == (10 if replenish else 5) else 1)
+	quit(0 if passed == total and total == (12 if save_replenished else (10 if replenish else 5)) else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -126,7 +129,12 @@ const ACTION := "pick_one_berry_meal"
 
 
 func run() -> void:
-	replenish = "--replenish" in OS.get_cmdline_user_args()
+	var args := OS.get_cmdline_user_args()
+	if args == PackedStringArray(["--cold-replenishment"]):
+		await cold_replenishment()
+		return
+	replenish = "--replenish" in args
+	save_replenished = replenish and "--save-replenished" in args
 	if not exact_window() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
@@ -314,3 +322,84 @@ func replenish_pantry(colony: Object, id: String, bush: Vector2i, pantry: String
 		and (colony.call("cargo_of", id) as Dictionary).is_empty()
 		and carrier.call("world_tile") == entry,
 		"same previously empty pantry receives the exact new berry cargo on arrival")
+
+	if save_replenished and passed == total:
+		await write_replenishment(pantry, load_count)
+
+
+## F5 follows the same player save path as the independent first-meal test.
+## The witness only records identity/hash; the actual save is read by Continue.
+func write_replenishment(pantry: String, berries: int) -> void:
+	var slot: String = str(game.call("session_slot"))
+	var save_path: String = Save.new(slot).save_path()
+	var old_sha: String = FileAccess.get_sha256(save_path) if FileAccess.file_exists(save_path) else ""
+	await key(KEY_F5)
+	var deadline: int = Time.get_ticks_msec() + 20000
+	var saved_sha: String = ""
+	while Time.get_ticks_msec() < deadline:
+		if bool(game.call("last_save_ok")) and FileAccess.file_exists(save_path):
+			saved_sha = FileAccess.get_sha256(save_path)
+			if not saved_sha.is_empty() and saved_sha != old_sha:
+				break
+		await process_frame
+	if not ck(slot == "colony_1" and not saved_sha.is_empty() and saved_sha != old_sha,
+			"real F5 writes the recovered colony to the original slot"):
+		return
+	var witness: FileAccess = FileAccess.open(RECOVERY_WITNESS, FileAccess.WRITE)
+	if not ck(witness != null and not pantry.is_empty() and berries > 0, "write private witness for clean Continue"):
+		return
+	witness.store_string(JSON.stringify({"slot": slot, "pantry": pantry, "berries": berries, "sha": saved_sha}))
+	witness.close()
+
+
+func cold_replenishment() -> void:
+	if not exact_window() or not FileAccess.file_exists(RECOVERY_WITNESS):
+		quit(2)
+		return
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(RECOVERY_WITNESS))
+	if not data is Dictionary or str(data.get("slot", "")) != "colony_1" \
+			or int(data.get("berries", 0)) <= 0 or str(data.get("pantry", "")).is_empty():
+		quit(2)
+		return
+	var pantry: String = str(data.get("pantry", ""))
+	var expected: int = int(data.get("berries", 0))
+	var path: String = Save.new("colony_1").save_path()
+	var sha: String = str(data.get("sha", ""))
+	if not FileAccess.file_exists(path) or sha.is_empty() or FileAccess.get_sha256(path) != sha:
+		quit(2)
+		return
+	if change_scene_to_file(MENU) != OK:
+		finish_cold()
+		return
+	await frames(30)
+	if not ck(await click_node("ColoniesButton", current_scene), "formal colonies list opens"):
+		finish_cold()
+		return
+	await frames(8)
+	if not ck(await click_node("Load_colony_1", current_scene), "click Continue for original slot"):
+		finish_cold()
+		return
+	var deadline: int = Time.get_ticks_msec() + 35000
+	while Time.get_ticks_msec() < deadline:
+		if current_scene != null and current_scene.has_method("session_slot"):
+			break
+		await process_frame
+	game = current_scene
+	if not ck(game != null and game.has_method("session_slot") and str(game.call("session_slot")) == "colony_1"
+			and not bool(game.call("load_failed")), "separate process loads original colony"):
+		finish_cold()
+		return
+	game.call("set_simulation_paused", true)
+	var colony: Object = game.call("colony_object")
+	var building: Dictionary = game.call("building_record", pantry)
+	ck(colony != null and str(building.get("type", "")) == "wood_food_bin"
+		and str(building.get("id", "")) == pantry and bool(colony.call("is_complete", pantry))
+		and int(colony.call("storage_total", pantry, BERRY)) == expected
+		and FileAccess.get_sha256(path) == sha,
+		"same original food box still has exact recovered berries; checkpoint untouched")
+	finish_cold()
+
+
+func finish_cold() -> void:
+	print("UF_PANTRY_REPLENISHMENT_COLD passed=%d total=%d" % [passed, total])
+	quit(0 if passed == total and total == 4 else 1)
