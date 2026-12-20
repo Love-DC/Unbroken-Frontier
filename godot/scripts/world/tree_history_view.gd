@@ -43,9 +43,9 @@ var _seed: int = 0
 var _generate_corruption: bool = true
 var _world_bounds: BoundsScript.Finite = null
 var _chunks: Dictionary = {}
-## Generated baselines are immutable. Caching them keeps an outside-view
-## neighbour query from generating all 1024 cells on every provider call.
-var _baseline_cache: Dictionary = {}
+## Outside the replay window, only sampled tiles need a t=0 baseline.
+var _baseline_cache: Dictionary[Vector2i, Dictionary] = {}
+var _tree_noise: FastNoiseLite
 
 var _clock: float = 0.0
 var _advancing: bool = false
@@ -223,34 +223,21 @@ func _dispersal_cell_at(world_tile: Vector2i, at_time: float) -> Dictionary:
 
 
 func _baseline_cell_at(world_tile: Vector2i, at_time: float) -> Dictionary:
-	var coord: Vector2i = CoordsScript.world_to_chunk(world_tile)
-	var key: String = CoordsScript.chunk_key(coord)
-	var baseline_v: Variant = _baseline_cache.get(key, null)
-	if baseline_v == null:
-		baseline_v = ChunkGeneratorScript.generate(coord, _seed, {}, _generate_corruption)
-		_baseline_cache[key] = baseline_v
-	var baseline: Object = baseline_v as Object
-	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
-	var idx: int = local.y * CoordsScript.CHUNK_SIZE + local.x
-	if int(baseline.corruption[idx]) != 0:
-		return {"available": true, "tree_id": TreeTypesScript.TREE_NONE,
-			"growth": 0, "mature": false, "corrupted": true}
-	var id: int = int(baseline.tree_id[idx])
-	if id == TreeTypesScript.TREE_NONE:
-		return {"available": true, "tree_id": TreeTypesScript.TREE_NONE,
-			"growth": 0, "mature": false, "corrupted": false}
-	# The baseline starts at t=0 with tree_updated=0, so closed-form growth
-	# equals what grow_to() would have written for this cell.
-	var growth: int = mini(TreeTypesScript.GROWTH_MAX,
-		int(baseline.tree_growth[idx])
-		+ int(floor(at_time * TreeTypesScript.GROWTH_PER_SECOND)))
-	return {
-		"available": true,
-		"tree_id": id,
-		"growth": growth,
-		"mature": growth >= TreeTypesScript.GROWTH_MATURE,
-		"corrupted": false,
-	}
+	if not _baseline_cache.has(world_tile):
+		if _tree_noise == null:
+			_tree_noise = TreeEcologyScript.distribution_noise(_seed)
+		# The one-tile rim around a 3x3 view fits within this bound.
+		if _baseline_cache.size() >= TreeEcologyScript.CELL_COUNT:
+			_baseline_cache.clear()
+		_baseline_cache[world_tile] = ChunkGeneratorScript.tree_at_world(
+			world_tile, _seed, _generate_corruption, _tree_noise)
+	# A later query may ask for an earlier time. Never age the cached origin.
+	var cell := _baseline_cache[world_tile].duplicate()
+	if cell.tree_id != TreeTypesScript.TREE_NONE:
+		cell.growth = mini(TreeTypesScript.GROWTH_MAX,
+			int(cell.growth) + int(floor(at_time * TreeTypesScript.GROWTH_PER_SECOND)))
+		cell.mature = cell.growth >= TreeTypesScript.GROWTH_MATURE
+	return cell
 
 
 func _cell_of(chunk: Object, idx: int) -> Dictionary:
