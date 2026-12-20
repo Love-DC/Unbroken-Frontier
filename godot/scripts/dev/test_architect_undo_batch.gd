@@ -125,6 +125,24 @@ func _verify() -> void:
 	if not _observe(initial.size() == 3 and not initial.has(kept)
 			and (game.call("architect_status") as Dictionary).get("has_undo_batch", false)):
 		return
+	# A focused native text control must keep Ctrl+Z out of Architect.
+	var focused := LineEdit.new()
+	focused.position = Vector2(40, 40)
+	focused.size = Vector2(160, 32)
+	root.add_child(focused)
+	focused.grab_focus()
+	await process_frame
+	var before_focus: Array = game.call("blueprint_ids")
+	var focus_acquired := root.gui_get_focus_owner() == focused
+	await _undo_key()
+	var kept_while_focused: bool = focus_acquired and root.gui_get_focus_owner() == focused \
+			and game.call("blueprint_ids") == before_focus \
+			and (mode.get("last_batch_blueprint_ids") as Array) == initial
+	focused.release_focus()
+	focused.queue_free()
+	await process_frame
+	if not _observe(kept_while_focused and root.gui_get_focus_owner() == null):
+		return
 	await _undo_key()
 	if not _observe(game.call("blueprint_ids") == [kept]
 			and (game.call("architect_status") as Dictionary).state == "placing"):
@@ -171,5 +189,5 @@ func run() -> void:
 		quit(2)
 		return
 	await _verify()
-	print("UF_ARCHITECT_UNDO_BATCH passed=%d/6" % passed)
-	quit(0 if passed == 6 else 1)
+	print("UF_ARCHITECT_UNDO_BATCH passed=%d/7" % passed)
+	quit(0 if passed == 7 else 1)
