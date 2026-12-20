@@ -709,33 +709,32 @@ static func waiting_input_text(row: Dictionary) -> String:
 
 ## Issue #113: colony-wide food totals from the storage_report snapshot.
 ##
-## Only finished storages count. A blueprint is not a warehouse and ground
-## piles or carried loads are not in a warehouse ledger, so neither can inflate
-## the number. The caller passes the complete rows from storage_report(); an
-## empty but finished warehouse is a real zero, and no warehouse at all makes
-## this return "" so the HUD shows no food line in that case.
-##
-## The categories are kept separate (prepared meals vs berries) instead of a
-## single "food" number: a player deciding whether to cook must know which one
-## the colony actually has. Per-building detail in the HUD is not replaced by
-## this summary.
+## The first two labels keep their localized units. Other foods use the
+## active world's display names in the same order as eating decisions.
 static func stored_food_summary(storage_rows: Array) -> String:
-	var meals: int = 0
-	var berries: int = 0
-	var warehouse_count: int = 0
-	for row_v in storage_rows:
-		var row: Dictionary = row_v as Dictionary
-		if not bool(row.get("complete", false)):
-			continue
-		warehouse_count += 1
-		var items: Dictionary = row.get("items", {}) as Dictionary
-		meals += int(items.get("food.meal", 0))
-		berries += int(items.get("food.berry", 0))
-	# A finished but empty warehouse still reads zero; only the absence of any
-	# finished warehouse hides the line.
-	if warehouse_count <= 0:
+	var stock := FoodConfigScript.stored_food(storage_rows)
+	var parts: Array[String] = []
+	var extra: Array[String] = []
+	for id: String in stock:
+		var entry: Dictionary = stock[id]
+		var label: String
+		match id:
+			FoodConfigScript.MEAL_ITEM_ID:
+				label = _t("%d meals") % entry.stored
+			FoodConfigScript.FOOD_ITEM_ID:
+				label = _t("%d berries") % entry.stored
+			_:
+				label = _t("%d %s") % [entry.stored, item_name(id)]
+		if entry.reserved > 0:
+			label += _t(" (%d reserved)") % entry.reserved
+		if id == FoodConfigScript.MEAL_ITEM_ID or id == FoodConfigScript.FOOD_ITEM_ID:
+			parts.append(label)
+		elif entry.stored > 0:
+			extra.append(label)
+	if stock.is_empty():
 		return ""
-	return _t("Food in storage: %d meals   %d berries") % [meals, berries]
+	var summary := _t("Food in storage: %s") % "   ".join(parts)
+	return summary if extra.is_empty() else summary + "\n" + "\n".join(extra)
 
 
 ## Local storage is not a global stockpile: show only the selected building.

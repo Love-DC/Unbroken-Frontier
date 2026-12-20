@@ -56,6 +56,28 @@ static func ground_order(painted_types: Array) -> Array[String]:
 	return ordered
 
 
+## A read-only projection of completed warehouse ledgers. Reservations are
+## part of physical stock until pickup. No cargo, floor piles or route probes.
+static func stored_food(rows: Array) -> Dictionary:
+	var stock := {}
+	for row: Dictionary in rows:
+		if not row.get("complete", false):
+			continue
+		if stock.is_empty():
+			for id: String in pantry_order():
+				if restore_for(id) > 0.0:
+					stock[id] = {"stored": 0, "reserved": 0}
+		var items: Dictionary = row.get("items", {})
+		var claims: Dictionary = row.get("reserved", {})
+		for id: String in items:
+			if not stock.has(id):
+				continue
+			var count: int = items[id]
+			stock[id].stored += count
+			stock[id].reserved += clampi(claims.get(id, 0), 0, count)
+	return stock
+
+
 ## Bounded work-provider pass. Eating uses the same navigation and reservation
 ## contracts as mining, with the same kind of bounded candidate/probe budgets.
 const MAX_FOOD_CANDIDATES: int = 16

@@ -17658,6 +17658,20 @@ func storage_report(only_id: String = "") -> Array:
 	var out: Array = []
 	if colony == null or not colony.has_method("storage_ids"):
 		return out
+	# Project the same storage/item reservations used by _free_stock once
+	# per report. Never rescan all workers for each item in each warehouse.
+	var claims := {}
+	for worker: String in _auto_assignments:
+		var trip: Dictionary = _auto_assignments[worker]
+		var count := int(trip.get("reserved", 0))
+		if count <= 0:
+			continue
+		var source: String = trip.get("storage", "")
+		var item: String = trip.get("item", "")
+		if source.is_empty() or item.is_empty() or (only_id != "" and source != only_id):
+			continue
+		var amounts: Dictionary = claims.get_or_add(source, {})
+		amounts[item] = int(amounts.get(item, 0)) + count
 	for id_v in ([only_id] if only_id != "" else (colony.call("storage_ids") as Array)):
 		var id: String = str(id_v)
 		if not bool(colony.call("is_storage_building", id)):
@@ -17670,6 +17684,7 @@ func storage_report(only_id: String = "") -> Array:
 			"id": id,
 			"type": str((colony.call("get_building", id) as Dictionary).get("type", "")),
 			"items": stored,
+			"reserved": claims.get(id, {}),
 			"stored": total,
 			"capacity": int(colony.call("storage_capacity", id)),
 			"free": maxi(0, int(colony.call("storage_remaining", id))),

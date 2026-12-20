@@ -27,6 +27,7 @@ func run() -> void:
 	root.add_child(fixture)
 
 class Probe extends "res://scripts/dev/production_driver.gd":
+	const Pantry := preload("res://scripts/world/food_config.gd")
 	const BERRY := "food.berry"
 
 	func _dispatch() -> void:
@@ -80,6 +81,7 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		var waiting := row(other)
 		_check("actual scheduler assigned a pickup while berries remain physically in pantry",
 			row(assigned).get("status") == "fetching input" and waiting.get("status") == "waiting for input"
+			and Pantry.stored_food(_controller.call("storage_report", bin)).get(BERRY) == {"stored": count, "reserved": count}
 			and waiting.get("input_stored") == count and colony.call("storage_total", bin, BERRY) == count)
 		var tile: Vector2i = colony.call("building_origin", other)
 		_controller.get("fog").call("refresh_visible")
@@ -108,6 +110,7 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		hud.call("refresh_now")
 		_check("actual pause releases reservation without taking berries",
 			row(other).get("status") == "waiting for worker" and colony.call("storage_total", bin, BERRY) == count
+			and Pantry.stored_food(_controller.call("storage_report", bin)).get(BERRY) == {"stored": count, "reserved": 0}
 			and not str(hud.call("inspect_text")).contains("可用 0"))
 		_controller.call("_dispatch_pass")
 		_check("other stove takes the existing pickup using the same stock",
