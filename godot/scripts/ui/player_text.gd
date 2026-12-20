@@ -185,10 +185,9 @@ static func job_label(row: Dictionary) -> String:
 	# MVP-04B: resting outranks everything else. It is a personal activity, not a
 	# job, so it must not be described by the work target it does not have.
 	if bool(row.get("resting", false)):
-		if bool(row.get("in_bed", false)):
-			return _t("Resting in bed")
-		if typeof(row.get("in_bed")) == TYPE_BOOL:
-			return _t("Resting on the ground")
+		var in_bed: Variant = row.get("in_bed")
+		if in_bed is bool:
+			return _t("Resting in bed") if in_bed else _t("Resting on the ground")
 		return _t("Resting")
 	if bool(row.get("going_to_bed", false)):
 		return _t("Going to bed")
