@@ -1319,7 +1319,8 @@ func _input(event: InputEvent) -> void:
 	# it has returned to the Architect menu, right click backs out like Esc
 	# before the GUI or world can interpret this same press as another action.
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT \
-			and not (_guide_open or _help_open or _roster_open or _renaming or world_map_open()) \
+			and (not _guide_open or _guide_is_materials_step()) \
+			and not (_help_open or _roster_open or _renaming or world_map_open()) \
 			and _controller != null and _controller.has_method("architect_status") \
 			and _controller.has_method("consume_architect_escape"):
 		var architect_status: Dictionary = _controller.call("architect_status")
@@ -1505,7 +1506,10 @@ func _refresh() -> void:
 	_architect_panel.visible = arch_text != ""
 	# Let the actual Architect menu and map receive pointer input without
 	# dismissing or advancing the blueprint lesson.
-	_guide_panel.visible = _guide_open and not (_architect_panel.visible and _guide_is_blueprint_step())
+	_guide_panel.visible = _guide_open and not (_architect_panel.visible and _guide_is_blueprint_step()) \
+		and not (_context_menu_open and _guide_is_materials_step())
+	if _guide_open and _guide_is_materials_step():
+		_layout_guide_panel()
 	_refresh_architect_choices()
 	# The expanded colonist details and Architect menu share the left column.
 	# While building, the persistent colonist strip still identifies the selected
@@ -1932,6 +1936,8 @@ func close_context_menu() -> void:
 	_context_notes.clear()
 	_context_target = {}
 	_clear_context_rows()
+	if _guide_open and _guide_is_materials_step():
+		_guide_panel.show()
 	_refresh_management_controls()
 
 
@@ -3293,7 +3299,36 @@ func _focus_guide_start() -> void:
 		_guide_start_button.grab_focus()
 
 
+func _guide_is_materials_step() -> bool:
+	return Text.guide_action(_guide_step) == "build"
+
+
+func _layout_guide_panel() -> void:
+	var docked := _guide_is_materials_step()
+	var body := _guide_panel.get_node("Body") as Label
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if docked else TextServer.AUTOWRAP_OFF
+	_guide_panel.anchor_left = 1.0 if docked else 0.5
+	_guide_panel.anchor_right = _guide_panel.anchor_left
+	_guide_panel.anchor_top = 0.0 if docked else 0.5
+	_guide_panel.anchor_bottom = _guide_panel.anchor_top
+	if docked:
+		var width := minf(354.0, maxf(1.0, get_viewport().get_visible_rect().size.x - 32.0))
+		var top := 84.0
+		if _sites_label.visible:
+			top = maxf(top, _sites_label.offset_top + _sites_label.get_combined_minimum_size().y + 8.0)
+		_guide_panel.offset_left = -16.0 - width
+		_guide_panel.offset_right = -16.0
+		_guide_panel.offset_top = top
+		_guide_panel.offset_bottom = top + 200.0
+	else:
+		_guide_panel.offset_left = -300.0
+		_guide_panel.offset_right = 300.0
+		_guide_panel.offset_top = -150.0
+		_guide_panel.offset_bottom = 150.0
+
+
 func _fill_guide() -> void:
+	_layout_guide_panel()
 	var body: Label = _guide_panel.get_node("Body") as Label
 	body.text = _guide_body_text()
 	if _guide_start_button != null:
