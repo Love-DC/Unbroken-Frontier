@@ -98,6 +98,11 @@ func run() -> void:
 		finish()
 		return
 	colony.call("set_preferred_construction_site", "")
+	var readiness: Dictionary = game.call("production_report", bench)[0]
+	if readiness.status != "waiting for worker" or readiness.input_free != 0 or readiness.input_stored != 0:
+		print("UF_LOOSE_LOG_TO_STOREHOUSE focused readiness disagrees with the available loose log")
+		finish()
+		return
 	game.call("set_simulation_paused", false)
 	var deadline := Time.get_ticks_msec() + 28000
 	while at_output(at, plank) < 1 and Time.get_ticks_msec() < deadline:
