@@ -101,10 +101,23 @@ func choose_actor(actor: Node2D, id: String) -> bool:
 	return str(game.call("selected_colonist_id")) == id
 
 
-func open_site(tile: Vector2i) -> Array:
+func open_site(tile: Vector2i, expected_building: String = "") -> Array:
+	if reserve_only and bool(hud.call("context_menu_open")):
+		await key(KEY_ESCAPE)
+		if bool(hud.call("context_menu_open")):
+			return []
 	game.call("debug_move_camera", World.tile_center_world(tile))
 	await frames(8)
 	await mouse(point(tile), MOUSE_BUTTON_RIGHT)
+	if reserve_only:
+		if not bool(hud.call("context_menu_open")):
+			return []
+		var target: Dictionary = game.call("context_target")
+		if expected_building.is_empty():
+			if target.get("kind", "") != "tile" or target.get("tile") != tile:
+				return []
+		elif target.get("kind", "") != "building" or str(target.get("id", "")) != expected_building:
+			return []
 	return hud.call("context_menu_actions")
 
 
@@ -340,7 +353,7 @@ func replenish_pantry(colony: Object, id: String, bush: Vector2i, pantry: String
 	if not ck(load_count > 0 and unchanged_pantry(colony, pantry),
 			"newly harvested berry cargo exists while pantry stock is unchanged"):
 		return
-	var deposit := row_index(await open_site(pantry_site), "store_carried_food")
+	var deposit := row_index(await open_site(pantry_site, pantry), "store_carried_food")
 	if deposit < 0:
 		return
 	await click_row(deposit)
