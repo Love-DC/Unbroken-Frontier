@@ -300,6 +300,7 @@ Construction uses include: %s,Construction uses include: %s,可用于建造：%s
 %s   %d left,%s   %d left,%s   剩余 %d,%s   剩餘 %d,%s   %d restants
 Mine,Mine,采矿,採礦,Extraire
 Pick up,Pick up,拾取,拾取,Ramasser
+Mixed pile: pickup currently favors %s,Mixed pile: pickup currently favors %s,混合堆：当前优先拾取数量最多的%s,混合堆：目前優先拾取數量最多的%s,Pile mixte : le ramassage privilégie actuellement %s
 Pick up 1 cooked meal,Pick up 1 cooked meal,拾取 1 份熟食,拾取 1 份熟食,Ramasser 1 repas cuisiné
 Cooked meal is no longer available,Cooked meal is no longer available,这里已没有可拾取的熟食,這裡已沒有可拾取的熟食,Le repas cuisiné n’est plus disponible
 Prioritize hauling to wood storage,Prioritize hauling to wood storage,优先搬运到木材仓,優先搬運到木材倉,Priorité : transporter vers le dépôt de bois

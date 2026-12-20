@@ -9188,6 +9188,8 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				and _ground_meal_reserved_for_order(tile)
 			if not wood_reserved and (not meal_reserved or pickup_item != FoodConfigScript.MEAL_ITEM_ID):
 				actions.append({"id": "pickup", "label": "Pick up", "tile": tile, "actor_id": actor_id})
+				if painted_types.size() > 1 and not pickup_item.is_empty():
+					notes.append(tr("Mixed pile: pickup currently favors %s") % PlayerTextScript.item_name(pickup_item))
 			if meal_reserved:
 				notes.append(tr("This cooked meal is reserved for an eating order"))
 			elif painted_types.size() > 1 and painted_types.has(FoodConfigScript.MEAL_ITEM_ID):
