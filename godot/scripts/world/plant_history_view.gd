@@ -37,6 +37,9 @@ var _seed: int = 0
 var _generate_corruption: bool = true
 var _world_bounds: BoundsScript.Finite = null
 var _chunks: Dictionary = {}
+# A spread callback only reads neighbours. Cache their addresses, never
+# projected biomass, which can change during the ordered slice.
+var _spread_keys: Dictionary[Vector2i, String] = {}
 var _events_by_chunk: Dictionary = {}
 ## Default production views point at the ChunkData-owned sorted event array.
 ## Non-default filtered views retain their private filtered suffix instead.
@@ -101,6 +104,7 @@ func add_chunk(data: Object, start_time: float = 0.0,
 	shadow.corruption = (data.corruption as PackedByteArray).duplicate()
 	shadow.plant_next_slice = floor(start_time / PlantEcologyScript.SPREAD_INTERVAL) * PlantEcologyScript.SPREAD_INTERVAL
 	_chunks[key] = shadow
+	_spread_keys[coord] = key
 	var events: Array[Dictionary] = []
 	var maximum_sequence: int = int(data.get("plant_history_next_sequence"))
 	var ordered_source_v: Variant = null
@@ -252,7 +256,9 @@ func settled_food_chunk(key: String, at_time: float) -> ChunkDataScript:
 	if _advancing or not _chunks.has(key) or _next_spread_boundary() <= at_time + 0.0001:
 		return null
 	var events: Array = _events_by_chunk[key]
-	if _event_cursor_by_chunk[key] != events.size():
+	# A future journal entry cannot affect another read at this exact time.
+	var cursor: int = _event_cursor_by_chunk[key]
+	if cursor < events.size() and float(events[cursor].get("time", 0.0)) <= at_time + 0.0001:
 		return null
 	var archive: Object = _archive_source_by_chunk.get(key)
 	if archive != null:
@@ -285,13 +291,31 @@ func apply_events_to(coord: Vector2i, time: float) -> bool:
 	return true
 
 
+# Called synchronously inside _advance_one_slice at the next boundary.
+# A pending journal still runs before each read. Equal-time events wait
+# until that chunk has dispersed, as in cell_at_index while advancing.
+func _spread_cell(tile: Vector2i, time: float) -> Dictionary:
+	var coord := CoordsScript.world_to_chunk(tile)
+	var key: String = _spread_keys.get(coord, "")
+	if key.is_empty():
+		if _world_bounds != null and not _world_bounds.contains_chunk(coord):
+			return _empty_cell()
+		return _baseline_cell_at(tile)
+	var data: ChunkDataScript = _chunks[key]
+	var events: Array = _events_by_chunk[key]
+	if _archive_source_by_chunk.has(key) or _event_cursor_by_chunk[key] < events.size():
+		_apply_events_up_to(key, data, time, false)
+	var local := tile - CoordsScript.chunk_to_world_origin(coord)
+	return project_cell(data, local.y * CoordsScript.CHUNK_SIZE + local.x, time)
+
+
 func _advance_one_slice() -> void:
 	if _advancing or _chunks.is_empty():
 		return
 	_advancing = true
 	var keys: Array = _chunks.keys()
 	keys.sort()
-	var provider: Callable = Callable(self, "cell_at")
+	var provider: Callable = _spread_cell
 	var slice_time: float = _next_spread_boundary()
 	var slice_index: int = int(floor(_clock / PlantEcologyScript.SPREAD_INTERVAL))
 	# Chunk keys are sorted, matching the streamer's sorted tick order. Each

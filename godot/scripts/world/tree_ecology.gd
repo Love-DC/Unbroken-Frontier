@@ -353,45 +353,58 @@ static func run_establishment_slice(data: Object, slice_index: int, slice_time: 
 		if ids[idx] != TypesScript.TREE_NONE and corruption[idx] == 0 and growth[idx] >= TypesScript.GROWTH_MATURE:
 			sources[idx] = 1
 
-	for idx in CELL_COUNT:
-		if terrain[idx] != TypesScript.TERRAIN_FOREST or ids[idx] != TypesScript.TREE_NONE or corruption[idx] != 0:
+	# Forest is sparse. PackedByteArray.find skips non-forest runs in native
+	# code while preserving the original row order of candidate tiles.
+	var next := terrain.find(TypesScript.TERRAIN_FOREST)
+	while next >= 0:
+		var idx := next
+		next = terrain.find(TypesScript.TERRAIN_FOREST, idx + 1)
+		if ids[idx] != TypesScript.TREE_NONE or corruption[idx] != 0:
 			continue
 		var lx: int = idx % CHUNK_SIZE
 		var ly: int = int(idx / CHUNK_SIZE)
 		var has_source: bool = false
 		var has_unknown: bool = false
-		for dy in range(-TypesScript.SEED_SOURCE_RADIUS, TypesScript.SEED_SOURCE_RADIUS + 1):
-			for dx in range(-TypesScript.SEED_SOURCE_RADIUS, TypesScript.SEED_SOURCE_RADIUS + 1):
-				if dx == 0 and dy == 0:
-					continue
-				var nx: int = lx + dx
-				var ny: int = ly + dy
-				if nx >= 0 and ny >= 0 and nx < CHUNK_SIZE and ny < CHUNK_SIZE:
-					if sources[ny * CHUNK_SIZE + nx] != 0:
+		# Interior radius-one cells never invoke the historical provider.
+		if TypesScript.SEED_SOURCE_RADIUS == 1 and lx > 0 and ly > 0 and lx < CHUNK_SIZE - 1 and ly < CHUNK_SIZE - 1:
+			var above := idx - CHUNK_SIZE
+			var below := idx + CHUNK_SIZE
+			has_source = (sources[above - 1] | sources[above] | sources[above + 1]
+				| sources[idx - 1] | sources[idx + 1]
+				| sources[below - 1] | sources[below] | sources[below + 1]) != 0
+		else:
+			for dy in range(-TypesScript.SEED_SOURCE_RADIUS, TypesScript.SEED_SOURCE_RADIUS + 1):
+				for dx in range(-TypesScript.SEED_SOURCE_RADIUS, TypesScript.SEED_SOURCE_RADIUS + 1):
+					if dx == 0 and dy == 0:
+						continue
+					var nx: int = lx + dx
+					var ny: int = ly + dy
+					if nx >= 0 and ny >= 0 and nx < CHUNK_SIZE and ny < CHUNK_SIZE:
+						if sources[ny * CHUNK_SIZE + nx] != 0:
+							has_source = true
+							break
+						continue
+					# Outside this chunk: world-space source, resolved by the
+					# streamer at THIS slice's simulated time.
+					if not provider.is_valid():
+						continue
+					var outside: Variant = provider.call(
+						Vector2i(origin.x + nx, origin.y + ny), slice_time)
+					if not (outside is Dictionary):
+						has_unknown = true
+						continue
+					var cell: Dictionary = outside as Dictionary
+					if not bool(cell.get("available", true)):
+						has_unknown = true
+						continue
+					if bool(cell.get("corrupted", false)):
+						continue
+					if int(cell.get("tree_id", TypesScript.TREE_NONE)) != TypesScript.TREE_NONE \
+							and int(cell.get("growth", 0)) >= TypesScript.GROWTH_MATURE:
 						has_source = true
 						break
-					continue
-				# Outside this chunk: world-space source, resolved by the
-				# streamer at THIS slice's simulated time.
-				if not provider.is_valid():
-					continue
-				var outside: Variant = provider.call(
-					Vector2i(origin.x + nx, origin.y + ny), slice_time)
-				if not (outside is Dictionary):
-					has_unknown = true
-					continue
-				var cell: Dictionary = outside as Dictionary
-				if not bool(cell.get("available", true)):
-					has_unknown = true
-					continue
-				if bool(cell.get("corrupted", false)):
-					continue
-				if int(cell.get("tree_id", TypesScript.TREE_NONE)) != TypesScript.TREE_NONE \
-						and int(cell.get("growth", 0)) >= TypesScript.GROWTH_MATURE:
-					has_source = true
+				if has_source:
 					break
-			if has_source:
-				break
 		if not has_source:
 			if has_unknown:
 				unresolved += 1
