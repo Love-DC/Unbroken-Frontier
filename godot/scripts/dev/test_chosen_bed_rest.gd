@@ -201,11 +201,14 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		_check("first resident still occupies the requested bed before waking",
 			a.get("is_resting") and a.call("world_tile") == dest)
 		_controller.call("set_simulation_paused", false)
-		for frame in 240:
+		# A completed bed restores 0.0125 energy per simulated second.
+		# The 0.1 test gap needs 8 seconds (~480 frames at fixed 60 FPS).
+		# Leave two seconds of margin without changing simulation speed.
+		for frame in 600:
 			await _wait_frames(1)
 			if not bool(a.get("is_resting")):
 				break
-		var woke := not bool(a.get("is_resting")) and float(colony.call("energy_value", ids[0])) >= RestConfig.REST_END_THRESHOLD - 0.05
+		var woke: bool = not bool(a.get("is_resting")) and bool(colony.call("should_end_rest", ids[0]))
 		_check("first resident wakes through the ordinary recovery threshold", woke)
 		if not woke:
 			return
