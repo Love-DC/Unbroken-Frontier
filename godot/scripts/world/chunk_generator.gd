@@ -116,6 +116,12 @@ static func tree_at_world(tile: Vector2i, seed: int, generate_corruption: bool,
 	}
 
 
+## Complete the resource layer of a pristine terrain origin. Do not call
+## this on a restored or already explored chunk: depleted veins are state.
+static func fill_surface_ore(data: Object, seed: int, noise: FastNoiseLite = null) -> void:
+	SurfaceOreScript.fill_chunk(data, seed, guarantee_cells(seed, noise))
+
+
 static func generate(coord: Vector2i, seed: int = ChunkCoordsScript.SEED,
 		plant_definitions: Dictionary = {}, generate_corruption: bool = true) -> Object:
 	return _generate(coord, seed, plant_definitions, generate_corruption, true)
@@ -144,7 +150,7 @@ static func _generate(coord: Vector2i, seed: int, plant_definitions: Dictionary,
 	# Terrain values above are exactly the pre-02B result: ore never rewrites a
 	# terrain ID, so the terrain hash is unchanged by this milestone.
 	if include_ore:
-		SurfaceOreScript.fill_chunk(data, seed, guarantee_cells(seed, noise))
+		fill_surface_ore(data, seed, noise)
 	# Issue #21 plant layer, filled last because it reads terrain (suitability)
 	# and writes only its own channels. Pure per-cell functions of the absolute
 	# coordinate and the world seed, so generating the same chunk twice -- or on
