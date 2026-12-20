@@ -5,6 +5,7 @@ const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const World := preload("res://scripts/world/exploration_state.gd")
 const Work := preload("res://scripts/world/work_settings.gd")
 const Buildings := preload("res://scripts/world/building_types.gd")
+const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
 const LOG := "wood.log"
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 var game: Node
@@ -186,7 +187,10 @@ func run() -> void:
 	await click(screen(actor.global_position))
 	await open_tile(source)
 	if not check(str(game.call("selected_colonist_id")) == founder
-		and str(game.call("pickup_item_type_at", source)) == IRON, "default pickup still points at the raw ore"):
+		and str(game.call("pickup_item_type_at", source)) == IRON
+		and (hud.call("context_menu_notes") as Array).has(
+			tr("Mixed pile: pickup currently favors %s") % PlayerTextScript.item_name(IRON)),
+		"default pickup identifies the raw ore while keeping the exact ingot action"):
 		finish()
 		return
 	if not check(await click_option("pickup_iron_ingots", "Pick up iron ingots"), "click exact ingot action"):
