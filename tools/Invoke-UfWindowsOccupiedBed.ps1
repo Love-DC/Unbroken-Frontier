@@ -21,14 +21,18 @@ function Invoke-RecoveryBedPhase($arguments, $seconds, $marker) {
   $script:kind = 'nonzero'
   if ($process.ExitCode -ne 0) { throw 'phase failed' }
   $script:kind = 'missing_marker'
-  if ($marker -and -not (Select-String -LiteralPath $stdout -Pattern $marker -Quiet)) {
+  if ($marker -and @(Get-Content -LiteralPath $stdout | Where-Object { $_ -ceq $marker }).Count -ne 1) {
     throw 'missing marker'
   }
 }
 
 try {
+  $publicEvidence = $env:GITHUB_REPOSITORY -ceq 'Love-DC/CI' -and
+    $env:GITHUB_EVENT_NAME -ceq 'push' -and
+    $env:GITHUB_REF -ceq 'refs/heads/evidence/uf-occupied-bed' -and
+    $env:GITHUB_WORKFLOW_REF -ceq 'Love-DC/CI/.github/workflows/uf-occupied-bed.yml@refs/heads/evidence/uf-occupied-bed'
   if (-not $IsWindows -or $env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_OS -cne 'Windows' -or
-      $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:GITHUB_REPOSITORY -cne 'Love-DC/Unbroken-Frontier' -or
+      $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or ($env:GITHUB_REPOSITORY -cne 'Love-DC/Unbroken-Frontier' -and -not $publicEvidence) -or
       $env:UF_EXPECTED_SHA -cnotmatch '^[0-9a-f]{40}$' -or -not [IO.Path]::IsPathFullyQualified($env:RUNNER_TEMP)) {
     throw 'refused'
   }
@@ -60,7 +64,7 @@ try {
   $stage = 'import'
   Invoke-RecoveryBedPhase '--headless --editor --path . --import --quit' 180 ''
   $stage = 'recovery_bed_window'
-  Invoke-RecoveryBedPhase '--path . --rendering-method gl_compatibility --resolution 900x600 --fixed-fps 60 --script res://scripts/dev/test_recovery_bed_order_window.gd -- --uf-recovery-bed-order' 150 '^UF_RECOVERY_BED_ORDER passed=8 total=8\s*$'
+  Invoke-RecoveryBedPhase '--path . --rendering-method gl_compatibility --resolution 900x600 --fixed-fps 60 --script res://scripts/dev/test_recovery_bed_order_window.gd -- --uf-recovery-bed-order' 150 'UF_RECOVERY_BED_ORDER passed=8 total=8'
   Write-Host 'UF_PRIVATE_OCCUPIED_BED result=passed checks=8'
 } catch {
   # The phase and class values are fixed by this runner. Never replay the
