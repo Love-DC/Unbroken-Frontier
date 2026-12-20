@@ -12,6 +12,7 @@ var hud: Node
 var total := 0
 var passed := 0
 var stage := 0
+var verify_first_storehouse := "--first-storehouse" in OS.get_cmdline_user_args()
 
 
 func _initialize() -> void:
@@ -34,7 +35,8 @@ func ck(value: bool, label: String) -> bool:
 func finish() -> void:
 	print("UF_FINITE_PLANK_STAGE %d" % stage)
 	print("UF_FINITE_PLANK_GROUND passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 4 else 1)
+	var expected := 8 if verify_first_storehouse else 4
+	quit(0 if passed == total and total == expected else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -112,6 +114,8 @@ func click_row(i: int) -> void:
 
 
 func exact_window() -> bool:
+	if verify_first_storehouse:
+		return Guard.exact_native_window("uf-log-plank-storehouse")
 	if OS.get_name() != "Windows":
 		return DisplayServer.get_name() == "X11" and Guard.exact_home("uf-finite-plank-ground.") != ""
 	var home := OS.get_environment("APPDATA").replace("\\", "/").trim_suffix("/")
@@ -221,6 +225,11 @@ func run() -> void:
 	stage = 5
 
 	stage = 5
+	if verify_first_storehouse:
+		var center_before: Vector2i = colony.call("building_interact_tile", workshop)
+		if not (colony.call("storage_ids") as Array).is_empty() or not _plank_output_snapshots(center_before).is_empty():
+			finish()
+			return
 	if int(game.call("mark_stockpile_rect", source, source, false)) != 1:
 		finish()
 		return
@@ -271,4 +280,124 @@ func run() -> void:
 		and not bool(colony.call("production_enabled", workshop))
 		and int(colony.call("production_remaining", workshop)) == 0
 		and str(scheduler.call("owner_of", source_key)).is_empty(), "four actual ground logs make exactly four boards and stop")
+	if verify_first_storehouse:
+		if total == passed:
+			await _deliver_produced_boards(colony, workshop, worker, id, center)
 	finish()
+
+
+## Read the exact physical stack IDs written by the workshop; never insert an output item.
+func _plank_output_snapshots(center: Vector2i) -> Dictionary:
+	var snapshots := {}
+	var streamer: Object = game.get("_streamer")
+	for cell: Vector2i in (game.call("_production_output_cells", center) as Array):
+		if int(game.call("ground_item_count", cell, Items.ID_WOOD_PLANK)) <= 0:
+			continue
+		var capture: Dictionary = streamer.call("capture_ground_items_at", cell, Items.ID_WOOD_PLANK)
+		if bool(capture.get("ok", false)) and not (capture.get("stacks", []) as Array).is_empty():
+			snapshots[cell] = (capture.stacks as Array).duplicate(true)
+	return snapshots
+
+
+func _first_storage_blueprint(worker: Node2D, original: Dictionary) -> Dictionary:
+	var here: Vector2i = worker.call("world_tile")
+	if not bool((game.call("architect_status") as Dictionary).get("active", false)):
+		game.call("toggle_architect")
+	var chosen: Dictionary = game.call("choose_building", Buildings.TYPE_WOOD_STOREHOUSE)
+	if not bool(chosen.get("ok", false)):
+		return {}
+	for diameter in range(2, 6):
+		for dy in range(-diameter, diameter + 1):
+			for dx in range(-diameter, diameter + 1):
+				if maxi(absi(dx), absi(dy)) != diameter:
+					continue
+				var tile := here + Vector2i(dx, dy)
+				if int(game.call("tile_state", tile)) != World.VISIBLE \
+						or not bool((game.call("blueprint_preview_at", tile) as Dictionary).get("valid", false)):
+					continue
+				var goal := Buildings.interact_tile(Buildings.TYPE_WOOD_STOREHOUSE, tile)
+				var suitable := true
+				for cell: Vector2i in original:
+					if cell == tile or cell == tile + Vector2i.RIGHT or cell.distance_squared_to(goal) > 64 \
+							or not bool(game.call("_blueprint_log_visible_plan", cell, goal).get("ok", false)):
+						suitable = false
+						break
+				if not suitable:
+					continue
+				var placed: Dictionary = game.call("place_blueprint_at", tile)
+				if bool(placed.get("ok", false)):
+					if bool((game.call("architect_status") as Dictionary).get("active", false)):
+						game.call("toggle_architect")
+					return {"id": str(placed.id), "tile": tile}
+	return {}
+
+
+func _deliver_produced_boards(colony: Object, workshop: String, worker: Node2D, id: String, center: Vector2i) -> void:
+	game.call("set_simulation_paused", true)
+	stage = 8
+	var original := _plank_output_snapshots(center)
+	var output := 0
+	for cell: Vector2i in original:
+		output += int(game.call("ground_item_count", cell, Items.ID_WOOD_PLANK))
+	if not ck(output == 4 and not original.is_empty() and (colony.call("storage_ids") as Array).is_empty(),
+			"four traceable boards landed from the bill before any storage exists"):
+		return
+	var blueprint := _first_storage_blueprint(worker, original)
+	var site := str(blueprint.get("id", ""))
+	if not ck(not site.is_empty() and int(colony.call("missing_materials", site).get(Items.ID_WOOD_PLANK, 0)) == 4
+			and (colony.call("delivered_of", site) as Dictionary).is_empty(),
+			"the first storage blueprint starts empty; no material is injected"):
+		return
+	game.call("set_work_priority", id, Settings.JOB_PRODUCTION, 0)
+	game.call("set_work_priority", id, Settings.JOB_HAULING, 1)
+	if not await choose_actor(worker, id):
+		return
+	var delivered := 0
+	var traced := true
+	for _trip in range(4):
+		var rows := await open_site(blueprint.tile)
+		var row := row_index(rows, "fetch_blueprint_planks")
+		var context: Dictionary = game.call("context_target")
+		var offer: Dictionary = context.get("offered_blueprint_plank_fetch", {})
+		var ground: Vector2i = offer.get("ground_tile", Vector2i(32767, 32767))
+		var captured: Array = offer.get("ground_stacks", [])
+		if row < 0 or not original.has(ground) or captured.is_empty():
+			traced = false
+			break
+		# Repeated trips may reduce counts. Underlying chunk stack IDs must still
+		# belong to this workshop's original snapshot, not a substituted pile.
+		var original_ids: Array = (original[ground] as Array).map(func(stack: Dictionary): return stack.get("stack_id"))
+		for stack: Dictionary in captured:
+			if stack.get("stack_id") == null or not original_ids.has(stack.get("stack_id")):
+				traced = false
+		if not traced:
+			break
+		var offered_count := int(offer.get("count", 0))
+		if offered_count <= 0 or offered_count > 4 - delivered:
+			traced = false
+			break
+		await click_row(row)
+		game.call("set_simulation_paused", false)
+		var deadline := Time.get_ticks_msec() + 20000
+		var expected := delivered + offered_count
+		while int(colony.call("delivered_of", site).get(Items.ID_WOOD_PLANK, 0)) < expected and Time.get_ticks_msec() < deadline:
+			await process_frame
+		game.call("set_simulation_paused", true)
+		delivered = int(colony.call("delivered_of", site).get(Items.ID_WOOD_PLANK, 0))
+		if delivered != expected or delivered == 4:
+			break
+	if not ck(traced and delivered == 4 and _plank_output_snapshots(center).is_empty()
+			and (colony.call("cargo_of", id) as Dictionary).is_empty(),
+			"ordinary right-click orders move exactly the original four boards into the blueprint"):
+		return
+	stage = 9
+	game.call("set_work_priority", id, Settings.JOB_CONSTRUCTION, 1)
+	game.call("set_simulation_paused", false)
+	var build_deadline := Time.get_ticks_msec() + 30000
+	while not bool(colony.call("is_complete", site)) and Time.get_ticks_msec() < build_deadline:
+		await process_frame
+	game.call("set_simulation_paused", true)
+	ck(bool(colony.call("is_complete", site)) and int(colony.call("storage_remaining", site)) > 0
+			and (colony.call("storage_ids") as Array) == [site]
+			and int(colony.call("production_remaining", workshop)) == 0,
+			"ordinary construction opens the first usable storehouse; the workshop bill stays complete")
