@@ -65,6 +65,18 @@ func exercise(world: Node, ledger: CountingColony) -> bool:
 	for row: Dictionary in rows:
 		if row.input_stored != DEPOTS * 2 or row.input_free != 1:
 			return false
+	var trip := {"key": "produce:test", "storage": stores[0], "reserved": 1}
+	var door := ledger.building_interact_tile(stores[0])
+	ledger.listings = 0
+	world.scheduler.claim(trip.key, "worker")
+	if world._reserved_storage_at(trip, door, "worker") != stores[0] \
+			or world._reserved_storage_at(trip, door, "other") != "" \
+			or world._reserved_storage_at(trip, ledger.building_interact_tile(stores[1]), "worker") != "":
+		return false
+	world.scheduler.release(trip.key, "worker")
+	if world._reserved_storage_at(trip, door, "worker") != "" or ledger.listings != 0:
+		return false
+	print("MATERIAL_ARRIVAL owner and door checked, listings=", ledger.listings)
 	for i in DEPOTS:
 		world._auto_assignments[str(i)] = {"storage": stores[i], "item": LOG, "reserved": 1}
 		world._retrieve_orders["manual" + str(i)] = {"storage": stores[i], "item": LOG, "reserved": 1}
