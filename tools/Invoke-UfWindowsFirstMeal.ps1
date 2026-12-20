@@ -1,11 +1,17 @@
 $ErrorActionPreference = 'Stop'
+$privateContext = $env:GITHUB_REPOSITORY -ceq 'Love-DC/Unbroken-Frontier'
+$approvedEvidenceContext = $env:GITHUB_REPOSITORY -ceq 'Love-DC/CI' -and
+    $env:GITHUB_EVENT_NAME -ceq 'push' -and
+    $env:GITHUB_REF -ceq 'refs/heads/evidence/uf-first-meal-four-phases' -and
+    $env:GITHUB_WORKFLOW_REF -ceq 'Love-DC/CI/.github/workflows/uf-first-meal-four-phases.yml@refs/heads/evidence/uf-first-meal-four-phases'
 if (-not $IsWindows -or $env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_OS -cne 'Windows' -or
-    $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:GITHUB_REPOSITORY -cne 'Love-DC/Unbroken-Frontier' -or
+    $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or (-not $privateContext -and -not $approvedEvidenceContext) -or
     $env:UF_EXPECTED_SHA -cnotmatch '^[0-9a-f]{40}$') {
-  throw 'Approved private hosted Windows runner and exact SHA required.'
+  throw 'Approved hosted Windows context and exact source SHA required.'
 }
+$source = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 if ($env:UF_VERIFY_INGESTION -notin @('true','false')) { throw 'Expected fixed boolean ingestion mode.' }
-Push-Location $env:GITHUB_WORKSPACE
+Push-Location -LiteralPath $source
 try {
   $head = (git rev-parse HEAD)
   if ($LASTEXITCODE -ne 0 -or $head -cne $env:UF_EXPECTED_SHA) { throw 'Checkout SHA mismatch.' }
@@ -19,7 +25,7 @@ $env:UF_CI_FIRST_MEAL_PROFILE = $env:APPDATA
 $scratch = Join-Path $env:RUNNER_TEMP ('uf-first-meal-tools-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $scratch,$env:APPDATA | Out-Null
 $zip = Join-Path $scratch 'godot.zip'
-$project = Join-Path $env:GITHUB_WORKSPACE 'godot'
+$project = Join-Path $source 'godot'
 
 function Invoke-PrivateProbe($phase, $argsForGodot, $timeout, $marker) {
   $stdout = Join-Path $scratch "$phase.stdout"
