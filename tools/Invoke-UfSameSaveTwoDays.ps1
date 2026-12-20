@@ -100,6 +100,16 @@ function Write-FirstNightDiagnostic([string]$Reason, [string]$LogPath) {
         return
     }
     $logLines = @(Get-Content -LiteralPath $LogPath -ErrorAction SilentlyContinue)
+    $phaseLines = @('UF_FIRST_NIGHT_DIAG phase=0 result=refused',
+        'UF_FIRST_NIGHT_DIAG phase=0 result=invalid_witness')
+    foreach ($phase in 1..20) {
+        $phaseLines += 'UF_FIRST_NIGHT_DIAG phase={0} result=pass' -f $phase
+        $phaseLines += 'UF_FIRST_NIGHT_DIAG phase={0} result=assertion' -f $phase
+    }
+    $phaseLines += 'UF_FIRST_NIGHT_DIAG phase=21 result=write_failed'
+    foreach ($known in $phaseLines) {
+        if (@($logLines | Where-Object { $_ -ceq $known }).Count -eq 1) { Write-Output $known }
+    }
     $last = 0
     foreach ($label in $labels) {
         $expectedLine = '[UF_FIRST_MEAL_PASS] ' + $label
