@@ -109,6 +109,38 @@ function Write-FirstNightDiagnostic([string]$Reason, [string]$LogPath) {
     Write-Output "UF_FIRST_NIGHT_LAST_PASS $last"
 }
 
+function Write-EatenDiagnostic([string]$Reason, [string]$ErrorLog) {
+    # The probe's checks fail fast and log only failures; infer the number
+    # preceding the first failed check only from a unique literal match.
+    $labels = @(
+        'exact checkpoint pantry count on disk',
+        'formal menu opens',
+        'normal menu button ColoniesButton',
+        'normal menu button Load_colony_1',
+        'formal Continue opens the same save',
+        'restored exact pantry and stove, no checkpoint rewrite',
+        'an empty-handed living resident exists in the actual save',
+        'pointer selected the actual resident',
+        'right-click menu exposes eating from the exact pantry',
+        'real context menu row has a hit area',
+        'real pointer click assigned this pantry to this resident',
+        'same resident consumed exactly one cooked meal and released the reservation',
+        'actual F5 saved the exact consumed count'
+    )
+    Write-Output "UF_FIRST_MEAL_DIAG $Reason"
+    if (-not (Test-Path -LiteralPath $ErrorLog)) { return }
+    $logLines = @(Get-Content -LiteralPath $ErrorLog -ErrorAction SilentlyContinue)
+    $hits = @(
+        for ($i = 0; $i -lt $labels.Count; $i++) {
+            $known = 'FAIL ' + $labels[$i]
+            foreach ($line in $logLines) {
+                if ($line -ceq $known) { $i }
+            }
+        }
+    )
+    if ($hits.Count -eq 1) { Write-Output ('UF_FIRST_MEAL_LAST_PASS {0}' -f $hits[0]) }
+}
+
 function Invoke-Stage([string]$Id, [string]$Arguments, [int]$Seconds, [string]$Marker) {
     $stdout = Join-Path $scratch "$Id.out"
     $stderr = Join-Path $scratch "$Id.err"
@@ -137,6 +169,7 @@ function Invoke-Stage([string]$Id, [string]$Arguments, [int]$Seconds, [string]$M
         }
     } catch {
         if ($Id -ceq 'first_night') { Write-FirstNightDiagnostic $reason $stdout }
+        if ($Id -ceq 'eaten') { Write-EatenDiagnostic $reason $stderr }
         Write-Output "UF_TWO_DAY $Id=false"
         throw 'Selected native stage did not pass.'
     }
