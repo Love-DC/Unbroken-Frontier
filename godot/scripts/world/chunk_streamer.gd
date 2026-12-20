@@ -888,17 +888,15 @@ func find_ground_stack(item_type_id: String, center: Vector2i,
 	var best: Dictionary = {}
 	var best_distance: int = 0x7fffffff
 	for key in _active.keys():
-		var data_v: Variant = _active[key]
-		if data_v == null:
+		var data: ChunkDataScript = _active[key]
+		if data == null:
 			continue
-		var chunk: Vector2i = (data_v as Object).get("coord")
+		var chunk: Vector2i = data.coord
 		if maxi(absi(chunk.x - center_chunk.x), absi(chunk.y - center_chunk.y)) > max_chunk_radius:
 			continue
 		var origin: Vector2i = CoordsScript.chunk_to_world_origin(chunk)
-		for stack in ((data_v as Object).get("item_stacks") as Array):
-			var entry: Dictionary = stack as Dictionary
-			if str(entry.get("item_type_id", "")) != item_type_id:
-				continue
+		for offset in data.ground_stack_indices(item_type_id):
+			var entry: Dictionary = data.item_stacks[offset]
 			var count: int = int(entry.get("count", 0))
 			if count <= 0:
 				continue
@@ -935,17 +933,21 @@ func find_ground_stack(item_type_id: String, center: Vector2i,
 ## never lets an invisible pile consume one of its `limit` slots; the limit also
 ## caps how much sorting/allocation the walk performs, since only the current
 ## best `limit` entries are retained (insertion into a bounded sorted array).
-func active_ground_stacks(limit: int = 2048, accept: Callable = Callable()) -> Array:
+## An optional item restriction narrows the source before live eligibility
+## checks. Never cache a caller's visibility, claims or cursor position.
+func active_ground_stacks(limit: int = 2048, accept: Callable = Callable(), only_item: String = "") -> Array:
 	var out: Array = []
 	if limit <= 0:
 		return out
 	for key in _active.keys():
-		var data_v: Variant = _active[key]
-		if data_v == null:
+		var data: ChunkDataScript = _active[key]
+		if data == null:
 			continue
-		var origin: Vector2i = CoordsScript.chunk_to_world_origin((data_v as Object).get("coord"))
-		for stack in ((data_v as Object).get("item_stacks") as Array):
-			var entry: Dictionary = stack as Dictionary
+		var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
+		# Iterating an integer visits every offset without allocating a range.
+		var offsets: Variant = data.item_stacks.size() if only_item.is_empty() else data.ground_stack_indices(only_item)
+		for i in offsets:
+			var entry: Dictionary = data.item_stacks[i]
 			var count: int = int(entry.get("count", 0))
 			if count <= 0:
 				continue
