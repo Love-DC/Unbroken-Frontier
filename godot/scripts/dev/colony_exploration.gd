@@ -5762,10 +5762,12 @@ func _assign_work(colonist: Object, colonist_id: String, sample: Dictionary) -> 
 	var job: String = str(sample.get("job", ""))
 	var plan: Dictionary = sample.get("plan", {})
 	var target_tile: Vector2i = sample.get("tile", Vector2i.ZERO)
-	if sample.get("work_kind") == "pickup" and sample.get("item") == ItemTypesScript.ID_WOOD_LOG:
-		var holder := _named_reserved_ground_log_owner(target_tile)
+	if sample.get("work_kind") == "pickup" and sample.get("item") in [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK]:
+		var pickup_item := str(sample.item)
+		var holder := _named_reserved_ground_log_owner(target_tile, pickup_item)
 		if (not holder.is_empty() and holder != colonist_id) \
-				or (_wood_batch_enabled and _wood_batch_taken_by_other(target_tile, colonist_id)):
+				or (pickup_item == ItemTypesScript.ID_WOOD_LOG and _wood_batch_enabled \
+					and _wood_batch_taken_by_other(target_tile, colonist_id)):
 			return false
 	if not bool(plan.get("ok", false)):
 		return false
@@ -9086,15 +9088,16 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		elif not _can_reach_pickup(tile):
 			notes.append("no route to the target")
 		else:
-			var logs_reserved: bool = painted_types.has(ItemTypesScript.ID_WOOD_LOG) \
-				and not _named_reserved_ground_log_owner(tile).is_empty() \
-				and _named_reserved_ground_log_owner(tile) != actor_id \
-				and pickup_item_type_at(tile) == ItemTypesScript.ID_WOOD_LOG
-			if logs_reserved:
-				notes.append(tr("These logs already have a named construction delivery"))
+			var pickup_item := pickup_item_type_at(tile)
+			var wood_owner := _named_reserved_ground_log_owner(tile, pickup_item)
+			var wood_reserved := pickup_item in [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK] \
+				and not wood_owner.is_empty() and wood_owner != actor_id
+			if wood_reserved:
+				notes.append(tr("These planks already have a named construction delivery") \
+					if pickup_item == ItemTypesScript.ID_WOOD_PLANK else tr("These logs already have a named construction delivery"))
 			var meal_reserved: bool = painted_types.has(FoodConfigScript.MEAL_ITEM_ID) \
 				and _ground_meal_reserved_for_order(tile)
-			if not logs_reserved and (not meal_reserved or pickup_item_type_at(tile) != FoodConfigScript.MEAL_ITEM_ID):
+			if not wood_reserved and (not meal_reserved or pickup_item != FoodConfigScript.MEAL_ITEM_ID):
 				actions.append({"id": "pickup", "label": "Pick up", "tile": tile, "actor_id": actor_id})
 			if meal_reserved:
 				notes.append(tr("This cooked meal is reserved for an eating order"))
@@ -9571,7 +9574,8 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			var planks := _selected_blueprint_log_fetch(building_id, ItemTypesScript.ID_WOOD_PLANK)
 			if not planks.is_empty():
 				actions.append({"id": "fetch_blueprint_planks", "label":
-					tr("Fetch %d planks from storage for this blueprint") % int(planks.count),
+					(tr("Fetch %d planks from the ground for this blueprint") if planks.has("ground_tile") \
+						else tr("Fetch %d planks from storage for this blueprint")) % int(planks.count),
 					"offer": _blueprint_log_fetch_identity(planks)})
 			var delivery := _blueprint_hand_delivery(building_id, actor_id) if selected_colonist_ids().size() == 1 else {}
 			if not delivery.is_empty():
@@ -13790,11 +13794,12 @@ func pickup_from_tile(colonist_id: String, world_tile: Vector2i, max_count: int 
 		if not smelter_owner.is_empty() and smelter_owner != colonist_id:
 			return {"ok": false, "taken": 0, "type_id": type_id, "remaining": 0, "cargo_id": "",
 				"error": "ore is reserved for a named smelting batch", "source_missing": true}
-	if type_id == ItemTypesScript.ID_WOOD_LOG:
-		var holder := _named_reserved_ground_log_owner(world_tile)
+	if type_id in [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK]:
+		var holder := _named_reserved_ground_log_owner(world_tile, type_id)
 		if not holder.is_empty() and holder != colonist_id:
 			return {"ok": false, "taken": 0, "type_id": type_id, "remaining": 0, "cargo_id": "",
-				"error": "logs reserved for a named work order", "source_missing": true}
+				"error": tr("These planks already have a named construction delivery") if type_id == ItemTypesScript.ID_WOOD_PLANK \
+					else "logs reserved for a named work order", "source_missing": true}
 	if type_id == FoodConfigScript.MEAL_ITEM_ID and _ground_meal_reserved_for_order(world_tile):
 		return {"ok": false, "taken": 0, "type_id": type_id, "remaining": 0, "cargo_id": "",
 			"error": "cooked meal reserved by a player eating order", "source_missing": true}
@@ -14379,7 +14384,7 @@ func _selected_blueprint_log_fetch(site: String, item: String = ItemTypesScript.
 			return {"actor_id": id, "key": key, "job": WorkSettings.JOB_HAULING, "work_kind": "haul_fetch",
 				"building": site, "item": item, "storage": storage, "tile": source.tile,
 				"count": count, "plan": plan}
-	return _named_blueprint_loose_logs(site, id, key, needed, from, destination) if item == ItemTypesScript.ID_WOOD_LOG else {}
+	return _named_blueprint_loose_logs(site, id, key, needed, from, destination, item)
 
 
 ## Only the new named ground trip uses this visibility-constrained provider.
@@ -14406,11 +14411,13 @@ func _blueprint_log_visible_plan(from: Vector2i, goal: Vector2i) -> Dictionary:
 	return nav.find_path(from, goal, WORK_PATH_BUDGET)
 
 
-func _named_reserved_ground_log_owner(tile: Vector2i) -> String:
+func _named_reserved_ground_log_owner(tile: Vector2i, item: String = ItemTypesScript.ID_WOOD_LOG) -> String:
 	var owner := str(scheduler.call("owner_of", _ground_pickup_key(tile))) if scheduler != null else ""
 	var trip: Dictionary = _auto_assignments.get(owner, {})
-	return owner if trip.get("fixed_blueprint_logs", {}).get("ground_tile") == tile \
-		or (bool(trip.get("stockpile_plank_source", false)) and trip.get("tile") == tile) else ""
+	var fixed: Dictionary = trip.get("fixed_blueprint_logs", {})
+	return owner if (fixed.get("ground_tile") == tile and fixed.get("item") == item) \
+		or (item == ItemTypesScript.ID_WOOD_LOG and bool(trip.get("stockpile_plank_source", false)) \
+			and trip.get("tile") == tile) else ""
 
 
 func _blueprint_ground_log_unclaimed(tile: Vector2i) -> bool:
@@ -14424,10 +14431,10 @@ func _blueprint_ground_log_unclaimed(tile: Vector2i) -> bool:
 
 
 func _named_blueprint_loose_logs(site: String, id: String, key: String, needed: int,
-		from: Vector2i, destination: Vector2i) -> Dictionary:
-	if fog == null or _streamer == null or walkability == null or tile_state(destination) != ExplorationScript.VISIBLE:
+		from: Vector2i, destination: Vector2i, item: String = ItemTypesScript.ID_WOOD_LOG) -> Dictionary:
+	if item not in [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK] \
+			or fog == null or _streamer == null or walkability == null or tile_state(destination) != ExplorationScript.VISIBLE:
 		return {}
-	const ITEM := ItemTypesScript.ID_WOOD_LOG
 	# Only the two nearest eligible sources, preserving scan order for equal
 	# distance. The common case still needs just the first candidate's paths.
 	const RADIUS := 8
@@ -14440,7 +14447,7 @@ func _named_blueprint_loose_logs(site: String, id: String, key: String, needed: 
 			var tile := destination + Vector2i(x, y)
 			if tile_state(tile) != ExplorationScript.VISIBLE:
 				continue
-			var available := ground_item_count(tile, ITEM)
+			var available := ground_item_count(tile, item)
 			if available <= 0 or not is_tile_walkable(tile) or not _blueprint_ground_log_unclaimed(tile):
 				continue
 			var count := mini(needed, mini(available, ItemTypesScript.CARRY_CAPACITY))
@@ -14453,12 +14460,12 @@ func _named_blueprint_loose_logs(site: String, id: String, key: String, needed: 
 		var route := _blueprint_log_visible_plan(from, source)
 		if not bool(route.get("ok", false)) or not bool(_blueprint_log_visible_plan(source, destination).get("ok", false)):
 			continue
-		var captured: Dictionary = _streamer.call("capture_ground_items_at", source, ITEM)
+		var captured: Dictionary = _streamer.call("capture_ground_items_at", source, item)
 		if not bool(captured.get("ok", false)) or (captured.get("stacks", []) as Array).is_empty():
 			return {}
 		route["goal"] = source
 		return {"actor_id": id, "key": key, "job": WorkSettings.JOB_HAULING, "work_kind": "haul_fetch",
-			"building": site, "item": ITEM, "storage": "", "tile": source,
+			"building": site, "item": item, "storage": "", "tile": source,
 			"ground_tile": source, "ground_stacks": captured.stacks, "ground_pickup": _ground_pickup_key(source),
 			"count": candidate.count, "plan": route}
 	return {}
@@ -14714,7 +14721,8 @@ func command_selected_pickup(world_tile: Vector2i, exact_cooked_meal: bool = fal
 		return {"ok": false, "error": "no visible ground items on this tile"}
 	var colonist: Object = _selected as Object
 	var colonist_id: String = str(colonist.get("stable_id"))
-	var holder := _named_reserved_ground_log_owner(world_tile)
+	var pickup_item := pickup_item_type_at(world_tile)
+	var holder := _named_reserved_ground_log_owner(world_tile, pickup_item)
 	var smelter_owner := _named_smelter_ground_owner(world_tile)
 	if not smelter_owner.is_empty() and smelter_owner != colonist_id:
 		return {"ok": false, "error": tr("This ore pile is reserved for a named smelting batch")}
@@ -14722,8 +14730,9 @@ func command_selected_pickup(world_tile: Vector2i, exact_cooked_meal: bool = fal
 			or ingredient.get("actor") != colonist_id or _cooking_pickup_offer(world_tile, colonist_id) != ingredient):
 		return {"ok": false, "error": tr("Pickup order changed. Open the menu again.")}
 	if ingredient.is_empty() and not exact_cooked_meal and not exact_iron_ingots and not holder.is_empty() and holder != colonist_id \
-			and pickup_item_type_at(world_tile) == ItemTypesScript.ID_WOOD_LOG:
-		return {"ok": false, "error": tr("These logs already have a named construction delivery")}
+			and pickup_item in [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK]:
+		return {"ok": false, "error": tr("These planks already have a named construction delivery") \
+			if pickup_item == ItemTypesScript.ID_WOOD_PLANK else tr("These logs already have a named construction delivery")}
 	if ingredient.is_empty() and not exact_iron_ingots \
 			and (exact_cooked_meal or pickup_item_type_at(world_tile) == FoodConfigScript.MEAL_ITEM_ID) \
 				and _ground_meal_reserved_for_order(world_tile):
@@ -14881,7 +14890,7 @@ func _priority_wood_haul_offer(source: Vector2i, id: String, notes: Variant = nu
 			or bool(colony.call("should_seek_food", id)) or str(_selected.get("work_kind")) in ["eat", "emergency_forage"] \
 			or _combat_orders.has(id):
 		return {}
-	if item == ItemTypesScript.ID_WOOD_LOG and not _named_reserved_ground_log_owner(source).is_empty():
+	if not _named_reserved_ground_log_owner(source, item).is_empty():
 		return {}
 	if item == ItemTypesScript.ID_WOOD_PLANK and (bool(_selected.get("has_work_target")) or bool(_selected.get("has_move_target"))):
 		return {}
@@ -17145,13 +17154,14 @@ func _apply_site_fetch_cycle(colonist: Node, tile: Vector2i) -> void:
 
 
 func _apply_named_blueprint_ground_logs(actor: Node, id: String, site: String, tile: Vector2i, trip: Dictionary) -> void:
-	const ITEM := ItemTypesScript.ID_WOOD_LOG
 	var fixed: Dictionary = trip.get("fixed_blueprint_logs", {})
+	var item := str(fixed.get("item", ""))
 	var key := str(trip.get("key", ""))
 	var ground := _ground_pickup_key(tile)
 	var count := int(fixed.get("count", 0))
 	var failed := tr("Materials or blueprint changed. Open the menu again.")
-	if scheduler == null or colony == null or _streamer == null or fog == null or count <= 0:
+	if item not in [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK] \
+			or scheduler == null or colony == null or _streamer == null or fog == null or count <= 0:
 		_fail_work_target(actor, failed, false)
 		return
 	fog.refresh_visible()
@@ -17160,22 +17170,22 @@ func _apply_named_blueprint_ground_logs(actor: Node, id: String, site: String, t
 	if actor.call("world_tile") != tile or tile_state(tile) != ExplorationScript.VISIBLE \
 			or fixed.get("ground_tile") != tile or str(fixed.get("actor_id", "")) != id \
 			or str(fixed.get("building", "")) != site or str(record.get("state", "")) != "blueprint" \
-			or not _building_visible(record) or int(missing.get(ITEM, 0)) < count \
-			or key != "haul:%s:pickup:%s" % [site, ITEM] or scheduler.owner_of(key) != id \
+			or not _building_visible(record) or int(missing.get(item, 0)) < count \
+			or key != "haul:%s:pickup:%s" % [site, item] or scheduler.owner_of(key) != id \
 			or scheduler.owner_of(ground) != id or not (colony.call("cargo_of", id) as Dictionary).is_empty():
 		_fail_work_target(actor, failed, false)
 		return
-	var captured: Dictionary = _streamer.call("capture_ground_items_at", tile, ITEM)
+	var captured: Dictionary = _streamer.call("capture_ground_items_at", tile, item)
 	var goal: Vector2i = colony.call("building_interact_tile", site)
 	if not bool(captured.get("ok", false)) or captured.get("stacks", []) != fixed.get("ground_stacks", []) \
-			or ground_item_count(tile, ITEM) < count or tile_state(goal) != ExplorationScript.VISIBLE:
+			or ground_item_count(tile, item) < count or tile_state(goal) != ExplorationScript.VISIBLE:
 		_fail_work_target(actor, failed, false)
 		return
 	var plan := _blueprint_log_visible_plan(tile, goal)
 	if not bool(plan.get("ok", false)):
 		_fail_work_target(actor, "site no longer reachable", false)
 		return
-	var picked := pickup_from_tile(id, tile, count, ITEM)
+	var picked := pickup_from_tile(id, tile, count, item)
 	if not bool(picked.get("ok", false)) or int(picked.get("taken", 0)) != count:
 		_fail_work_target(actor, failed, false)
 		return

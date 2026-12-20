@@ -805,6 +805,7 @@ Eat one raw berry from the ground,Eat one raw berry from the ground,直接吃一
 This cooked meal is reserved for an eating order,This cooked meal is reserved for an eating order,这份熟食已被用餐指令预约,這份熟食已被用餐指令保留,Ce repas est réservé pour être consommé
 Fetch %d logs from the ground for this blueprint,Fetch %d logs from the ground for this blueprint,从地面取 %d 根原木送到此蓝图,從地面取 %d 根原木送到此藍圖,Prendre %d bûches au sol pour ce plan
 These logs already have a named construction delivery,These logs already have a named construction delivery,这堆原木已有指定的施工配送,這堆原木已有指定的施工配送,Ces bûches sont réservées à une livraison désignée
+"These planks already have a named construction delivery","These planks already have a named construction delivery","这些木板已被指定用于一次施工运送","這些木板已被指定用於一次施工運送","Ces planches sont déjà réservées à une livraison de construction"
 Assign next existing iron ingot to %s,Assign next existing iron ingot to %s,让 %s 熔炼现有订单的下一锭铁,讓 %s 熔煉現有訂單的下一錠鐵,Confier le prochain lingot de fer à %s
 Iron ingot order or available ore changed. Open the menu again.,Iron ingot order or available ore changed. Open the menu again.,铁锭订单或可用矿石已变化，请重新打开菜单。,鐵錠訂單或可用礦石已變更，請重新開啟選單。,La commande de fer ou le minerai disponible a changé. Rouvrez le menu.
 Carried ore or mineral depot changed. Open the menu again.,Carried ore or mineral depot changed. Open the menu again.,随身矿物或矿仓已变化，请重新打开菜单。,隨身礦物或礦倉已變更，請重新開啟選單。,Le minerai porté ou le dépôt a changé. Rouvrez le menu.
@@ -888,6 +889,7 @@ Resume automatic planting on this square,Resume automatic planting on this squar
 Pause automatic planting on this square,Pause automatic planting on this square,暂停本格自动播种,暫停本格自動播種,Mettre en pause les semis automatiques sur cette case
 This farm square or its planting policy changed,This farm square or its planting policy changed,这格农田或其播种设置已变更,這格農田或其播種設定已變更,La parcelle ou ses paramètres de semis ont changé
 Fetch %d planks from storage for this blueprint,Fetch %d planks from storage for this blueprint,从仓库取%d块木板给这张蓝图,從倉庫取%d塊木板給這張藍圖,Récupérer %d planches en réserve pour ce plan
+"Fetch %d planks from the ground for this blueprint","Fetch %d planks from the ground for this blueprint","从地上取 %d 块木板送到此蓝图","從地上取 %d 塊木板送到此藍圖","Rapporter %d planches au sol pour ce plan"
 Cancel this plank delivery,Cancel this plank delivery,取消此次木板运送,取消這次木板運送,Annuler cette livraison de planches
 Plank delivery canceled. Blueprint and cargo unchanged.,Plank delivery canceled. Blueprint and cargo unchanged.,已取消木板运送，蓝图和手上材料未变。,已取消木板運送，藍圖和手持材料未變。,Livraison annulée. Plan et charge inchangés.
 Fetching planks for this blueprint,Fetching planks for this blueprint,正在为这张蓝图取木板,正在為這張藍圖取木板,Récupère des planches pour ce plan
