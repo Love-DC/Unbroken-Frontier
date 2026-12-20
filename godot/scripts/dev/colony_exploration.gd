@@ -9325,6 +9325,9 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		if building_id != "" and colony != null \
 				and bool(colony.call("is_storage_building", building_id)):
 			if str(target.get("type", "")) == BuildingTypesScript.TYPE_WOOD_FOOD_BIN and is_building_complete(building_id):
+				if selected_colonist_ids().size() != 1 and _building_visible(building) \
+						and int(colony.call("storage_total", building_id, FoodConfigScript.MEAL_ITEM_ID)) > 0:
+					notes.append(tr("Select one resident, then right-click the food bin to eat."))
 				var paused := bool(colony.call("pantry_intake_paused", building_id))
 				actions.append({"id": "pantry_resume_intake" if paused else "pantry_pause_intake",
 					"label": tr("Resume food intake here") if paused else tr("Pause food intake here"),

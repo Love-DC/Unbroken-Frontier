@@ -30,7 +30,7 @@ func ck(value: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_PERSONAL_PANTRY_MEAL passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 4 else 1)
+	quit(0 if passed == total and total == 9 else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -199,6 +199,31 @@ func run() -> void:
 	for store in [site, other_site]:
 		colony.call("add_storage", store, "food.meal", 2)
 		colony.call("add_storage", store, "food.berry", 2)
+	var hint := tr("Select one resident, then right-click the food bin to eat.")
+	game.call("clear_resident_selection")
+	var no_selection: Array = await open_site(tile)
+	ck(row_index(no_selection, "eat_from_pantry") < 0 and (hud.call("context_menu_notes") as Array).has(hint),
+		"stocked pantry asks the player to select one resident")
+	hud.call("close_context_menu")
+	var selection: Array[String] = [first_id, other_id]
+	game.call("_set_world_selection", selection, first_id)
+	var multiple: Array = await open_site(tile)
+	ck(row_index(multiple, "eat_from_pantry") < 0 and (hud.call("context_menu_notes") as Array).has(hint),
+		"multiple selected residents see the one-resident hint but no action")
+	hud.call("close_context_menu")
+	game.call("clear_resident_selection")
+	colony.call("remove_storage", other_site, "food.meal", 2)
+	colony.call("remove_storage", other_site, "food.berry", 2)
+	var empty: Array = await open_site(alternate.tile)
+	ck(row_index(empty, "eat_from_pantry") < 0 and not (hud.call("context_menu_notes") as Array).has(hint),
+		"empty pantry does not advertise a meal command")
+	hud.call("close_context_menu")
+	colony.call("add_storage", other_site, "food.meal", 2)
+	colony.call("add_storage", other_site, "food.berry", 2)
+	var hidden: Dictionary = game.call("context_actions_for_target", {"kind": "building",
+		"id": site, "type": Buildings.TYPE_WOOD_FOOD_BIN, "tile": tile, "visible": false})
+	ck(row_index(hidden.get("actions", []), "eat_from_pantry") < 0
+		and not (hidden.get("notes", []) as Array).has(hint), "hidden target exposes no meal hint")
 	var scheduler: Object = game.get("scheduler")
 	var claim := "eat:storage:" + site
 	if not await choose_actor(first, first_id):
@@ -206,6 +231,8 @@ func run() -> void:
 		return
 	var rows: Array = await open_site(tile)
 	var row := row_index(rows, "eat_from_pantry")
+	ck(row >= 0 and not (hud.call("context_menu_notes") as Array).has(hint),
+		"valid single selection sees the real eating action without the selection hint")
 	if row < 0:
 		finish()
 		return
