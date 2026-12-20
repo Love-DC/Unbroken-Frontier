@@ -350,6 +350,48 @@ func _error(reason: String, module_detail: String = "", slot: String = "") -> vo
 	content.add_child(detail)
 	if retry_save:
 		_button(content, "RetrySave", _t("Retry This Save", "重试此存档"), _launch.bind(slot, false))
+	if reason in ["missing", "invalid"] and not slot.is_empty() and not _other_existing_slots(slot).is_empty():
+		_button(content, "ChooseOtherSave", _t("Choose Another Colony Save", "选择其他殖民地存档"),
+			_choose_other_save.bind(slot))
+	_button(content, "Back", _t("Back", "返回"), _close_picker).grab_focus()
+
+
+## Recovery is only a new route to the ordinary explicit load action. The
+## listing is read-only and never claims that every listed save is healthy.
+func _other_existing_slots(failed_slot: String) -> Array[String]:
+	var result: Array[String] = []
+	var listing := Launch.list_existing()
+	if listing.ok:
+		for candidate: String in listing.slots:
+			if candidate != failed_slot:
+				result.append(candidate)
+	return result
+
+
+func _choose_other_save(failed_slot: String) -> void:
+	if _picker == null or _launching:
+		return
+	var slots := _other_existing_slots(failed_slot)
+	if slots.is_empty():
+		# Another process may remove a save while this menu is open. Leave
+		# the original error and Back action usable; never start a new save.
+		var button := _picker.find_child("ChooseOtherSave", true, false) as Button
+		if button != null:
+			button.disabled = true
+		return
+	_close_picker()
+	var content := _card(_t("Other Colony Saves", "其他殖民地存档"))
+	var scroller := ScrollContainer.new()
+	scroller.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroller.follow_focus = true
+	content.add_child(scroller)
+	var rows := VBoxContainer.new()
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroller.add_child(rows)
+	for slot in slots:
+		var label := _t("Default colony", "默认殖民地") if slot == Launch.DEFAULT \
+			else _t("Colony %s", "殖民地 %s") % slot.trim_prefix(Launch.PREFIX)
+		_button(rows, "Load_" + slot, _t("Load: %s", "载入：%s") % label, _launch.bind(slot, false))
 	_button(content, "Back", _t("Back", "返回"), _close_picker).grab_focus()
 
 
