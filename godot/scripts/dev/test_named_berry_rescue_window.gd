@@ -339,9 +339,30 @@ func replenish_pantry(colony: Object, id: String, bush: Vector2i, pantry: String
 			await click_row(zone)
 	var ready_for_harvest: bool = already_marked or zone >= 0
 	var harvest: int = row_index(await open_site(bush), "carry_berry_harvest") if ready_for_harvest else -1
-	if not ck(ready_for_harvest and settings.farm_marks.has(bush) and harvest >= 0
-			and int(game.call("ground_item_count", bush, BERRY)) == 0
-			and (colony.call("cargo_of", id) as Dictionary).is_empty(),
+	var mark_committed: bool = settings.farm_marks.has(bush)
+	var ground_clear: bool = int(game.call("ground_item_count", bush, BERRY)) == 0
+	var cargo_clear: bool = (colony.call("cargo_of", id) as Dictionary).is_empty()
+	var ready: bool = ready_for_harvest and mark_committed and harvest >= 0 and ground_clear and cargo_clear
+	if reserve_only and not ready:
+		var reason := "harvest_not_offered"
+		if not ready_for_harvest:
+			reason = "mark_not_offered"
+		elif not mark_committed:
+			reason = "mark_not_committed"
+		elif not ground_clear:
+			reason = "unexpected_ground_berries"
+		elif not cargo_clear:
+			reason = "unexpected_actor_cargo"
+		elif str(game.call("selected_colonist_id")) != id:
+			reason = "actor_selection_changed"
+		elif bool(game.call("_is_busy", id)):
+			reason = "actor_still_busy"
+		elif not bool(game.call("_berry_harvest_offer", bush).is_empty()):
+			reason = "carry_specific_or_pointer"
+		else:
+			reason = "ordinary_harvest_unavailable"
+		print("UF_PREVENTIVE_DIAG phase=5 result=%s" % reason)
+	if not ck(ready,
 			"existing or player-marked growing zone exposes harvest-to-carry"):
 		return
 	await click_row(harvest)
