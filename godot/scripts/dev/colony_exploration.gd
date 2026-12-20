@@ -6975,6 +6975,16 @@ func report_interrupted_selected_walk(actor: Object) -> void:
 	show_toast(tr("Movement blocked. Issue a new move order."))
 
 
+## An explicit exploration order can finish or stop while another resident is
+## selected. Report the interruption without exposing its location or reason.
+func report_interrupted_exploration(actor: Object) -> void:
+	if not is_instance_valid(actor) or colony == null or _load_failed:
+		return
+	var id := str(actor.get("stable_id"))
+	if not id.is_empty() and bool(colony.call("is_alive", id)):
+		show_toast(tr("Movement blocked. Issue a new move order."))
+
+
 func _explore_tile_visible(tile: Vector2i) -> bool:
 	return not _outside_world(tile) and tile_state(tile) == ExplorationScript.VISIBLE
 
