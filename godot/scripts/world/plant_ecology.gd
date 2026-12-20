@@ -153,13 +153,16 @@ static func fill_chunk(data: Object, seed: int, definitions: Dictionary = {},
 			var maximum: float = definitions[species].max_biomass
 			# Natural variation, but never below the maturity threshold: the
 			# baseline world is established vegetation, not a field of seedlings.
-			var spread: float = roll(seed, wx, wy, 3)
 			data.plant_type[idx] = species
-			data.plant_biomass[idx] = maximum * (0.8 + 0.2 * spread)
+			data.plant_biomass[idx] = baseline_biomass(wx, wy, seed, maximum)
 			data.plant_flags[idx] = TypesScript.FLAG_ROOTS
 			# 0.0 is the ecological baseline; the first tick catches the patch up
 			# to the current world time, which is a no-op for a full patch.
 			data.plant_updated[idx] = 0.0
+
+
+static func baseline_biomass(wx: int, wy: int, seed: int, maximum: float) -> float:
+	return maximum * (0.8 + 0.2 * roll(seed, wx, wy, 3))
 
 
 ## Which species the baseline distribution puts on this cell (NONE for bare
@@ -292,41 +295,56 @@ static func catch_up(data: Object, now: float) -> Dictionary:
 	var matured: Array = []
 	if not is_finite(now) or now < 0.0:
 		return {"grown": 0, "matured": [], "changed": false}
+	# No callbacks during growth. Resolve channel storage and the current
+	# species table once per chunk, including during neighbour replay.
+	var types: PackedByteArray = data.plant_type
+	var corruption: PackedByteArray = data.corruption
+	var flags: PackedByteArray = data.plant_flags
+	var definitions := TypesScript.table()
+	var amounts: PackedFloat32Array = data.plant_biomass
+	var updated: PackedFloat32Array = data.plant_updated
+	var repaired := false
 	for idx in CELL_COUNT:
-		var species: int = int(data.plant_type[idx])
+		var species: int = types[idx]
 		if species == TypesScript.NONE:
 			continue
-		if int(data.corruption[idx]) != 0:
+		if corruption[idx] != 0:
 			# Invariant repair: corruption always clears the cell in the same
 			# transaction, so reaching this branch means a hand-edited state.
-			_wipe(data, idx)
-			data.ecology_dirty = true
+			types[idx] = TypesScript.NONE
+			flags[idx] = 0
+			amounts[idx] = 0.0
+			updated[idx] = 0.0
+			repaired = true
 			continue
-		if (int(data.plant_flags[idx]) & TypesScript.FLAG_ROOTS) == 0:
+		if (flags[idx] & TypesScript.FLAG_ROOTS) == 0:
 			# No roots: the patch cannot recover, whatever the elapsed time.
 			continue
-		var maximum: float = TypesScript.max_biomass(species)
-		var biomass: float = float(data.plant_biomass[idx])
+		var definition: Dictionary = definitions.get(species, {})
+		var maximum := float(definition.get("max_biomass", 0.0))
+		var biomass: float = amounts[idx]
 		if biomass >= maximum:
 			continue
-		var last: float = float(data.plant_updated[idx])
+		var last: float = updated[idx]
 		var elapsed: float = now - last
 		if elapsed <= 0.0:
 			continue
-		var was_mature: bool = biomass >= TypesScript.mature_biomass(species)
-		var next_biomass: float = minf(maximum, biomass + TypesScript.regrow_rate(species) * elapsed)
+		var threshold := float(definition.get("mature_biomass", 0.0))
+		var next_biomass: float = minf(maximum, biomass + float(definition.get("regrow_rate", 0.0)) * elapsed)
 		if next_biomass - biomass < 0.001:
 			continue
-		data.plant_biomass[idx] = next_biomass
-		data.plant_updated[idx] = now
-		# Ecological change, not a terrain edit: it goes into the sparse ecology
-		# record (ChunkData.ecology_dirty), never into `modified`. Marking
-		# `modified` here would persist every chunk the player merely walked past,
-		# which is exactly the slot-isolation contract MVP-02A checks.
-		data.ecology_dirty = true
+		amounts[idx] = next_biomass
+		updated[idx] = now
 		grown += 1
-		if not was_mature and next_biomass >= TypesScript.mature_biomass(species):
+		if biomass < threshold and next_biomass >= threshold:
 			matured.append(idx)
+	if repaired:
+		data.plant_type = types
+		data.plant_flags = flags
+	if grown > 0 or repaired:
+		data.plant_biomass = amounts
+		data.plant_updated = updated
+		data.ecology_dirty = true
 	return {"grown": grown, "matured": matured, "changed": grown > 0}
 
 
@@ -489,12 +507,19 @@ static func _nearest_mature_source(data: Object, target: Vector2i, terrain: int,
 				continue
 			var source_tile := Vector2i(target.x + dx, target.y + dy)
 			var source_idx: int = cell_index(source_tile)
+			var distance: int = maxi(absi(dx), absi(dy))
+			# Only local reads are pure. Even a losing external candidate
+			# must advance its historical neighbour in the original order.
+			if source_idx >= 0 and not best.is_empty() and distance > int(best.distance):
+				continue
 			var species: int = TypesScript.NONE
 			var biomass: float = 0.0
 			var corrupted: bool = false
 			var stable_id: int = source_idx
 			if source_idx >= 0:
 				species = int(data.plant_type[source_idx])
+				if species == TypesScript.NONE:
+					continue
 				biomass = float(data.plant_biomass[source_idx])
 				corrupted = int(data.corruption[source_idx]) != 0
 			elif provider.is_valid():
@@ -520,12 +545,13 @@ static func _nearest_mature_source(data: Object, target: Vector2i, terrain: int,
 				continue
 			if corrupted:
 				continue
-			if TypesScript.suitability(species, terrain) <= 0.0:
+			var definition := TypesScript.config(species)
+			var suitability: Dictionary = definition.get("suitability", {})
+			if float(suitability.get(terrain, 0.0)) <= 0.0:
 				continue
-			var distance: int = maxi(absi(dx), absi(dy))
-			if distance > TypesScript.seed_range(species):
+			if distance > int(definition.get("seed_range", 0)):
 				continue
-			if biomass < TypesScript.mature_biomass(species):
+			if biomass < float(definition.get("mature_biomass", 0.0)):
 				continue
 			if best.is_empty() or distance < int(best["distance"]) \
 					or (distance == int(best["distance"]) and stable_id < int(best["idx"])):

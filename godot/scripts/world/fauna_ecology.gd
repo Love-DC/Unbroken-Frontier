@@ -317,6 +317,25 @@ static func cell_index(local: Vector2i) -> int:
 	return local.y * CHUNK_SIZE + local.x
 
 
+## Build a lookup for a single fog refresh or chunk apply
+## rather than search the entire herd for each visible tile. Match animal_at's
+## lowest stable ID tie-break, including its first-row behavior for equal IDs.
+static func index_herd(data: Object) -> Dictionary[Vector2i, Dictionary]:
+	var indexed: Dictionary[Vector2i, Dictionary] = {}
+	var records: Variant = data.get("fauna_animals")
+	if not records is Array:
+		return indexed
+	for individual: Dictionary in records:
+		var pos: Array = individual.get("pos", [])
+		if pos.size() != 2:
+			continue
+		var tile := Vector2i(int(pos[0]), int(pos[1]))
+		var previous: Variant = indexed.get(tile)
+		if previous == null or str(individual.get("id", "")) < str(previous.get("id", "")):
+			indexed[tile] = individual
+	return indexed
+
+
 ## The individual standing on one local cell, or {} when the cell is free.
 ## Several animals may share a tile only if a transfer put them there; the view
 ## picks the first by stable id so the drawing is deterministic too.
