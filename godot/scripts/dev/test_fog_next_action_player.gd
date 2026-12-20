@@ -194,7 +194,12 @@ func run() -> void:
 	ck(not bool(denied.get("ok", true)) and world.colonist_navigation_state(0) == explored_route,
 		"no-route exploration request keeps the existing order before it moves")
 	await esc()
+	world.select_colonist(1)
 	actor.call("_advance_path", 0.1)
+	ck(world.selected_colonist_id() == str(other.get("stable_id"))
+		and world.toast_text() == tr("Movement blocked. Issue a new move order."),
+		"interrupted exploration gives generic feedback after selecting another resident")
+	world.select_colonist(0)
 	var interrupted: Dictionary = world.colonist_navigation_state(0)
 	ck(not interrupted.get("path_active", true) and not interrupted.get("has_move_target", true)
 		and interrupted.get("path_replans", -1) == 0 and interrupted.get("tile") == center
