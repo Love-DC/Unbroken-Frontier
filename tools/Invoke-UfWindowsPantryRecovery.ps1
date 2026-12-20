@@ -1,8 +1,13 @@
 $ErrorActionPreference = 'Stop'
+$privateContext = $env:GITHUB_REPOSITORY -ceq 'Love-DC/Unbroken-Frontier'
+$approvedEvidenceContext = $env:GITHUB_REPOSITORY -ceq 'Love-DC/CI' -and
+    $env:GITHUB_EVENT_NAME -ceq 'push' -and
+    $env:GITHUB_REF -ceq 'refs/heads/evidence/uf-pantry-recovery' -and
+    $env:GITHUB_WORKFLOW_REF -ceq 'Love-DC/CI/.github/workflows/uf-pantry-recovery.yml@refs/heads/evidence/uf-pantry-recovery'
 if (-not $IsWindows -or $env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_OS -cne 'Windows' -or
-    $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:GITHUB_REPOSITORY -cne 'Love-DC/Unbroken-Frontier' -or
+    $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or (-not $privateContext -and -not $approvedEvidenceContext) -or
     $env:UF_EXPECTED_SHA -cnotmatch '^[0-9a-f]{40}$') {
-  throw 'Private hosted Windows context and exact source SHA required.'
+  throw 'Approved hosted Windows context and exact source SHA required.'
 }
 
 $source = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
