@@ -118,6 +118,19 @@ static func tree_at_world(tile: Vector2i, seed: int, generate_corruption: bool,
 
 static func generate(coord: Vector2i, seed: int = ChunkCoordsScript.SEED,
 		plant_definitions: Dictionary = {}, generate_corruption: bool = true) -> Object:
+	return _generate(coord, seed, plant_definitions, generate_corruption, true)
+
+
+## The bounded history cache reads only terrain and ecology channels. Keep
+## their generation identical to a real chunk without scanning for ore that a
+## history origin, plant read, or tree read will never use.
+static func generate_ecology_baseline(coord: Vector2i, seed: int,
+		plant_definitions: Dictionary, generate_corruption: bool) -> Object:
+	return _generate(coord, seed, plant_definitions, generate_corruption, false)
+
+
+static func _generate(coord: Vector2i, seed: int, plant_definitions: Dictionary,
+		generate_corruption: bool, include_ore: bool) -> Object:
 	var data: Object = ChunkDataScript.new(coord)
 	var noise := _new_noise(seed)
 	var origin: Vector2i = ChunkCoordsScript.chunk_to_world_origin(coord)
@@ -130,7 +143,8 @@ static func generate(coord: Vector2i, seed: int = ChunkCoordsScript.SEED,
 	# Resource overlay is filled after terrain so ocean cells can be excluded.
 	# Terrain values above are exactly the pre-02B result: ore never rewrites a
 	# terrain ID, so the terrain hash is unchanged by this milestone.
-	SurfaceOreScript.fill_chunk(data, seed, guarantee_cells(seed, noise))
+	if include_ore:
+		SurfaceOreScript.fill_chunk(data, seed, guarantee_cells(seed, noise))
 	# Issue #21 plant layer, filled last because it reads terrain (suitability)
 	# and writes only its own channels. Pure per-cell functions of the absolute
 	# coordinate and the world seed, so generating the same chunk twice -- or on

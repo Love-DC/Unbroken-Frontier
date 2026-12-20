@@ -2262,7 +2262,7 @@ func _get_ecology_baseline(key: String, coord: Vector2i) -> Object:
 ## cache is full. The stored object is read-only: callers duplicate every array
 ## out of it, so regeneration is always identical to the generated original.
 func _cache_ecology_baseline(key: String, coord: Vector2i) -> Object:
-	var baseline: Object = GeneratorScript.generate(coord, CoordsScript.SEED, {}, _generate_corruption)
+	var baseline: Object = GeneratorScript.generate_ecology_baseline(coord, CoordsScript.SEED, {}, _generate_corruption)
 	_ecology_baseline_cache[key] = baseline
 	_ecology_baseline_order.append(key)
 	while _ecology_baseline_order.size() > ECOLOGY_BASELINE_CACHE_LIMIT:
