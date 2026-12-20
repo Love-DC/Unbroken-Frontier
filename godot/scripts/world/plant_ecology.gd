@@ -554,6 +554,7 @@ static func _nearest_mature_source(data: Object, target: Vector2i, terrain: int,
 	if target.x >= SEED_RADIUS and target.y >= SEED_RADIUS \
 			and target.x < CHUNK_SIZE - SEED_RADIUS and target.y < CHUNK_SIZE - SEED_RADIUS:
 		return _local_mature_source(data, target.y * CHUNK_SIZE + target.x, terrain)
+	var timed := provider.is_valid() and provider.get_argument_count() >= 2
 	var best_distance := SEED_RADIUS + 1
 	var best_id := -1
 	var best_species := TypesScript.NONE
@@ -582,7 +583,7 @@ static func _nearest_mature_source(data: Object, target: Vector2i, terrain: int,
 			elif provider.is_valid():
 				var external_tile: Vector2i = Vector2i(origin.x + source_tile.x, origin.y + source_tile.y)
 				var external: Variant
-				if provider.get_argument_count() >= 2:
+				if timed:
 					# Historical replay: never let the provider silently fall
 					# back to the neighbour's current/future state.
 					external = provider.call(external_tile, maxf(0.0, at_time))
