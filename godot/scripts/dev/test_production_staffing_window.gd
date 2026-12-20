@@ -193,9 +193,16 @@ func run() -> void:
 	if not stored.get("ok", false) or not bill.get("ok", false) or not await choose_actor(worker, id):
 		finish()
 		return
+	TranslationServer.set_locale("zh_CN")
+	game.call("debug_move_camera", World.tile_center_world(site.tile))
+	await frames(8)
+	await mouse(point(site.tile))
+	await create_timer(0.35).timeout
+	var instruction: String = hud.call("inspect_text")
 	var rows := await open_site(site.tile)
 	var row := row_index(rows, "production_staffing_work")
-	if not ck(row >= 0, "visible staffed-off workshop offers direct production work entry"):
+	if not ck(row >= 0 and instruction.contains("右键工坊打开生产分工"),
+			"unstaffed visible workshop tells the player the same direct entry its menu provides"):
 		finish()
 		return
 	await click_row(row)
