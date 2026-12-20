@@ -2844,7 +2844,8 @@ func _fill_roster() -> void:
 			else tr("Colony: pause automatic sowing")
 		_sowing_pause_hint.text = tr("Mature crops and manual planting continue.")
 		_sowing_pause_button.tooltip_text = _sowing_pause_hint.text
-	var rows: Array = _roster_lines()
+	var resident_names: Dictionary = {}
+	var rows: Array = _roster_lines(resident_names)
 	# The body shrinks when identities are deleted, so surplus row labels go away
 	# instead of lingering as empty lines that still take vertical space.
 	while _roster_row_labels.size() > rows.size():
@@ -2876,7 +2877,7 @@ func _fill_roster() -> void:
 			label.text_overrun_behavior = overrun
 		label.set_meta("tag", tag)
 		label.mouse_filter = Control.MOUSE_FILTER_STOP if identity or tag.begins_with("colonist:") else Control.MOUSE_FILTER_IGNORE
-	_refresh_work_mouse_controls()
+	_refresh_work_mouse_controls(resident_names)
 	_reveal_roster_row(rows)
 
 
@@ -2902,7 +2903,7 @@ func _roster_row_label(index: int) -> Label:
 
 ## The panel body as one record per line, so the renderer, the test-facing text
 ## and the scroll target all read the same ordering and the same marks.
-func _roster_lines() -> Array:
+func _roster_lines(resident_names: Variant = null) -> Array:
 	var rows: Array = []
 	if _controller == null or not _controller.has_method("work_profile_report"):
 		return rows
@@ -2911,12 +2912,18 @@ func _roster_lines() -> Array:
 	var activity: Dictionary = {}
 	for entry_v in (_controller.call("work_report") as Array):
 		var entry: Dictionary = entry_v as Dictionary
-		activity[str(entry.get("id", ""))] = Text.roster_activity(entry)
+		var id := str(entry.get("id", ""))
+		activity[id] = Text.roster_activity(entry)
+		if resident_names is Dictionary and not id.is_empty():
+			var label := str(entry.get("display_name", "")).strip_edges()
+			resident_names[id] = id if label.is_empty() else label
 	rows.append(_roster_line(tr("COLONISTS") + "   " + (tr("%s: colonist roster") % Text._shortcut(
 		"toggle_colonist_roster", "P"))))
 	var cursor: int = clampi(_roster_colonist_cursor, 0, maxi(ids.size() - 1, 0))
 	for i in ids.size():
 		var id: String = str(ids[i])
+		if resident_names is Dictionary and not resident_names.has(id):
+			resident_names[id] = id
 		var identity: String = str(_controller.call("work_profile_name", id))
 		if identity == "":
 			identity = tr("no identity")
@@ -3066,7 +3073,7 @@ func _build_work_mouse_controls(parent: VBoxContainer) -> void:
 	row.add_child(_work_mouse_assign)
 
 
-func _refresh_work_mouse_controls() -> void:
+func _refresh_work_mouse_controls(resident_names: Dictionary) -> void:
 	if _work_mouse_scope == null or _controller == null:
 		return
 	_work_priority_hint.text = tr("Priority: 0 off, 1 highest, 4 lowest")
@@ -3074,9 +3081,16 @@ func _refresh_work_mouse_controls() -> void:
 	var profile := _cursor_profile_id()
 	var settings: Object = _controller.call("work_settings_object")
 	var members: Array = settings.call("member_ids", profile) if settings != null else []
+	# Reuse the live roster names without recomputing work reports. If names
+	# coincide, keep a stable ID to distinguish which residents are affected.
+	var name_counts: Dictionary = {}
+	for label in resident_names.values():
+		name_counts[label] = int(name_counts.get(label, 0)) + 1
 	var names := PackedStringArray()
 	for i in mini(members.size(), 2):
-		names.append(str(members[i]))
+		var id := str(members[i])
+		var label := str(resident_names.get(id, id))
+		names.append("%s (%s)" % [label, id] if label != id and int(name_counts.get(label, 0)) > 1 else label)
 	_work_mouse_scope.text = tr("Editing %s affects %d: %s") % [
 		_staring_name(profile), members.size(), ", ".join(names)]
 	var job := marked_job()
