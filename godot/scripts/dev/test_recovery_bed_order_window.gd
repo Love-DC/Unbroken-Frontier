@@ -252,13 +252,18 @@ func run() -> void:
 	var rest_row := row_index(rows, "rest_at_bed")
 	var target: Dictionary = game.get("_context_target")
 	if not ck(actor.call("world_tile") == goal and str(target.get("kind", "")) == "colonist" \
-			and str(target.get("id", "")) == id and rest_row >= 0,
+			and str(target.get("id", "")) == id and rest_row >= 0 \
+			and str(target.get("offered_bed", "")) == str(fixture.site) \
+			and str(target.get("offered_bed_actor", "")) == id,
 			"selected resident pointer hit no longer hides the ordinary bed order"):
 		finish()
 		return
 	await click_row(rest_row)
+	# Ordinary in-place rest calls start_rest(), which cancels work and
+	# clears work_source. Recovery is the only branch that sets a tag here.
 	if not ck(bool(actor.get("is_resting")) and actor.call("world_tile") == goal \
-			and str(actor.get("work_source")) != "chosen_recovery_bed_rest",
+			and str(game.call("selected_colonist_id")) == id and not bool(actor.get("has_move_target")) \
+			and str(actor.get("work_source")).is_empty() and not actor.has_meta("selected_recovery_bed"),
 			"real ordinary bed click starts rest at the covered bed without a healing order"):
 		finish()
 		return
