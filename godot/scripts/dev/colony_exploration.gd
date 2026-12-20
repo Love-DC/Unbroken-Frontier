@@ -1577,13 +1577,16 @@ func _live_bed_recovery() -> Dictionary:
 	return occupied
 
 
-func _occupied_bed_tiles(actor: Object) -> Dictionary:
+func _occupied_bed_tiles(actor: Object, physically_occupied: Variant = null) -> Dictionary:
 	var occupied: Dictionary = {}
 	for other in _colonists:
 		if other == actor or not is_instance_valid(other) \
 				or not bool(colony.call("is_alive", str(other.get("stable_id")))):
 			continue
-		occupied[other.call("world_tile")] = true
+		var other_tile: Vector2i = other.call("world_tile")
+		occupied[other_tile] = true
+		if physically_occupied is Dictionary:
+			physically_occupied[other_tile] = true
 		if str(other.get("work_source")) in ["rest_travel", CHOSEN_BED_TRAVEL, RECOVERY_BED_TRAVEL] \
 				and bool(other.get("has_move_target")):
 			occupied[other.get("path_goal_tile")] = true
@@ -1776,15 +1779,17 @@ func _advance_recovery_bed(actor: Object, id: String, resting: bool) -> void:
 			_note(id, "")
 
 
-func _selected_bed_plan(building_id: String, recovery: bool = false) -> Dictionary:
+func _selected_bed_plan(building_id: String, recovery: bool = false, rejection: Variant = null) -> Dictionary:
 	if colony == null or not is_instance_valid(_selected) or building_id.is_empty():
 		return {}
 	var id := selected_colonist_id()
 	if selected_colonist_ids() != [id]:
 		return {}
-	if not bool(colony.call("is_alive", id)) or bool(_selected.get("incapacitated")) \
-			or bool(colony.call("should_seek_food", id)) or _combat_orders.has(id) \
-			or str(_selected.get("work_kind")) in ["eat", "emergency_forage"]:
+	if not bool(colony.call("is_alive", id)) or bool(_selected.get("incapacitated")) or _combat_orders.has(id):
+		return {}
+	var needs_food := bool(colony.call("should_seek_food", id)) \
+		or str(_selected.get("work_kind")) in ["eat", "emergency_forage"]
+	if needs_food and (recovery or not rejection is Dictionary):
 		return {}
 	if recovery:
 		if not _can_recover_in_bed(id) or bool(_selected.get("is_resting")) \
@@ -1797,8 +1802,19 @@ func _selected_bed_plan(building_id: String, recovery: bool = false) -> Dictiona
 			or not is_building_complete(building_id) or not _building_visible(bed):
 		return {}
 	var goal: Vector2i = colony.call("building_origin", building_id)
-	if tile_state(goal) != ExplorationScript.VISIBLE or _occupied_bed_tiles(_selected).has(goal) \
-			or (recovery and _visible_threat_near_rest(goal)):
+	if tile_state(goal) != ExplorationScript.VISIBLE:
+		return {}
+	if needs_food:
+		rejection["message"] = tr("This resident needs to eat before resting")
+		return {}
+	# A visible bed may have a travel reservation. It blocks reuse, but is not
+	# evidence that someone is visibly on the bed.
+	var physically_occupied: Variant = {} if not recovery and rejection is Dictionary else null
+	if _occupied_bed_tiles(_selected, physically_occupied).has(goal):
+		if physically_occupied is Dictionary and physically_occupied.has(goal):
+			rejection["message"] = tr("Another resident is using this bed")
+		return {}
+	if recovery and _visible_threat_near_rest(goal):
 		return {}
 	var here: Vector2i = _selected.call("world_tile")
 	if here == goal:
@@ -9134,11 +9150,15 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					actions.append({"id": "bed_reassign_preference", "label": transfer_label, "offer": reassignment})
 			if selected_colonist_ids().size() > 1 and is_building_complete(building_id) and _building_visible(building):
 				notes.append(tr("Select one colonist to choose a bed"))
-			elif not _selected_bed_plan(building_id).is_empty():
-				actions.append({"id": "rest_at_bed", "label": "Rest in this bed",
-					"building_id": building_id, "actor_id": actor_id})
-			elif _selected_resident_outside_doorless_bed(building_id):
-				notes.append(tr("This resident is outside a room with no completed door"))
+			else:
+				var rest_rejection: Dictionary = {}
+				if not _selected_bed_plan(building_id, false, rest_rejection).is_empty():
+					actions.append({"id": "rest_at_bed", "label": "Rest in this bed",
+						"building_id": building_id, "actor_id": actor_id})
+				elif rest_rejection.has("message"):
+					notes.append(str(rest_rejection.message))
+				elif _selected_resident_outside_doorless_bed(building_id):
+					notes.append(tr("This resident is outside a room with no completed door"))
 			if not actor_id.is_empty() and not _selected_bed_plan(building_id, true).is_empty():
 				actions.append({"id": "recover_at_bed", "label": tr("Rest in this bed until healed"),
 					"building_id": building_id, "actor_id": actor_id})

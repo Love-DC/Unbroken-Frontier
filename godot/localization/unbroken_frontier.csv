@@ -819,6 +819,7 @@ Pick up iron ingots,Pick up iron ingots,拾取铁锭,拾取鐵錠,Ramasser les l
 Pick up %d × %s for cooking,Pick up %d × %s for cooking,拾取 %d 份%s用于烹饪,拾取 %d 份%s用於烹飪,Ramasser %d × %s pour cuisiner
 "Nearby on the ground: %d × %s (route not checked)","Nearby on the ground: %d × %s (route not checked)","附近地面可见：%d × %s（未检查路线）","附近地面可見：%d × %s（未檢查路線）","Au sol à proximité : %d × %s (trajet non vérifié)"
 "Store the materials in a suitable warehouse, or have a production worker pick them up.","Store the materials in a suitable warehouse, or have a production worker pick them up.","先把材料存入合适的仓库，或让启用生产的居民拾取。","先把材料存入合適的倉庫，或讓啟用生產的居民拾取。","Stockez les matériaux dans un dépôt adapté ou faites-les ramasser par un ouvrier de production."
+"Nearby workshop log is no longer available","Nearby workshop log is no longer available","工坊附近的原木已无法拾取","工坊附近的原木已無法拾取","Impossible de ramasser la bûche près de l’atelier."
 Smelt one iron ingot with %s,Smelt one iron ingot with %s,由 %s 熔炼一枚铁锭,由 %s 熔煉一枚鐵錠,Fondre un lingot de fer avec %s
 Cancel personal iron task and pause this order,Cancel personal iron task and pause this order,取消个人熔炼并暂停订单,取消個人熔煉並暫停訂單,Annuler la tâche de fonte et suspendre la commande
 Hunt this wild animal,Hunt this wild animal,狩猎这只野生动物,狩獵這隻野生動物,Chasser cet animal sauvage
@@ -970,4 +971,5 @@ Stop maintaining the meat meal reserve,Stop maintaining the meat meal reserve,�
 Woven Fence,Woven Fence,编织篱笆,編織籬笆,Clôture tressée
 Work progress %d%%,Work progress %d%%,工作进度 %d%%,工作進度 %d%%,Progression du travail %d%%
 "Priority: 0 off, 1 highest, 4 lowest","Priority: 0 off, 1 highest, 4 lowest","优先级：0 关闭，1 最高，4 最低","優先順序：0 關閉，1 最高，4 最低","Priorité : 0 désactivé, 1 maximale, 4 minimale"
-"Nearby workshop log is no longer available","Nearby workshop log is no longer available","工坊附近的原木已无法拾取","工坊附近的原木已無法拾取","Impossible de ramasser la bûche près de l’atelier."
+This resident needs to eat before resting,This resident needs to eat before resting,这位居民需要先吃饭再休息,這位居民需要先吃飯再休息,Cette personne doit manger avant de se reposer
+Another resident is using this bed,Another resident is using this bed,另一位居民正在使用这张床,另一位居民正在使用這張床,Une autre personne utilise ce lit
