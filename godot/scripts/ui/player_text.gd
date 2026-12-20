@@ -321,7 +321,7 @@ static func colonist_detail(row: Dictionary) -> String:
 	# progress the rest slice is required to avoid.
 	if not bool(row.get("resting", false)):
 		if state in ["working", "manual working"] and job != "build" and job != "haul":
-			parts.append("%d%%" % int(round(float(row.get("progress", 0.0)) * 100.0)))
+			parts.append(_t("Work progress %d%%") % int(round(float(row.get("progress", 0.0)) * 100.0)))
 		elif state in ["moving", "manual moving"] or (manual_job and state == "manual moving to work"):
 			parts.append(_t("on the way"))
 	# During a player order, suppress any previous automatic work
