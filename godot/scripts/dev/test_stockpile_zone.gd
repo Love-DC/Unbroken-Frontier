@@ -287,6 +287,8 @@ func run() -> void:
 	if not check(await choose_tool("MarkStockpile"), "Architect > Zones > Stockpile zone"):
 		finish()
 		return
+	check(game.call("toast_text") == tr("Drag once to mark stockpile. Select the tool again for more. Right click to cancel."),
+		"opening the tool explains that another designation requires reselecting")
 	await click(point(World.tile_center_world(zone)), MOUSE_BUTTON_RIGHT)
 	check(settings.stockpile_tiles.is_empty(), "right click cancels without marking or moving wood")
 	if not await choose_tool("MarkStockpile"):
