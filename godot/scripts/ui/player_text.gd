@@ -185,7 +185,11 @@ static func job_label(row: Dictionary) -> String:
 	# MVP-04B: resting outranks everything else. It is a personal activity, not a
 	# job, so it must not be described by the work target it does not have.
 	if bool(row.get("resting", false)):
-		return _t("Resting in bed") if bool(row.get("in_bed", false)) else _t("Resting")
+		if bool(row.get("in_bed", false)):
+			return _t("Resting in bed")
+		if typeof(row.get("in_bed")) == TYPE_BOOL:
+			return _t("Resting on the ground")
+		return _t("Resting")
 	if bool(row.get("going_to_bed", false)):
 		return _t("Going to bed")
 	# A stationary tactical order is intentional, not idle. Use the same
