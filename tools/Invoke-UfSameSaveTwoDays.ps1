@@ -4,7 +4,8 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$ExpectedSourceSha,
     [Parameter(Mandatory)][string]$GodotArchive,
     [switch]$IncludeFirstNight,
-    [switch]$IncludeDayTwo
+    [switch]$IncludeDayTwo,
+    [switch]$IncludePreventiveReserve
 )
 
 $ErrorActionPreference = 'Stop'
@@ -18,6 +19,7 @@ if (-not $IsWindows -or ($env:GITHUB_ACTIONS -eq 'true' -and
         $env:GITHUB_REPOSITORY -cne 'Love-DC/Unbroken-Frontier' -and -not $publicEvidence)) {
     throw 'Approved Windows runner context required.'
 }
+if ($IncludePreventiveReserve -and -not $IncludeDayTwo) { throw 'Preventive reserve requires Day Two.' }
 if ($IncludeDayTwo -and (-not $IncludeFirstNight -or $env:GITHUB_ACTIONS -eq 'true')) {
     throw 'Day Two requires First Night and a private local Windows session.'
 }
@@ -144,7 +146,11 @@ try {
         Write-Output 'UF_TWO_DAY bed_checkpoint_read_only=true'
     }
     if ($IncludeDayTwo) {
-        Invoke-Stage 'overnight_recovery' "$rendered --script res://scripts/dev/test_named_berry_rescue_window.gd -- --uf-overnight-recovery" 180 'UF_OVERNIGHT_RECOVERY passed=11 total=11'
+        if ($IncludePreventiveReserve) {
+            Invoke-Stage 'preventive_reserve' "$rendered --script res://scripts/dev/test_named_berry_rescue_window.gd -- --uf-preventive-reserve" 180 'UF_PREVENTIVE_RESERVE passed=10 total=10'
+        } else {
+            Invoke-Stage 'overnight_recovery' "$rendered --script res://scripts/dev/test_named_berry_rescue_window.gd -- --uf-overnight-recovery" 180 'UF_OVERNIGHT_RECOVERY passed=11 total=11'
+        }
         if (-not $overnightObserved) {
             if ((Read-Handoff 'first-night-bed-witness.json') -cne $bedSha -or
                 (Test-Path -LiteralPath (Join-Path $app 'berry-recovery-witness.json'))) {
@@ -154,7 +160,13 @@ try {
             exit 3
         }
         $recoverySha = Read-Handoff 'berry-recovery-witness.json'
-        if ($recoverySha -ceq $bedSha) { throw 'Recovery did not produce a new checkpoint.' }
+        if ($recoverySha -ceq $bedSha) { throw 'Reserve or recovery did not produce a new checkpoint.' }
+        if ($IncludePreventiveReserve) {
+            $w = Get-Content -Raw -LiteralPath (Join-Path $app 'berry-recovery-witness.json') | ConvertFrom-Json -AsHashtable
+            if ($w.mode -cne 'preventive_reserve' -or $w.verified_first_night -eq $true) { throw 'Wrong reserve provenance.' }
+            Invoke-Stage 'preventive_reserve_cold' "$rendered --script res://scripts/dev/test_named_berry_rescue_window.gd -- --cold-replenishment" 90 'UF_PANTRY_REPLENISHMENT_COLD passed=4 total=4'
+            if ((Read-Handoff 'berry-recovery-witness.json') -cne $recoverySha) { throw 'Cold restart rewrote reserve.' }
+        }
         Invoke-Stage 'farm_replant' "$rendered --script res://scripts/dev/test_same_save_berry_replant.gd -- --uf-farm-replant-same-save" 420 'UF_FARM_REPLANT_SAME_SAVE passed=7 total=7'
         $farmSha = Read-Handoff 'berry-farm-replant-witness.json'
         if ($farmSha -ceq $recoverySha) { throw 'Farming did not produce a new checkpoint.' }
