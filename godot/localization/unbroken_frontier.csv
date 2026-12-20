@@ -817,6 +817,9 @@ Center on the first currently visible blueprint,Center on the first currently vi
 "Cancel this resident's iron task","Cancel this resident's iron task","取消这名居民的熔炼指令","取消這名居民的熔煉指令","Annuler la tâche de fonte de ce colon"
 Pick up iron ingots,Pick up iron ingots,拾取铁锭,拾取鐵錠,Ramasser les lingots de fer
 Pick up %d × %s for cooking,Pick up %d × %s for cooking,拾取 %d 份%s用于烹饪,拾取 %d 份%s用於烹飪,Ramasser %d × %s pour cuisiner
+"ground input candidate","Stockpile found · route unchecked","堆放区有料，路线待确认","堆放區有料，路線待確認","Dépôt repéré · trajet à vérifier"
+"ground input reserved","Stockpile input reserved","堆放区原料已被占用","堆放區原料已被占用","Matières du dépôt réservées"
+"Stockpile (%d, %d) · %d × %s per batch","Stockpile (%d, %d) · %d × %s per batch","堆放区 (%d, %d) · 每批 %d × %s","堆放區 (%d, %d) · 每批 %d × %s","Dépôt (%d, %d) · %d × %s par lot"
 "Nearby on the ground: %d × %s (route not checked)","Nearby on the ground: %d × %s (route not checked)","附近地面可见：%d × %s（未检查路线）","附近地面可見：%d × %s（未檢查路線）","Au sol à proximité : %d × %s (trajet non vérifié)"
 "Store the materials in a suitable warehouse, or have a production worker pick them up.","Store the materials in a suitable warehouse, or have a production worker pick them up.","先把材料存入合适的仓库，或让启用生产的居民拾取。","先把材料存入合適的倉庫，或讓啟用生產的居民拾取。","Stockez les matériaux dans un dépôt adapté ou faites-les ramasser par un ouvrier de production."
 Smelt one iron ingot with %s,Smelt one iron ingot with %s,由 %s 熔炼一枚铁锭,由 %s 熔煉一枚鐵錠,Fondre un lingot de fer avec %s

@@ -236,9 +236,27 @@ func run() -> void:
 	var shown: String = text_script.inspection_lines(game.call("inspect_target"))
 	ck(shown.contains("Nearby on the ground: 2") and shown.contains("route not checked")
 		and shown.contains("production worker pick them up"), "inspection wording offers the real actions without guaranteeing a route")
+	if int(game.call("mark_stockpile_rect", interaction, interaction, false)) != 1:
+		printerr("Could not mark supply tile")
+		finish()
+		return
+	var marked: Dictionary = game.call("inspect_target")
+	var candidate: Dictionary = marked.get("production", {})
+	var hint: String = text_script.inspection_lines(marked)
+	TranslationServer.set_locale("zh_CN")
+	var localized: String = text_script.inspection_lines(marked)
+	TranslationServer.set_locale("en")
+	if candidate.get("ground_input_tile") != interaction or candidate.get("status") != "waiting for worker" or candidate.get("ground_input_reserved") != false \
+			or not localized.contains("堆放区有料，路线待确认") or not localized.contains("每批 2 ×") \
+			or not hint.contains("route unchecked") or not hint.contains("Stockpile (%d, %d)" % [interaction.x, interaction.y]) \
+			or hint.contains("Nearby on the ground:") or marked.has("production_visible_loose_input"):
+		printerr("Incorrect marked source hint ", hint, " / ", localized)
+		finish()
+		return
 	var placed: Dictionary = colony.call("add_storage", store_id, IRON, 2)
 	var stocked: Dictionary = game.call("inspect_target")
 	ck(int(placed.get("accepted", 0)) == 2
-		and not text_script.inspection_lines(stocked).contains("Nearby on the ground:"),
+		and not text_script.inspection_lines(stocked).contains("Nearby on the ground:")
+		and not (stocked.production as Dictionary).has("ground_input_tile"),
 		"stocked smelter does not receive the missing-input hint")
 	finish()
