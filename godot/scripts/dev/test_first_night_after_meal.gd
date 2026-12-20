@@ -91,13 +91,16 @@ func _bed(world: Node, colony: Object, slot: String, bin: String, path: String, 
 	if not _night_check(7, origin.x != 32767, "visible legal bed footprint on the older save"):
 		return false
 	var status: Dictionary = world.call("architect_status")
+	_night_arch_diag(1, status, hud, "BuildButton")
 	if not bool(status.get("active", false)):
 		if not await _click_visible_hud_button(hud, "BuildButton"):
 			await _key(KEY_B)
 	status = world.call("architect_status")
+	_night_arch_diag(2, status, hud, "Category_function")
 	if str(status.get("category", "")) != "function":
 		await _click_visible_hud_button(hud, "Category_function")
 	status = world.call("architect_status")
+	_night_arch_diag(3, status, hud, "Building_" + BED)
 	var row := -1
 	var rows: Array = status.get("rows", [])
 	for i in rows.size():
@@ -230,3 +233,19 @@ func _click_visible_hud_button(hud: Node, name: String) -> bool:
 		return false
 	await _click(rect.get_center())
 	return true
+
+
+func _night_arch_diag(stage: int, status: Dictionary, hud: Node, name: String) -> void:
+	var flags := 0
+	flags |= 1 if bool(status.get("active", false)) else 0
+	flags |= 2 if str(status.get("state", "")) == "menu" else 0
+	flags |= 4 if str(status.get("state", "")) == "placing" else 0
+	flags |= 8 if str(status.get("category", "")) == "function" else 0
+	flags |= 16 if str(status.get("type_id", "")) == BED else 0
+	var button := hud.find_child(name, true, false) as Button
+	flags |= 32 if button != null and button.is_visible_in_tree() and not button.disabled else 0
+	for row: Dictionary in status.get("rows", []):
+		if str(row.get("type_id", "")) == BED:
+			flags |= 64
+			break
+	print("UF_FIRST_NIGHT_ARCH stage=", stage, " flags=", flags)
