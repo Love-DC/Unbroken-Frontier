@@ -712,13 +712,9 @@ func scan_preventive_berries(actor: Node2D) -> Dictionary:
 
 func scout_preventive_frontier(actor: Node2D, resident: String) -> String:
 	if str(game.call("selected_colonist_id")) != resident:
-		return "move_no_target"
-	if bool(hud.call("context_menu_open")):
-		await key(KEY_ESCAPE)
-		if bool(hud.call("context_menu_open")):
-			return "move_no_target"
+		return "move_no_candidate"
 	var origin: Vector2i = actor.call("world_tile")
-	var checks := 0
+	var candidates: Array[Dictionary] = []
 	for radius in range(3, 9):
 		for x in range(-radius, radius + 1):
 			for y in range(-radius, radius + 1):
@@ -729,37 +725,42 @@ func scout_preventive_frontier(actor: Node2D, resident: String) -> String:
 						or not bool(game.call("is_tile_walkable", tile)) \
 						or bool(game.call("_ordinary_click_goal_taken", tile)):
 					continue
-				var borders_black := false
+				var unknown_count := 0
 				for direction: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
-					if int(game.call("tile_state", tile + direction)) == World.UNEXPLORED:
-						borders_black = true
-						break
-				if not borders_black:
-					continue
-				checks += 1
-				if checks > 12:
-					return "move_no_target"
-				game.call("debug_move_camera", World.tile_center_world(tile))
-				await frames(8)
-				var screen := point(tile)
-				if not root.get_visible_rect().has_point(screen):
-					continue
-				var hit: Dictionary = game.call("world_hit_at_screen", screen)
-				if hit.get("kind", "") != "tile" or hit.get("tile") != tile \
-						or not bool(hit.get("visible", false)) or not bool(hit.get("walkable", false)):
-					continue
-				var actions: Dictionary = game.call("context_actions_for_target", hit)
-				if not (actions.get("actions", []) as Array).is_empty():
-					continue
-				var serial := int(actor.get("move_order_serial"))
-				await mouse(screen, MOUSE_BUTTON_RIGHT)
-				if str(game.call("selected_colonist_id")) != resident \
-						or int(actor.get("move_order_serial")) <= serial or actor.get("path_goal_tile") != tile:
-					return "move_no_target"
-				game.call("set_simulation_paused", false)
-				var deadline := Time.get_ticks_msec() + 25000
-				while Time.get_ticks_msec() < deadline and actor.call("world_tile") != tile:
-					await process_frame
-				game.call("set_simulation_paused", true)
-				return "arrived" if actor.call("world_tile") == tile else "move_not_arrived"
-	return "move_no_target"
+					for probe in range(2, 5):
+						if int(game.call("tile_state", tile + direction * probe)) == World.UNEXPLORED:
+							unknown_count += 1
+				candidates.append({"tile": tile, "score": radius * 16 + unknown_count})
+	candidates.sort_custom(func(left: Dictionary, right: Dictionary) -> bool: return int(left.score) > int(right.score))
+	var dispatches := 0
+	for index in range(mini(candidates.size(), 16)):
+		if bool(hud.call("context_menu_open")):
+			await key(KEY_ESCAPE)
+			if bool(hud.call("context_menu_open")):
+				break
+		var tile: Vector2i = candidates[index].tile
+		game.call("debug_move_camera", World.tile_center_world(tile))
+		await frames(8)
+		var screen := point(tile)
+		if not root.get_visible_rect().has_point(screen):
+			continue
+		var payload: Dictionary = game.call("context_actions_at_screen", screen)
+		var hit: Dictionary = payload.get("target", {})
+		if hit.get("kind", "") != "tile" or hit.get("tile") != tile \
+				or not bool(hit.get("visible", false)) or not bool(hit.get("walkable", false)) \
+				or not (payload.get("actions", []) as Array).is_empty():
+			continue
+		dispatches += 1
+		var serial := int(actor.get("move_order_serial"))
+		await mouse(screen, MOUSE_BUTTON_RIGHT)
+		if str(game.call("selected_colonist_id")) == resident \
+				and int(actor.get("move_order_serial")) > serial and actor.get("path_goal_tile") == tile:
+			game.call("set_simulation_paused", false)
+			var deadline := Time.get_ticks_msec() + 25000
+			while Time.get_ticks_msec() < deadline and actor.call("world_tile") != tile:
+				await process_frame
+			game.call("set_simulation_paused", true)
+			return "arrived" if actor.call("world_tile") == tile else "move_not_arrived"
+		if dispatches >= 3 or str(game.call("selected_colonist_id")) != resident:
+			break
+	return "move_no_candidate" if dispatches == 0 else "move_no_dispatch"
