@@ -144,13 +144,7 @@ function Write-EatenDiagnostic([string]$Reason, [string]$ErrorLog) {
     if (-not (Test-Path -LiteralPath $ErrorLog)) { return }
     $logLines = @(Get-Content -LiteralPath $ErrorLog -ErrorAction SilentlyContinue)
     $hits = @(
-        $pointer = 'UF_PREVENTIVE_DIAG phase=4 result=pointer'
-    $noSite = 'UF_PREVENTIVE_DIAG phase=4 result=no_site'
-    $pointerCount = @($lines | Where-Object { $_ -ceq $pointer }).Count
-    $noSiteCount = @($lines | Where-Object { $_ -ceq $noSite }).Count
-    if ($pointerCount -eq 1 -and $noSiteCount -eq 0) { Write-Output $pointer }
-    if ($pointerCount -eq 0 -and $noSiteCount -eq 1) { Write-Output $noSite }
-    for ($i = 0; $i -lt $labels.Count; $i++) {
+        for ($i = 0; $i -lt $labels.Count; $i++) {
             $known = 'FAIL ' + $labels[$i]
             foreach ($line in $logLines) {
                 if ($line -ceq $known) { $i }
@@ -209,6 +203,15 @@ function Write-PreventiveReserveDiagnostic([string]$Reason, [string]$OutLog) {
         'write private witness for clean Continue'
     )
     $lines = @(Get-Content -LiteralPath $OutLog -ErrorAction SilentlyContinue)
+    $causes = @(
+        foreach ($cause in @('pointer','no_site','move_no_candidate','move_no_dispatch','move_not_arrived')) {
+            $known = 'UF_PREVENTIVE_DIAG phase=4 result={0}' -f $cause
+            foreach ($line in $lines) {
+                if ($line -ceq $known) { $known }
+            }
+        }
+    )
+    if ($causes.Count -eq 1) { Write-Output $causes[0] }
     for ($i = 0; $i -lt $labels.Count; $i++) {
         $pass = 'NAMED_BERRY_RESCUE PASS ' + $labels[$i]
         $failed = 'NAMED_BERRY_RESCUE FAIL ' + $labels[$i]
