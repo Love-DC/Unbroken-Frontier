@@ -79,6 +79,8 @@ var cooked_meal_preferences: Dictionary = {}
 var stockpile_tiles: Dictionary = {}
 const STOCKPILE_WOOD_ONLY := "wood_only"
 var timber_marks: Dictionary = {}
+## When the player chooses it, automatic cutting stays within timber marks.
+var timber_marked_only: bool = false
 var _stockpile_tile_order: Array = []
 
 
@@ -796,6 +798,8 @@ func serialize() -> Dictionary:
 			result["wood_only_stockpile_tiles"] = _berry_rows(restricted)
 	if not timber_marks.is_empty():
 		result["timber_marks"] = _berry_rows(timber_marks)
+	if timber_marked_only:
+		result["timber_marked_only"] = true
 	return result
 
 
@@ -808,6 +812,7 @@ func clear() -> void:
 	cooked_meal_preferences = {}
 	stockpile_tiles = {}
 	timber_marks = {}
+	timber_marked_only = false
 	refresh_stockpile_tile_order()
 	emergency_foraging = true
 	sowing_paused = false
@@ -890,6 +895,10 @@ func deserialize(data: Variant) -> bool:
 	if last_error != "":
 		last_error = "invalid work_settings.timber_marks: " + last_error
 		return false
+	var strict_timber: Variant = d.get("timber_marked_only", false)
+	if typeof(strict_timber) != TYPE_BOOL:
+		last_error = "work_settings.timber_marked_only must be a boolean"
+		return false
 	var paused: Variant = orders.get("sowing_paused", false)
 	if typeof(paused) != TYPE_BOOL:
 		last_error = "work_settings.berries.sowing_paused must be a boolean"
@@ -908,6 +917,7 @@ func deserialize(data: Variant) -> bool:
 		cooked_meal_preferences = meal_preferences
 		stockpile_tiles = stockpile
 		timber_marks = timber
+		timber_marked_only = bool(strict_timber)
 		refresh_stockpile_tile_order()
 		emergency_foraging = orders.emergency
 		sowing_paused = bool(paused)
