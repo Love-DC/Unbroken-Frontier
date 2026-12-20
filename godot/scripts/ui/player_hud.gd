@@ -2792,12 +2792,16 @@ func _delete_identity() -> void:
 	_fill_roster()
 
 
-func _set_level(level: int) -> void:
+func _set_level(level: int, mouse_input := false) -> void:
 	var profile_id: String = _cursor_profile_id()
 	if profile_id == "":
 		return
 	var job: String = marked_job()
-	if not bool(_controller.call("set_work_profile_priority", profile_id, job, level)):
+	var setter := "set_work_profile_priority"
+	if mouse_input and _guide_open and Text.guide_action(_guide_step) == "priority" \
+			and _controller.has_method("set_mouse_guide_work_priority"):
+		setter = "set_mouse_guide_work_priority"
+	if not bool(_controller.call(setter, profile_id, job, level)):
 		_roster_feedback = Text.identity_error(str(_settings_error()))
 	else:
 		_roster_feedback = tr("%s: %s %s (%d colonists)") % [
@@ -3062,7 +3066,7 @@ func _build_work_mouse_controls(parent: VBoxContainer) -> void:
 	for level in range(5):
 		var button := _management_button("WorkPriority%d" % level, str(level), Vector2(37, 29))
 		button.toggle_mode = true
-		button.pressed.connect(_set_level.bind(level))
+		button.pressed.connect(_set_level.bind(level, true))
 		_work_mouse_levels.append(button)
 		row.add_child(button)
 	_work_mouse_personal = _management_button("WorkPersonalCopy", "Only this colonist: copy and assign", Vector2(170, 29))

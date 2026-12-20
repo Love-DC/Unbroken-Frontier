@@ -6026,6 +6026,22 @@ func set_work_profile_priority(profile_id: String, job: String, value: int) -> b
 	return true
 
 
+## A mouse edit in the priority lesson counts only if it changed the policy
+## of an identity containing a currently selected live resident. The ordinary
+## setter stays silent so loading, automation and other editors do not teach.
+func set_mouse_guide_work_priority(profile_id: String, job: String, value: int) -> bool:
+	if work_settings == null:
+		return false
+	var previous := int(work_settings.call("profile_priority", profile_id, job))
+	if not set_work_profile_priority(profile_id, job, value):
+		return false
+	if previous != value and colony != null:
+		for id in selected_colonist_ids():
+			if work_profile_of(id) == profile_id:
+				_record_player_action("priority")
+				break
+	return true
+
 ## Issue #52: after a policy edit or a reassignment, every member whose CURRENT
 ## automatic job is now switched off must let go of it and release its claim.
 ## Members whose job is still enabled are deliberately left alone: a priority
