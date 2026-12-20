@@ -7,6 +7,7 @@ var game: Node
 var hud: Node
 var total := 0
 var passed := 0
+var zh_build_rows := "--zh-build-rows" in OS.get_cmdline_user_args()
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -57,7 +58,7 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_ARCHITECT_FIXED_CATEGORIES passed=%d total=%d" % [passed, total])
-	quit(0 if total == 6 and passed == total else 1)
+	quit(0 if total == (8 if zh_build_rows else 6) and passed == total else 1)
 
 func visible_button(name: String) -> Button:
 	var b := hud.find_child(name, true, false) as Button
@@ -95,7 +96,7 @@ func run() -> void:
 		finish()
 		return
 	hud = game.get_node("HUD")
-	TranslationServer.set_locale("en")
+	TranslationServer.set_locale("zh_CN" if zh_build_rows else "en")
 	await frames(55)
 	if bool(hud.call("guide_visible")):
 		if not await click_named("GuideStartButton"):
@@ -110,6 +111,9 @@ func run() -> void:
 	var tabs := panel.find_child("Categories", true, false) as HFlowContainer if panel != null else null
 	if not check(scroll != null and tabs != null and scroll.is_visible_in_tree() and tabs.is_visible_in_tree()
 			and not scroll.is_ancestor_of(tabs), "category tabs are outside the building-list scroll"):
+		finish()
+		return
+	if zh_build_rows and not await check_zh_row_endpoints(scroll):
 		finish()
 		return
 	var zones := tabs.get_node_or_null("Category_zones") as Button
@@ -163,6 +167,52 @@ func run() -> void:
 	await frames(12)
 	check(not tabs.is_visible_in_tree(), "real stockpile tool click closes category tabs")
 	finish()
+
+## Opt-in only: preserve the English probe and verify both ends in Chinese.
+func check_zh_row_endpoints(scroll: ScrollContainer) -> bool:
+	var choices := scroll.get_node_or_null("Choices") as VBoxContainer
+	var rows: Array[Button] = []
+	if choices != null:
+		for child in choices.get_children():
+			if child is Button and child.has_meta("building_id"):
+				rows.append(child as Button)
+	if rows.size() < 2:
+		return check(false, "Chinese Architect contains at least two building rows")
+	var first_hit := await wheel_to_endpoint_and_hit(scroll, rows.front() as Button, MOUSE_BUTTON_WHEEL_UP)
+	var last_hit := await wheel_to_endpoint_and_hit(scroll, rows.back() as Button, MOUSE_BUTTON_WHEEL_DOWN)
+	# The original wheel probe must still start away from the bottom.
+	scroll.scroll_vertical = 0
+	await frames(4)
+	check(first_hit, "Chinese first building row receives mouse hover at the top")
+	return check(last_hit, "Chinese last building row receives mouse hover at the bottom") and first_hit
+
+func wheel_to_endpoint_and_hit(scroll: ScrollContainer, row: Button, direction: MouseButton) -> bool:
+	var at := scroll.get_global_rect().intersection(root.get_visible_rect()).get_center()
+	var bar := scroll.get_v_scroll_bar()
+	var towards_top := direction == MOUSE_BUTTON_WHEEL_UP
+	for tick in 48:
+		var endpoint := bar.min_value if towards_top else maxf(bar.min_value, bar.max_value - bar.page)
+		if absf(bar.value - endpoint) < 1.0:
+			var hit_at := row.get_global_rect().get_center()
+			if not scroll.get_global_rect().intersection(root.get_visible_rect()).has_point(hit_at):
+				return false
+			await motion(hit_at, at)
+			await frames(2)
+			var hit := root.gui_get_hovered_control()
+			return hit == row or (hit != null and row.is_ancestor_of(hit))
+		await motion(at, at)
+		var wheel := InputEventMouseButton.new()
+		wheel.position = at
+		wheel.global_position = at
+		wheel.button_index = direction
+		wheel.pressed = true
+		wheel.factor = 1.0
+		root.push_input(wheel, true)
+		var wheel_up := wheel.duplicate() as InputEventMouseButton
+		wheel_up.pressed = false
+		root.push_input(wheel_up, true)
+		await frames(4)
+	return false
 
 static func exact_native_window(prefix: String) -> bool:
 	if OS.get_name() != "Windows":
