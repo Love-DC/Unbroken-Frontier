@@ -74,6 +74,7 @@ var has_work_target: bool = false
 ## Controller-owned health gate. Dead colonists remain in the roster for save
 ## identity/history but cannot move or execute further work.
 var incapacitated: bool = false
+var downed: bool = false
 var work_tile: Vector2i = Vector2i.ZERO
 var work_progress: float = 0.0
 
@@ -382,7 +383,7 @@ func command_work_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, ki
 			and kind != WORK_RETRIEVE_DROP and kind != WORK_PRODUCE \
 			and kind != WORK_PRODUCE_FETCH and kind != WORK_HAUL_FETCH \
 			and kind != "scan" and kind != "drill" and kind != "attack" and kind != "sow" and kind != "sow_fetch" \
-			and kind != "store_carried_food" and kind != "repair_wall" and kind != "hunt":
+			and kind != "store_carried_food" and kind != "repair_wall" and kind != "hunt" and kind != "feed_downed":
 		path_failure = "unknown work kind '%s'" % kind
 		return false
 	cancel_work()
@@ -577,6 +578,20 @@ func set_incapacitated(value: bool) -> void:
 		stop()
 
 
+## Living downed colonists remain valid characters and rest in place; only
+## the ordinary movement/work commands and animation tick are frozen.
+func set_downed(value: bool) -> void:
+	if value == downed:
+		return
+	downed = value
+	set_incapacitated(value)
+	if value:
+		start_rest()
+	else:
+		stop_rest()
+	_sync_pose()
+
+
 ## Facing and pose are display only: they never feed back into movement, work or
 ## the save. Four frames plus a horizontal flip are enough to read "walking",
 ## "working" and "idle" at 16 px, which is what the first hour of play needs.
@@ -597,6 +612,10 @@ func _update_animation(delta: float, dx: float) -> void:
 
 func _sync_pose() -> void:
 	if _sprite == null:
+		return
+	_sprite.rotation = PI * 0.5 if downed else 0.0
+	if downed:
+		_sprite.frame = ColonistArtScript.FRAME_IDLE
 		return
 	var frame := ColonistArtScript.FRAME_IDLE
 	if has_move_target:
@@ -619,6 +638,7 @@ func visual_state() -> Dictionary:
 		"frames": _sprite.hframes * _sprite.vframes if _sprite != null else 0,
 		"facing_left": bool(_sprite.flip_h) if _sprite != null else false,
 		"placeholder_polygon": false,
+		"downed_pose": _sprite != null and is_equal_approx(_sprite.rotation, PI * 0.5),
 		"figure_pixels": Vector2i(ColonistArtScript.FRAME_W, ColonistArtScript.FRAME_H),
 		# MVP-04B: a screenshot review must be able to tell "resting in place"
 		# from "standing idle with nothing to do".

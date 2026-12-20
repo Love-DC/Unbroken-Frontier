@@ -1211,7 +1211,7 @@ func _apply_colony_actor_needs() -> void:
 		if not bool(colony.call("is_alive", id)):
 			_set_colonist_dead(id)
 		elif actor != null and is_instance_valid(actor):
-			actor.call("set_incapacitated", false)
+			_sync_living_downed(id)
 
 
 ## Common damage entry for threat systems. ColonyState owns the value and death
@@ -1220,9 +1220,37 @@ func apply_colonist_damage(colonist_id: String, amount: float) -> float:
 	if colony == null or not colony.has_method("apply_damage"):
 		return 0.0
 	var applied: float = float(colony.call("apply_damage", colonist_id, amount))
-	if applied > 0.0 and not bool(colony.call("is_alive", colonist_id)):
-		_set_colonist_dead(colonist_id)
+	if applied > 0.0:
+		if bool(colony.call("is_alive", colonist_id)):
+			_sync_living_downed(colonist_id)
+		else:
+			_set_colonist_dead(colonist_id)
 	return applied
+
+
+## Health, not a transient flag or a job, determines whether a live person
+## is down. Apply on damage, real recovery, and exact save adoption.
+func _sync_living_downed(id: String) -> void:
+	var actor: Object = _colonist_by_id(id)
+	if not is_instance_valid(actor) or not bool(colony.call("is_alive", id)):
+		return
+	var should_be_downed: bool = colony.call("is_downed", id)
+	if should_be_downed == bool(actor.get("downed")):
+		# Loading can reuse nodes. Clear stale incapacitation on a healthy actor.
+		if not should_be_downed and bool(actor.get("incapacitated")):
+			actor.call("set_incapacitated", false)
+		return
+	actor.call("set_downed", should_be_downed)
+	if not should_be_downed:
+		_note(id, "")
+		return
+	_bed_resume_after_more_food.erase(id)
+	_food_ground_after.erase(id)
+	_combat_orders.erase(id)
+	_clear_walk_waypoints(id, false)
+	_release_auto_by_id(id, "")
+	_release_manual(id)
+	_note(id, "downed")
 
 
 func _set_colonist_dead(colonist_id: String) -> void:
@@ -1232,6 +1260,8 @@ func _set_colonist_dead(colonist_id: String) -> void:
 	var colonist: Object = _colonist_by_id(colonist_id)
 	if colonist == null or not is_instance_valid(colonist):
 		return
+	if bool(colonist.get("downed")):
+		colonist.call("set_downed", false)
 	if colonist.has_method("stop_rest"):
 		colonist.call("stop_rest")
 	colonist.call("set_incapacitated", true)
@@ -1444,7 +1474,7 @@ func _evaluate_rest() -> void:
 				and not bool(colony.call("is_alive", id)):
 			c.call("stop_rest")
 			continue
-		if _combat_orders.has(id):
+		if bool(c.get("downed")) or _combat_orders.has(id):
 			continue
 		var rest_source := str(c.get("work_source"))
 		if rest_source == CHOSEN_GROUND_REST_TRAVEL:
@@ -2096,6 +2126,8 @@ func _tick_food_state(sim_delta: float) -> void:
 		if change < 0.0 and not bool(colony.call("is_alive", actor_id)):
 			_set_colonist_dead(actor_id)
 			show_toast(tr("A colonist died of starvation"))
+		elif change != 0.0 or bool(actor.get("downed")):
+			_sync_living_downed(actor_id)
 	colony.call("advance_food", sim_delta, _living_ids())
 	for colonist in _colonists:
 		var c: Object = colonist as Object
@@ -2974,7 +3006,7 @@ func _dispatch_food() -> void:
 				and not bool(colony.call("is_alive", colonist_id)):
 			continue
 		var colonist: Object = _colonist_by_id(colonist_id)
-		if colonist == null or not is_instance_valid(colonist):
+		if not is_instance_valid(colonist) or bool(colonist.get("incapacitated")):
 			continue
 		if bool(colonist.get("has_move_target")) or bool(colonist.get("has_work_target")):
 			continue
@@ -3083,6 +3115,82 @@ func _give_food_offer(receiver: String, tile: Vector2i) -> Dictionary:
 		return {}
 	return {"sender": sender, "receiver": receiver, "tile": tile, "source_tile": source_tile,
 		"item": item, "cargo": identity, "count": int(cargo.get("count", 0))}
+
+
+## One selected capable resident can offer one already-carried food portion.
+## This is not a self-eat or a visit to a pantry. No transfer occurs on click.
+func _feed_downed_offer(target: String, tile: Vector2i) -> Dictionary:
+	var id := selected_colonist_id()
+	if colony == null or scheduler == null or target.is_empty() or id.is_empty() or id == target \
+			or selected_colonist_ids() != [id] or tile_state(tile) != ExplorationScript.VISIBLE:
+		return {}
+	var helper := _colonist_by_id(id)
+	var patient := _colonist_by_id(target)
+	if not is_instance_valid(helper) or not is_instance_valid(patient) \
+			or not bool(colony.call("is_alive", id)) or bool(helper.get("incapacitated")) \
+			or _is_busy(id) or _manual_claims.has(id) or _auto_assignments.has(id) \
+			or patient.call("world_tile") != tile or not bool(colony.call("needs_food_aid", target)) \
+			or _visible_threat_near_rest(tile) or _visible_threat_near_rest(helper.call("world_tile")) \
+			or str(scheduler.call("owner_of", "aid:food:" + target)) != "":
+		return {}
+	var cargo: Dictionary = colony.call("cargo_of", id)
+	var item := str(cargo.get("item_type_id", ""))
+	var cargo_id := str(cargo.get("cargo_id", ""))
+	if cargo_id.is_empty() or int(cargo.get("count", 0)) < 1 or FoodConfigScript.restore_for(item) <= 0.0:
+		return {}
+	return {"actor": id, "patient": target, "tile": tile, "cargo": cargo_id, "item": item}
+
+
+func _execute_feed_downed() -> Dictionary:
+	var offer: Dictionary = _context_target.get("offered_feed_downed", {})
+	_context_target = {}
+	var error := tr("Food aid is no longer available")
+	if offer.is_empty() or offer != _feed_downed_offer(offer.patient, offer.tile):
+		show_toast(error)
+		return {"ok": false, "error": error}
+	var helper := _colonist_by_id(str(offer.actor))
+	var tile: Vector2i = offer.tile
+	var plan := _plan_adjacent(helper.call("world_tile"), tile, WORK_APPROACH_PROBES, MOVE_PATH_BUDGET)
+	if not bool(plan.get("ok", false)):
+		error = tr("There is no route to that target")
+		show_toast(error)
+		return {"ok": false, "error": error}
+	if not _claim_manual(str(offer.actor), "aid:food:" + str(offer.patient)):
+		show_toast(error)
+		return {"ok": false, "error": error}
+	var approach: Vector2i = plan.goal
+	if not bool(helper.call("command_work_path", plan.path, ExplorationScript.tile_center_world(approach),
+			approach, "feed_downed", tile, "", str(offer.patient), MOVE_PATH_BUDGET, "manual")):
+		_release_manual(str(offer.actor))
+		show_toast(error)
+		return {"ok": false, "error": error}
+	helper.set_meta("food_aid_cargo", str(offer.cargo))
+	return {"ok": true, "error": ""}
+
+
+func _apply_feed_downed_cycle(helper: Node, tile: Vector2i) -> void:
+	var id := str(helper.get("stable_id"))
+	var patient_id := str(helper.get("work_tech"))
+	var patient := _colonist_by_id(patient_id)
+	var key := "aid:food:" + patient_id
+	var aid_ok: bool = str(_manual_claims.get(id, "")) == key and str(scheduler.call("owner_of", key)) == id \
+		and is_instance_valid(patient) and patient.call("world_tile") == tile \
+		and _is_adjacent_to(helper.call("world_tile"), tile) and tile_state(tile) == ExplorationScript.VISIBLE \
+		and bool(colony.call("needs_food_aid", patient_id)) \
+		and not bool(helper.get("incapacitated")) \
+		and not _visible_threat_near_rest(tile) \
+		and not _visible_threat_near_rest(helper.call("world_tile"))
+	var expected_cargo := str(helper.get_meta("food_aid_cargo", ""))
+	helper.remove_meta("food_aid_cargo")
+	var cargo: Dictionary = colony.call("cargo_of", id)
+	if aid_ok and bool(colony.call("feed_one_carried_food", id, patient_id,
+			str(cargo.get("item_type_id", "")), expected_cargo)):
+		_sync_cargo_visuals()
+		helper.call("cancel_work")
+		_note(id, "")
+	else:
+		_fail_work_target(helper, "Food aid is no longer available", false)
+	_release_manual(id)
 
 
 func _feed_bed_patient_offer(patient: String, tile: Vector2i) -> Dictionary:
@@ -3818,7 +3926,9 @@ func _dispatch_pass() -> void:
 	var ids: Array = []
 	for id_value in _stable_ids():
 		var id: String = str(id_value)
-		if colony.has_method("is_alive") and not bool(colony.call("is_alive", id)):
+		var actor := _colonist_by_id(id)
+		if not is_instance_valid(actor) or bool(actor.get("incapacitated")) \
+				or not bool(colony.call("is_alive", id)):
 			continue
 		# A stationed guard has no walk or work target while standing still.
 		# Do not let an ordinary job silently pull either kind of guard away.
@@ -4378,8 +4488,8 @@ func _is_busy(colonist_id: String) -> bool:
 		return false
 	# Resting counts as busy: the colonist is doing something on purpose, so an
 	# empty candidate list is not a reason to tell it there is nothing to do.
-	return _combat_orders.has(colonist_id) or bool(colonist.get("is_resting")) \
-		or bool(colonist.get("has_move_target")) or bool(colonist.get("has_work_target"))
+	return _combat_orders.has(colonist_id) or bool(colonist.get("incapacitated")) \
+		or bool(colonist.get("is_resting")) or bool(colonist.get("has_move_target")) or bool(colonist.get("has_work_target"))
 
 
 ## Build the bounded candidate list for this pass. Mining candidates come from
@@ -6218,6 +6328,8 @@ func work_report() -> Array:
 		# deliberately recovering.
 		if dead:
 			state = "dead"
+		elif bool(c.get("downed")):
+			state = "incapacitated"
 		elif resting:
 			state = "resting"
 		elif has_work and has_move:
@@ -8943,6 +9055,16 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			if not one_drop.is_empty():
 				actions.append({"id": "drop_one_own_carried", "offer": one_drop,
 					"label": tr("Put down one %s and keep the rest") % PlayerTextScript.item_name(str(one_drop.item))})
+		if tile_state(tile) == ExplorationScript.VISIBLE and colony != null and bool(colony.call("needs_food_aid", resident)):
+			var food := float(colony.call("food_value", resident))
+			notes.append(tr("Food %d%%; recovery needs more than %d%%") % [
+				floori(food), int(RecoveryHealthScript.RECOVERY_MIN_FOOD)])
+			var feed := _feed_downed_offer(resident, tile)
+			if not feed.is_empty():
+				actions.append({"id": "feed_downed", "offer": feed, "label": tr("Feed %s one %s") % [
+					_resident_display_name(resident), PlayerTextScript.item_name(str(feed.item))]})
+			else:
+				notes.append(tr("Select one available resident carrying food to help"))
 		var feed_patient := _feed_bed_patient_offer(resident, tile)
 		if not feed_patient.is_empty():
 			actions.append({"id": "feed_bed_patient", "offer": feed_patient,
@@ -10119,6 +10241,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_wood_stockpile_mode"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "guard_until_clear":
 			_context_target["offered_guard_until_clear"] = action.get("offer", {})
+		elif str(action.get("id", "")) == "feed_downed":
+			_context_target["offered_feed_downed"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "drop_own_carried_stack":
 			_context_target["offered_carried_drop"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "bed_reassign_preference":
@@ -10423,6 +10547,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		if str(snapshot.get("actor_id", "")) != picked or not _can_offer_targeted_scan(offered, picked):
 			return {"ok": false, "error": tr("Scanner or selected resident changed. Open the menu again.")}
 		return command_selected_industrial(offered, false, action_id.trim_prefix("industrial_scan_once:"))
+	if action_id == "feed_downed":
+		return _execute_feed_downed()
 	if action_id == "blueprint_hauling_work":
 		var shown: Dictionary = _context_target.get("offered_blueprint_hauling_work", {})
 		_context_target = {}
@@ -11053,6 +11179,9 @@ func _on_work_cycle_finished(colonist: Node, tile: Vector2i) -> void:
 		return
 	if str(colonist.get("work_kind")) == "hunt":
 		_apply_wild_hunt_cycle(colonist, tile)
+		return
+	if str(colonist.get("work_kind")) == "feed_downed":
+		_apply_feed_downed_cycle(colonist, tile)
 		return
 	if str(colonist.get("work_kind")) == "sow_fetch":
 		if str(colonist.get("work_source")) == "manual":
@@ -18428,6 +18557,7 @@ func health_state(colonist_id: String) -> Dictionary:
 		"id": colonist_id,
 		"health": value,
 		"alive": value > 0.0,
+		"downed": bool(node.get("downed")) if node != null else false,
 		"incapacitated": bool(node.get("incapacitated")) if node != null else value <= 0.0,
 	}
 
