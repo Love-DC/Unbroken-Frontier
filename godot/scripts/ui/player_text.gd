@@ -983,6 +983,8 @@ static func inspection_lines(target: Dictionary) -> String:
 			else:
 				lines.append(_t("Blueprint"))
 				lines.append(site_detail(row))
+				if str(target.get("state", "")) == "blueprint" and row.status == "waiting for materials":
+					lines.append(_t("Right-click to check delivery options."))
 		"item":
 			var items: Array = target.get("items", [])
 			lines.append(ground_line(items))
