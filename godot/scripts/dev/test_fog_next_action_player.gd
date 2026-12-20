@@ -7,6 +7,7 @@ const Memory = preload("res://scripts/world/exploration_state.gd")
 const Plants = preload("res://scripts/world/plant_types.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 const TARGET := Vector2i(13, -11)
+const POINTER_ONLY := "--uf-fog-explore-pointer"
 var checks := 0
 var failures := 0
 
@@ -130,6 +131,10 @@ func run() -> void:
 			"selected founder sees an actually unknown destination"):
 		finish()
 		return
+	if POINTER_ONLY in OS.get_cmdline_user_args():
+		await check_explore_pointer(world, actor, hud, mem, point)
+		finish()
+		return
 	var before: Dictionary = mem.serialize()
 	var nav: Dictionary = world.colonist_navigation_state(0)
 	for expectation in [["zh_CN", "不可见", "右键", "空地"], ["zh_TW", "不可見", "右鍵", "空地"],
@@ -138,8 +143,9 @@ func run() -> void:
 		await click(point, MOUSE_BUTTON_RIGHT)
 		var actual := rows(hud)
 		print("FOG ACTION ", expectation[0], ": ", actual)
-		ck(hud.context_menu_open() and hud.context_menu_actions().is_empty()
-			and actual.contains(expectation[1]), "visibility refusal remains explanation only")
+		var options: Array = hud.context_menu_actions()
+		ck(hud.context_menu_open() and options.size() == 1 and options[0].get("id") == "explore_frontier"
+			and actual.contains(expectation[1]), "unknown target offers only explicit exploration")
 		ck(actual.contains(tr("Map: unexplored")) and not actual.contains(tr("Map: explored earlier")),
 			"black tile says unexplored without disclosing its contents")
 		ck(actual.contains(expectation[2]) and actual.contains(expectation[3])
@@ -150,6 +156,65 @@ func run() -> void:
 			"right-click orders nothing and exposes no hidden map facts")
 		await esc()
 		ck(not hud.context_menu_open(), "Escape closes note before the next real input")
+	var other := world.get_node("Colonists").get_child(1) as Node2D
+	world.toggle_selected_colonist(str(other.get("stable_id")))
+	await click(point, MOUSE_BUTTON_RIGHT)
+	ck(world.selected_colonist_ids().size() == 2 and hud.context_menu_actions().is_empty()
+		and world.colonist_navigation_state(0) == nav,
+		"group clicking unknown ground neither offers single-resident exploration nor starts a route")
+	await esc()
+	world.select_colonist(0)
+	await click(point, MOUSE_BUTTON_RIGHT)
+	var explore_options: Array = hud.context_menu_actions()
+	var explore_index := explore_options.find_custom(func(action): return action.get("id") == "explore_frontier")
+	if not ck(explore_index >= 0, "reopening fog menu still offers exploration"):
+		finish()
+		return
+	hud.choose_context_action(explore_index)
+	var explored_route: Dictionary = world.colonist_navigation_state(0)
+	var destination: Vector2i = explored_route.get("path_goal_tile", Vector2i.ZERO)
+	var only_visible := true
+	for route_tile: Vector2i in explored_route.get("path_tiles", []):
+		only_visible = only_visible and mem.is_visible(route_tile)
+	ck(explored_route.get("path_active", false) and only_visible and destination != TARGET
+		and mem.get_state(TARGET) == Memory.UNEXPLORED,
+		"explicit exploration moves toward a visible frontier without revealing the black destination")
+	var chosen_cells: Array = explored_route.get("path_tiles", [])
+	if not ck(chosen_cells.size() > 1, "exploration route contains a real next step"):
+		finish()
+		return
+	# Simulated public blocker in this isolated test: seal all adjacent
+	# destinations around the actor without editing any hidden cell.
+	var walkability: Object = world.get("walkability")
+	var center: Vector2i = actor.call("world_tile")
+	var isolated: Array[Vector2i] = []
+	for dy: int in range(-1, 2):
+		for dx: int in range(-1, 2):
+			if dx == 0 and dy == 0:
+				continue
+			var cell := center + Vector2i(dx, dy)
+			if mem.is_visible(cell):
+				isolated.append(cell)
+				walkability.call("set_dynamic_blocked", cell, true)
+	await click(point, MOUSE_BUTTON_RIGHT)
+	var denied: Dictionary = world.execute_context_action("explore_frontier")
+	ck(not bool(denied.get("ok", true)) and world.colonist_navigation_state(0) == explored_route,
+		"no-route exploration request keeps the existing order before it moves")
+	await esc()
+	world.select_colonist(1)
+	actor.call("_advance_path", 0.1)
+	ck(world.selected_colonist_id() == str(other.get("stable_id"))
+		and world.toast_text() == tr("Movement blocked. Issue a new move order."),
+		"interrupted exploration gives generic feedback after selecting another resident")
+	world.select_colonist(0)
+	var interrupted: Dictionary = world.colonist_navigation_state(0)
+	ck(not interrupted.get("path_active", true) and not interrupted.get("has_move_target", true)
+		and interrupted.get("path_replans", -1) == 0 and interrupted.get("tile") == center
+		and interrupted.get("path_failure") == "exploration path interrupted",
+		"dynamic blocker stops the original exploration without an unrestricted replan")
+	for cell: Vector2i in isolated:
+		walkability.call("set_dynamic_blocked", cell, false)
+	actor.call("stop")
 	world.set_player_simulation_speed(3.0)
 	world.set_simulation_paused(false)
 	if not ck(await walk(world, actor, hud, Vector2i(6, -4)), "colonist actually reaches first visible waypoint") \
@@ -166,6 +231,50 @@ func run() -> void:
 	await esc()
 	await check_plant_waypoint(world, hud, actor, mem)
 	finish()
+
+func check_explore_pointer(world: Node, actor: Node2D, hud: Node, mem: Object, point: Vector2) -> void:
+	var before: Dictionary = mem.serialize()
+	var prior: Dictionary = world.colonist_navigation_state(0)
+	var start: Vector2i = actor.call("world_tile")
+	await click(point, MOUSE_BUTTON_RIGHT)
+	var actions: Array = hud.context_menu_actions()
+	var button := hud.find_child("Action_explore_frontier", true, false) as Button
+	if not ck(hud.context_menu_open() and actions.size() == 1 and actions[0].get("id") == "explore_frontier"
+			and is_instance_valid(button) and button.is_visible_in_tree() and not button.disabled
+			and button.text == tr("Explore toward here"),
+			"right-clicking unknown ground renders the single live explore button"):
+		return
+	var rect := button.get_global_rect()
+	if not ck(rect.has_area() and root.get_visible_rect().encloses(rect),
+			"explore button is clickable inside the rendered window"):
+		return
+	if not ck(world.colonist_navigation_state(0) == prior and mem.serialize() == before,
+			"opening the popup issues no move and reveals nothing"):
+		return
+	await click(rect.get_center())
+	var route: Dictionary = world.colonist_navigation_state(0)
+	var destination: Vector2i = route.get("path_goal_tile", start)
+	var tiles: Array = route.get("path_tiles", [])
+	var only_visible := not tiles.is_empty()
+	for tile: Vector2i in tiles:
+		only_visible = only_visible and bool(mem.call("is_visible", tile))
+	if not ck(not hud.context_menu_open() and route.get("path_active", false) and only_visible
+			and destination != start and destination != TARGET and mem.get_state(TARGET) == Memory.UNEXPLORED,
+			"left-clicking the actual button starts a visible route without exposing the black destination"):
+		return
+	world.set_player_simulation_speed(3.0)
+	world.set_simulation_paused(false)
+	var stopped := false
+	var until := Time.get_ticks_msec() + 15000
+	while Time.get_ticks_msec() < until:
+		var current: Dictionary = world.colonist_navigation_state(0)
+		if not current.get("path_active", true) and not current.get("has_move_target", true):
+			stopped = actor.call("world_tile") == destination
+			break
+		await process_frame
+	world.set_simulation_paused(true)
+	ck(stopped, "resident physically walks and stops at the visible frontier")
+
 
 func check_plant_waypoint(world: Node, hud: Node, actor: Node2D, mem: Object) -> void:
 	TranslationServer.set_locale("en")
