@@ -92,13 +92,16 @@ func _bed(world: Node, colony: Object, slot: String, bin: String, path: String, 
 		return false
 	var status: Dictionary = world.call("architect_status")
 	_night_arch_diag(1, status, hud, "BuildButton")
-	if not bool(status.get("active", false)):
-		if not await _click_visible_hud_button(hud, "BuildButton"):
+	if not _night_arch_menu_active(world):
+		await _click_visible_hud_button(hud, "BuildButton")
+		if not await _wait(func(): return _night_arch_menu_active(world), 2):
 			await _key(KEY_B)
+			await _wait(func(): return _night_arch_menu_active(world), 2)
 	status = world.call("architect_status")
 	_night_arch_diag(2, status, hud, "Category_function")
-	if str(status.get("category", "")) != "function":
+	if _night_arch_menu_active(world) and str(status.get("category", "")) != "function":
 		await _click_visible_hud_button(hud, "Category_function")
+		await _wait(func(): return str((world.call("architect_status") as Dictionary).get("category", "")) == "function", 2)
 	status = world.call("architect_status")
 	_night_arch_diag(3, status, hud, "Building_" + BED)
 	var row := -1
@@ -107,7 +110,7 @@ func _bed(world: Node, colony: Object, slot: String, bin: String, path: String, 
 		if str(rows[i].get("type_id", "")) == BED:
 			row = i
 			break
-	if not _night_check(8, bool(status.get("active", false)) and row >= 0, "existing Architect bed entry"):
+	if not _night_check(8, _night_arch_menu_active(world) and row >= 0, "existing Architect bed entry"):
 		return false
 	if not await _click_visible_hud_button(hud, "Building_" + BED):
 		await ArchitectInput.choose(world, row, _key)
@@ -219,20 +222,31 @@ func _night_check(phase: int, ok: bool, label: String) -> bool:
 
 
 func _click_visible_hud_button(hud: Node, name: String) -> bool:
+	# Dismissing the guide and pausing can move the toolbar on the next
+	# layout frame. Do not click from a single stale geometry sample.
+	var previous := Rect2()
+	for frame in range(12):
+		await process_frame
+		var rect := _night_visible_hud_rect(hud, name)
+		if rect.has_area() and previous.has_area() and rect.position.is_equal_approx(previous.position) \
+				and rect.size.is_equal_approx(previous.size):
+			await _click(rect.get_center())
+			return true
+		previous = rect
+	return false
+
+
+func _night_visible_hud_rect(hud: Node, name: String) -> Rect2:
 	var button := hud.find_child(name, true, false) as Button
 	if button == null or not button.is_visible_in_tree() or button.disabled:
-		return false
+		return Rect2()
 	var rect := button.get_global_rect()
 	var parent := button.get_parent()
 	while parent is Control:
 		if parent.clip_contents:
 			rect = rect.intersection(parent.get_global_rect())
 		parent = parent.get_parent()
-	rect = rect.intersection(root.get_visible_rect())
-	if not rect.has_area():
-		return false
-	await _click(rect.get_center())
-	return true
+	return rect.intersection(root.get_visible_rect())
 
 
 func _night_arch_diag(stage: int, status: Dictionary, hud: Node, name: String) -> void:
@@ -249,3 +263,8 @@ func _night_arch_diag(stage: int, status: Dictionary, hud: Node, name: String) -
 			flags |= 64
 			break
 	print("UF_FIRST_NIGHT_ARCH stage=", stage, " flags=", flags)
+
+
+func _night_arch_menu_active(world: Node) -> bool:
+	var status: Dictionary = world.call("architect_status")
+	return bool(status.get("active", false)) and str(status.get("state", "")) == "menu"
