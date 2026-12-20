@@ -29,6 +29,45 @@ function Write-Outcome($stage, $passed, $kind, $count) {
   Write-Host "UF_PANTRY_RECOVERY phase=$stage passed=$passed class=$kind checks=$count"
 }
 
+# Relay only bounded first-failure evidence. Existing success/failure markers
+# remain stable; deliberately do not print matched labels or any input line.
+function Write-CheckDiagnostic($stage, $stdout, $expected) {
+  if ($stage -cnotin @('replenish','cold_continue') -or -not (Test-Path -LiteralPath $stdout -PathType Leaf)) { return }
+  $checks = @(Select-String -LiteralPath $stdout -Pattern '\ANAMED_BERRY_RESCUE (PASS|FAIL) [^\r\n]+\z')
+  $first = 0
+  $status = 'incomplete'
+  if ($checks.Count -gt $expected) {
+    $status = 'protocol'
+  } else {
+    for ($i = 0; $i -lt $checks.Count; $i++) {
+      if ($checks[$i].Matches[0].Groups[1].Value -ceq 'FAIL') {
+        $first = $i + 1
+        $status = 'assertion'
+        break
+      }
+    }
+    if ($first -eq 0) {
+      if ($checks.Count -lt $expected) {
+        $first = $checks.Count + 1
+      } else {
+        $status = 'process_or_marker'
+      }
+    }
+  }
+  $phase = 'cold'
+  if ($stage -ceq 'replenish') {
+    $phase = switch ($first) {
+      0 { 'finalize' }
+      1 { 'empty_pantry' }
+      { $_ -ge 2 -and $_ -le 6 } { 'first_rescue' }
+      { $_ -ge 7 -and $_ -le 8 } { 'second_harvest' }
+      { $_ -ge 9 -and $_ -le 10 } { 'deposit' }
+      default { 'save' }
+    }
+  }
+  Write-Host "UF_PANTRY_RECOVERY_DETAIL phase=$stage checkpoint=$phase status=$status first=$first"
+}
+
 function Invoke-Probe($stage, $profile, $argsForGodot, $timeout, $marker, $expected) {
   $stdout = Join-Path $scratch "$stage.stdout"
   $stderr = Join-Path $scratch "$stage.stderr"
@@ -43,6 +82,7 @@ function Invoke-Probe($stage, $profile, $argsForGodot, $timeout, $marker, $expec
   if (-not $process.WaitForExit($timeout * 1000)) {
     try { $process.Kill($true); $null = $process.WaitForExit(5000) } catch {}
     Write-Outcome $stage 'false' 'timeout' 0
+    Write-CheckDiagnostic $stage $stdout $expected
     return $false
   }
   $process.Refresh()
@@ -51,10 +91,12 @@ function Invoke-Probe($stage, $profile, $argsForGodot, $timeout, $marker, $expec
     if ($process.ExitCode -eq 2) { $kind = 'profile_refused' }
     if (Select-String -LiteralPath $stdout,$stderr -Pattern '^SCRIPT ERROR: Parse Error:' -Quiet) { $kind = 'parse_error' }
     Write-Outcome $stage 'false' $kind 0
+    Write-CheckDiagnostic $stage $stdout $expected
     return $false
   }
   if ($marker -and @(Select-String -LiteralPath $stdout -Pattern $marker).Count -ne 1) {
     Write-Outcome $stage 'false' 'marker_mismatch' 0
+    Write-CheckDiagnostic $stage $stdout $expected
     return $false
   }
   Write-Outcome $stage 'true' 'ok' $expected
