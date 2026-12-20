@@ -14598,16 +14598,19 @@ func _pantry_deposit_offer(building_id: String, actor_id: String, wood: bool = f
 	var item := str(cargo.get("item_type_id", ""))
 	var cargo_id := str(cargo.get("cargo_id", ""))
 	var carried := int(cargo.get("count", 0))
-	var allowed_items := [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK] if wood \
-		else [FoodConfigScript.FOOD_ITEM_ID, FoodConfigScript.MEAL_ITEM_ID, ItemTypesScript.ID_FOOD_RAW_MEAT]
-	if ore:
-		allowed_items = [ItemTypesScript.ID_IRON_INGOT]
-		if type_id == BuildingTypesScript.TYPE_MINERAL_DEPOT:
-			allowed_items.append_array([ItemTypesScript.ID_IRON_ORE, ItemTypesScript.ID_COPPER_ORE])
-	# The authored cabinet's accepted-item list is already checked by the ledger.
-	if cargo_id.is_empty() or (not authored and item not in allowed_items) \
-			or (wood and not bool(colony.call("wood_intake_allows", building_id, item))):
+	if cargo_id.is_empty():
 		return {}
+	if wood and (item not in [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK] \
+			or not bool(colony.call("wood_intake_allows", building_id, item))):
+		return {}
+	if ore:
+		var allowed_ore: Array[String] = [ItemTypesScript.ID_IRON_INGOT]
+		if type_id == BuildingTypesScript.TYPE_MINERAL_DEPOT:
+			allowed_ore.append_array([ItemTypesScript.ID_IRON_ORE, ItemTypesScript.ID_COPPER_ORE])
+		if not allowed_ore.has(item):
+			return {}
+	# Both the food bin and authored cabinet use their real accepted-item
+	# ledger. Explicit food orders remain distinct from the automatic meals-only mode.
 	var gate: Dictionary = colony.call("can_accept_storage", building_id, item, carried)
 	var count := int(gate.get("accepted", 0))
 	if not bool(gate.get("ok", false)) or count <= 0:
