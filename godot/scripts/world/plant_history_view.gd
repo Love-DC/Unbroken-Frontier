@@ -57,6 +57,7 @@ var _event_sequence_max_by_chunk: Dictionary = {}
 var _event_cursor_by_chunk: Dictionary = {}
 var _latest_applied_event_time: Dictionary = {}
 ## Only sampled tiles outside the replay window, never live neighbours.
+var _border_fields: ChunkGeneratorScript.BorderNoise
 var _baseline_cache: Dictionary[Vector2i, Dictionary] = {}
 ## Hard upper bound per ecology tick for replaying the eight neighbours. This
 ## is separate from the target chunk's own two-slice budget: a historical
@@ -241,7 +242,23 @@ func cell_at_index(world_tile: Vector2i, at_time: float, coord: Vector2i, key: S
 		return _empty_cell()
 	var include_equal: bool = not _advancing
 	_apply_events_up_to(key, data, at_time, include_equal)
-	return _cell_of_at_time(data, idx, at_time)
+	return project_cell(data, idx, at_time)
+
+
+## A single synchronous food scan may read this projection after its first
+## timed query has settled the entire chunk. Never share a projection across
+## animals, mutations, archive pages or spread boundaries.
+func settled_food_chunk(key: String, at_time: float) -> ChunkDataScript:
+	if _advancing or not _chunks.has(key) or _next_spread_boundary() <= at_time + 0.0001:
+		return null
+	var events: Array = _events_by_chunk[key]
+	if _event_cursor_by_chunk[key] != events.size():
+		return null
+	var archive: Object = _archive_source_by_chunk.get(key)
+	if archive != null:
+		if not archive is PlantHistoryArchiveSource or archive.event_count(_chunk_archive_key_by_chunk[key]) != 0:
+			return null
+	return _chunks[key]
 
 
 ## Snapshot of one replayed chunk, used by determinism tests that compare more
@@ -455,10 +472,14 @@ func _sync_archive_generation(key: String) -> void:
 
 func _apply_events_up_to(key: String, data: Object, time: float, include_equal: bool) -> void:
 	_sync_archive_generation(key)
-	var events: Array = _events_by_chunk.get(key, []) as Array
+	var events: Array = _events_by_chunk[key]
 	var pending_cursor: int = int(_event_cursor_by_chunk.get(key, 0))
 	var archive_source: Object = _archive_source_by_chunk.get(key, null) as Object
 	var archive_cursor: int = int(_archive_cursor_by_chunk.get(key, 0))
+	# Generation changes were synchronized above. Check the pending
+	# cursor every time, including for live additions at the same timestamp.
+	if pending_cursor == events.size() and archive_source == null:
+		return
 	var archive_key: String = str(data.get("_plant_history_archive_key"))
 	while true:
 		var pending_event: Dictionary = {}
@@ -508,7 +529,9 @@ func _baseline_cell_at(world_tile: Vector2i) -> Dictionary:
 		# An external seed source needs one plant, not a generated chunk
 		# with ores, trees and 1023 unrelated cells. Match the Float32
 		# storage boundary in ChunkData before testing maturity.
-		var cell := ChunkGeneratorScript.plant_at_world(world_tile, _seed, _generate_corruption)
+		if _border_fields == null:
+			_border_fields = ChunkGeneratorScript.BorderNoise.new(_seed)
+		var cell := ChunkGeneratorScript.plant_at_world(world_tile, _seed, _generate_corruption, _border_fields)
 		cell.biomass = PackedFloat32Array([cell.biomass])[0]
 		# Keep long-lived views bounded even if their donors keep changing.
 		if _baseline_cache.size() >= CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE:
@@ -517,7 +540,7 @@ func _baseline_cell_at(world_tile: Vector2i) -> Dictionary:
 	return _baseline_cache[world_tile].duplicate()
 
 
-func _cell_of_at_time(chunk: ChunkDataScript, idx: int, at_time: float) -> Dictionary:
+static func project_cell(chunk: ChunkDataScript, idx: int, at_time: float) -> Dictionary:
 	var species: int = int(chunk.plant_type[idx])
 	var corrupted: bool = int(chunk.corruption[idx]) != 0
 	if species == TypesScript.NONE or corrupted:
