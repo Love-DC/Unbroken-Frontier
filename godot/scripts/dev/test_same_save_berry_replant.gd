@@ -172,6 +172,13 @@ func run() -> void:
 			"Continue retains the exact harvested berry stock in the same pantry"):
 		finish()
 		return
+	_farm_stage = "chunk_readiness"
+	var ready_deadline := Time.get_ticks_msec() + 10000
+	while bool(game.call("actor_location_restore_pending")) and Time.get_ticks_msec() < ready_deadline:
+		await process_frame
+	if bool(game.call("actor_location_restore_pending")):
+		finish()
+		return
 	_farm_stage = "select_resident"
 	var chosen := ""
 	var resident: Node2D
@@ -193,6 +200,17 @@ func run() -> void:
 		return
 	await mouse(card.get_center())
 	var here: Vector2i = resident.call("world_tile")
+	_farm_stage = "chunk_readiness"
+	var stream: Object = game.get("_streamer")
+	if stream == null:
+		finish()
+		return
+	ready_deadline = Time.get_ticks_msec() + 10000
+	while not bool(stream.call("has_active_chunk_at", here)) and Time.get_ticks_msec() < ready_deadline:
+		await process_frame
+	if not bool(stream.call("has_active_chunk_at", here)):
+		finish()
+		return
 	_farm_stage = "first_plot"
 	var first := choose_plot(here, INVALID_TILE)
 	if first == INVALID_TILE or not await draw_one_plot(first):
