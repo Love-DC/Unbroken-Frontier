@@ -9797,6 +9797,8 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					"label": tr("Pick one berry and eat it")})
 			if _can_mark_existing_berry_farm(tile):
 				actions.append({"id": "mark_existing_berry_farm", "label": tr("Create growing zone"), "tile": tile})
+				if bool(berry.get("mature", false)) and selected_colonist_ids().size() == 1:
+					notes.append(tr("To harvest and carry, first create a growing zone on this bush."))
 			elif _can_unmark_existing_berry_farm(tile):
 				actions.append({"id": "unmark_existing_berry_farm", "label": tr("Remove growing zone"), "tile": tile})
 			if work_settings.berry_marks.has(tile):
