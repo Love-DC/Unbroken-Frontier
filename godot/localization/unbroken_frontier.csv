@@ -978,7 +978,7 @@ Power: reserved for priority devices,Power: reserved for priority devices,电力
 "Resident locations are still loading. Resume, then try saving again.","Resident locations are still loading. Resume, then try saving again.","正在恢复居民位置。请继续游戏，稍后再保存。","正在恢復居民位置。請繼續遊戲，稍後再儲存。","Les positions des colons sont en cours de chargement. Reprenez la partie, puis réessayez."
 Repair sawbench with 1 copper ingot (up to %d HP),Repair sawbench with 1 copper ingot (up to %d HP),用1枚铜锭修理锯台（最多恢复%d耐久）,用1枚銅錠修理鋸台（最多恢復%d耐久）,Réparer le banc de sciage avec 1 lingot de cuivre (jusqu’à %d PV)
 Pause the sawbench order before repairing,Pause the sawbench order before repairing,维修前先暂停锯台订单,維修前先暫停鋸台訂單,Mettre la commande en pause avant de réparer le banc de sciage
-No reachable repair spot found,No reachable repair spot found,未找到可达的维修位置,未找到可達的維修位置,Aucun emplacement de réparation accessible trouvé
+Could not find a repair spot right now. Try again.,Could not find a repair spot right now. Try again.,暂未找到可达的维修位置。请重试。,暫未找到可達的維修位置。請重試。,Aucun emplacement de réparation trouvé pour le moment. Réessayez.
 Maintain a stock of at least four planks,Maintain a stock of at least four planks,维持至少四块木板库存,維持至少四塊木板庫存,Maintenir un stock d’au moins quatre planches
 Scan once for %s,Scan once for %s,定向扫描一次：%s,定向掃描一次：%s,Effectuer un balayage ciblé de %s
 "No %s found this scan. Try a general scan.","No %s found this scan. Try a general scan.","本轮没发现%s。可改用普通扫描。","本輪未發現%s。可改用一般掃描。","Aucun %s trouvé. Essayez un balayage général."
