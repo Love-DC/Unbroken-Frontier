@@ -220,8 +220,20 @@ func run() -> void:
 	if not await choose_actor(first, first_id):
 		finish()
 		return
+	var covered_mode := OS.get_cmdline_user_args().has("--uf-sow-under-visible-resident")
+	if covered_mode:
+		# Controlled overlap only; the actual order and seed are both real mouse/simulation.
+		if int(game.call("mark_farm_rect", target, target, false)) != 1:
+			finish()
+			return
+		second.global_position = World.tile_center_world(target)
 	rows = await open_bush(target)
 	row = row_index(rows, "sow_berry")
+	if covered_mode:
+		var hit: Dictionary = game.call("world_hit_at_screen", root.get_canvas_transform() * World.tile_center_world(target))
+		if hit.get("kind") != "colonist" or hit.get("id") != second_id or hit.get("tile") != target:
+			finish()
+			return
 	if row < 0:
 		finish()
 		return
