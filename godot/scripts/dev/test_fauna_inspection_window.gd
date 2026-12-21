@@ -35,7 +35,7 @@ func ck(ok: bool) -> bool:
 func finish() -> void:
 	print("UF_FAUNA_INSPECTION passed=%d total=%d" % [passed, total])
 	var expected: int = 5 if OS.get_cmdline_user_args() == PackedStringArray(["--uf-wildlife-danger-only"]) \
-		else (4 if OS.get_cmdline_user_args() == PackedStringArray(["--uf-fauna-observation-only"]) else 3)
+		else (4 if OS.get_cmdline_user_args() == PackedStringArray(["--uf-fauna-observation-only"]) else 4)
 	quit(0 if passed == expected and total == expected else 1)
 
 
@@ -524,7 +524,7 @@ func run() -> void:
 	var panel := str(hud.call("inspect_text"))
 	if not ck(panel.contains("Animal: Orchard grazer (Juvenile: too young to hunt)") \
 			and panel.contains("Animal hunger: %d/100 (severe)" % floori(severe_hunger)) \
-			and not panel.contains("Breeding cycle active") \
+			and not panel.contains("Breeding cycle active") and not panel.contains("Hunt yield:") \
 			and str(game.call("selected_colonist_id")) == resident):
 		finish()
 		return
@@ -532,10 +532,22 @@ func run() -> void:
 	panel = str(hud.call("inspect_text"))
 	if not ck(panel.contains("Animal: Field observer (Adult: observation only)") \
 			and panel.contains("Animal hunger: 5/100") and not panel.contains("(severe)") \
-			and panel.contains("Breeding cycle active") \
+			and panel.contains("Breeding cycle active") and not panel.contains("Hunt yield:") \
 			and str(game.call("selected_colonist_id")) == resident):
 		finish()
 		return
+	var game_animal := place_fixture(here, 3, true, 5.0)
+	if game_animal.is_empty() or not await painted(game_animal.tile, "species_3_female"):
+		finish()
+		return
+	await mouse(await screen_site(game_animal.tile))
+	panel = str(hud.call("inspect_text"))
+	var hunt_drop := Types.hunt_drop(3)
+	if not ck(not hunt_drop.is_empty() and panel.contains("Hunt yield:") \
+			and panel.contains(" × %d" % int(hunt_drop.get("count", 0)))):
+		finish()
+		return
+	await mouse(await screen_site(adult.tile))
 	# Retain the physically present animal and the selected tile. Model the
 	# visibility transition only; the real HUD rebuilds its own open card.
 	var fog: Object = game.get("fog")
