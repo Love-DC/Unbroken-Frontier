@@ -207,8 +207,11 @@ func run() -> void:
 	var injured: float = colony.call("health_value", id)
 	var rows := await menu_at(goal)
 	var index := row_index(rows, "recover_at_bed")
-	if not ck(index >= 0 and row_index(rows, "rest_at_bed") < 0 and injured < Health.MAX_HEALTH,
-			"a fed, awake injured resident with full energy can choose actual bed recovery despite ordinary rest not being offered"):
+	var notes: Array = hud.call("context_menu_notes")
+	var ordinary_hint := game.tr("This resident is well rested and does not need to rest yet")
+	if not ck(index >= 0 and row_index(rows, "rest_at_bed") < 0 and injured < Health.MAX_HEALTH \
+			and ordinary_hint not in notes,
+			"a fed, awake injured resident with full energy can choose bed recovery without an ordinary-rest warning"):
 		finish()
 		return
 	await click_row(index)
