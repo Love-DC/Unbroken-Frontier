@@ -7256,10 +7256,11 @@ func _selected_walk_stop_snapshot(selection: Array[String]) -> Dictionary:
 	return {"selection": selection, "orders": orders}
 
 
-func _execute_selected_walk_stop() -> Dictionary:
-	var offered: Dictionary = _context_target.get("offered_selected_walk_stop", {})
+func _execute_selected_walk_stop(group_from_portrait := false) -> Dictionary:
+	var offered: Dictionary = _context_target.get("offered_portrait_group_stop" \
+		if group_from_portrait else "offered_selected_walk_stop", {})
 	var clicked_id := str(_context_target.get("id", ""))
-	var portrait_only := bool(_context_target.get("portrait_movement_only", false))
+	var portrait_only := not group_from_portrait and bool(_context_target.get("portrait_movement_only", false))
 	_context_target = {}
 	var current := _selected_walk_stop_offer(clicked_id, portrait_only)
 	if offered.is_empty() or current != offered:
@@ -10802,6 +10803,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_group_rest()
 	if action_id == "stop_selected_walk":
 		return _execute_selected_walk_stop()
+	if action_id == "portrait_stop_group_walk":
+		return _execute_selected_walk_stop(true)
 	if action_id == "choose_ground_rest":
 		return _begin_ground_rest_tool()
 	if action_id == "cancel_ground_rest":
@@ -11522,6 +11525,15 @@ func movement_portrait_context(clicked_id: String) -> Dictionary:
 	if not _portrait_context_available():
 		return {}
 	var payload := _portrait_work_or_movement_context(clicked_id)
+	var group := _selected_walk_stop_offer(clicked_id)
+	if not group.is_empty() and (group.orders as Dictionary).size() > 1:
+		if payload.is_empty():
+			var target := {"kind": "colonist", "id": clicked_id}
+			_context_target = target.duplicate()
+			payload = {"target": target, "actions": [], "notes": []}
+		_context_target["offered_portrait_group_stop"] = group
+		(payload.actions as Array).append({"id": "portrait_stop_group_walk",
+			"label": tr("Stop selected walks (%d)") % (group.orders as Dictionary).size()})
 	if not _can_follow_portrait(clicked_id):
 		return payload
 	if payload.is_empty():
