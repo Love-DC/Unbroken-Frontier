@@ -14916,12 +14916,14 @@ func _pantry_deposit_offer(building_id: String, actor_id: String, wood: bool = f
 	var carried := int(cargo.get("count", 0))
 	var allowed_items := [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK] if wood \
 		else [FoodConfigScript.FOOD_ITEM_ID, FoodConfigScript.MEAL_ITEM_ID, ItemTypesScript.ID_FOOD_RAW_MEAT]
-	if ore:
+	if ore and type_id == BuildingTypesScript.TYPE_REINFORCED_STOREHOUSE:
+		# This established manual command only exposes refined iron here, even
+		# though the mixed warehouse can store other goods through other routes.
 		allowed_items = [ItemTypesScript.ID_IRON_INGOT]
-		if type_id == BuildingTypesScript.TYPE_MINERAL_DEPOT:
-			allowed_items.append_array([ItemTypesScript.ID_IRON_ORE, ItemTypesScript.ID_COPPER_ORE])
-	# The authored cabinet's accepted-item list is already checked by the ledger.
-	if cargo_id.is_empty() or (not authored and item not in allowed_items) \
+	# Ordinary mineral depots and authored cabinets take their accepted types
+	# from the ledger below. Manual-only policy remains separate for other bins.
+	var use_ledger_item_types := authored or (ore and type_id == BuildingTypesScript.TYPE_MINERAL_DEPOT)
+	if cargo_id.is_empty() or (not use_ledger_item_types and item not in allowed_items) \
 			or (wood and not bool(colony.call("wood_intake_allows", building_id, item))):
 		return {}
 	var gate: Dictionary = colony.call("can_accept_storage", building_id, item, carried)
