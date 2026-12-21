@@ -1,5 +1,6 @@
 extends SceneTree
 
+const InputPlan := preload("res://scripts/world/production_input.gd")
 const Launch := preload("res://scripts/rules/world_launch.gd")
 const Buildings := preload("res://scripts/world/building_types.gd")
 const Items := preload("res://scripts/world/item_types.gd")
@@ -40,7 +41,24 @@ func nearest_building(colony: Object, type_id: String, here: Vector2i, aside: Ve
 
 
 
+func check_source_order() -> bool:
+	var supply := InputPlan.GroundSupply.new()
+	supply.consider(Vector2i.ZERO, 0, false)
+	supply.consider(Vector2i(-2, 0), 4, true)
+	supply.consider(Vector2i.UP, 1, true)
+	supply.consider(Vector2i.LEFT, 1, true)
+	supply.consider(Vector2i.RIGHT, 1, true)
+	var row := {"status": "waiting for input"}
+	supply.describe(row)
+	return supply.candidates.size() == 2 and supply.candidates[1].tile == Vector2i.LEFT \
+		and row.ground_input_tile == Vector2i.UP and not row.ground_input_reserved
+
+
 func run() -> void:
+	if not check_source_order():
+		printerr("Ground ore priority or tie order changed")
+		quit(1)
+		return
 	var home := OS.get_environment("APPDATA").replace("\\", "/").trim_suffix("/")
 	if not home.is_absolute_path() or not home.get_file().begins_with("uf-shared-smelter-buffer-") \
 			or not ProjectSettings.globalize_path("user://").replace("\\", "/").to_lower().begins_with(home.to_lower() + "/") \
@@ -118,7 +136,9 @@ func run() -> void:
 		finish()
 		return
 	game.call("_dispatch_pass")
-	if (game.call("_production_candidates", ids) as Array).is_empty() \
+	var held: Dictionary = game.call("production_report", bench)[0]
+	if held.get("ground_input_tile") == ore_tile and held.get("ground_input_reserved") == true \
+			and (game.call("_production_candidates", ids) as Array).is_empty() \
 			and str(scheduler.call("owner_of", pickup)) == owner \
 			and game.call("production_report", bench)[0].status == "waiting for input" \
 			and int(game.call("ground_item_count", ore_tile, raw)) == 2:
@@ -128,10 +148,17 @@ func run() -> void:
 	var before: Dictionary = game.call("work_dispatch_stats")
 	var claims: Dictionary = game.call("work_claims")
 	var readiness: Dictionary = game.call("production_report", bench)[0]
-	if readiness.status != "waiting for worker" or readiness.input_stored != 0 or readiness.input_free != 0 \
+	if readiness.get("ground_input_tile") != ore_tile or readiness.get("ground_input_reserved") != false \
+			or readiness.status != "waiting for worker" or readiness.input_stored != 0 or readiness.input_free != 0 \
 			or before != game.call("work_dispatch_stats") or claims != game.call("work_claims") \
 			or int(game.call("ground_item_count", ore_tile, raw)) != 2:
 		print("UF_SHARED_SMELTER_BUFFER focused report disagrees with unreserved marked ground: %s" % str(readiness))
+		finish()
+		return
+	if int(game.call("mark_stockpile_rect", ore_tile, ore_tile, true)) != 1 \
+			or game.call("production_report", bench)[0].has("ground_input_tile") \
+			or int(game.call("mark_stockpile_rect", ore_tile, ore_tile, false)) != 1 \
+			or game.call("production_report", bench)[0].get("ground_input_tile") != ore_tile:
 		finish()
 		return
 	game.call("_dispatch_pass")

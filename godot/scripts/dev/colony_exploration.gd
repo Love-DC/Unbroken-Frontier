@@ -5290,7 +5290,7 @@ func _is_zoned_smelting_recipe(workshop: String, item: String, count: int) -> bo
 
 func _shared_smelter_stockpile_offer(workshop: String, key: String, item: String, count: int, turn: int) -> Dictionary:
 	var destination: Vector2i = colony.call("building_interact_tile", workshop)
-	var sources := _smelter_stockpile_sources(destination, item, count)
+	var sources := _smelter_stockpile_sources(destination, item, count).candidates
 	if sources.is_empty():
 		return {}
 	var source: Vector2i = sources[turn % sources.size()].tile
@@ -7615,7 +7615,7 @@ func inspect_target() -> Dictionary:
 			if not orders.is_empty():
 				target["production"] = orders[0]
 				var production: Dictionary = orders[0]
-				if str(production.get("status", "")) == "waiting for input" \
+				if not production.has("ground_input_tile") and str(production.get("status", "")) == "waiting for input" \
 						and str(production.get("recipe", "")) in [RecipeTypesScript.RECIPE_PLANK, RecipeTypesScript.RECIPE_IRON_INGOT]:
 					target["production_visible_loose_input"] = _visible_loose_recipe_input(
 						colony.call("building_interact_tile", id), str(production.get("input_item", "")))
@@ -15906,30 +15906,23 @@ func _named_iron_trip(order: Dictionary) -> Dictionary:
 	return _named_smelter_stockpile_trip(order, item, needed)
 
 
-func _smelter_stockpile_sources(destination: Vector2i, item: String, count: int,
-		first_only: bool = false) -> Array[Dictionary]:
+func _smelter_stockpile_sources(destination: Vector2i, item: String, count: int) -> ProductionInput.GroundSupply:
+	var supply := ProductionInput.GroundSupply.new()
 	if work_settings == null or work_settings.stockpile_tiles.is_empty() or count <= 0:
-		return []
-	# Never poll historical stockpile tiles. Look only at visible marked cells
-	# in a bounded radius and probe at most the two closest usable sources.
+		return supply
+	# Bounded by the workshop radius, independent of explored map size.
 	const RADIUS := 8
-	var nearest: Array[Dictionary] = []
 	for y in range(-RADIUS, RADIUS + 1):
 		for x in range(-RADIUS, RADIUS + 1):
 			var distance := x * x + y * y
 			var tile := destination + Vector2i(x, y)
-			if distance > RADIUS * RADIUS or (nearest.size() == 2 and distance >= nearest[1].distance) \
-					or not work_settings.stockpile_tiles.has(tile) or not _stockpile_ground(tile) \
-					or _stockpile_rejects_nonwood(tile, item) or not _blueprint_ground_log_unclaimed(tile) \
+			if distance > RADIUS * RADIUS or not work_settings.stockpile_tiles.has(tile) \
+					or (supply.candidates.size() == 2 and distance >= supply.candidates[1].distance) \
+					or not _stockpile_ground(tile) or _stockpile_rejects_nonwood(tile, item) \
 					or ground_item_count(tile, item) < count:
 				continue
-			if first_only:
-				return [{"tile": tile, "distance": distance}]
-			var insert_at := 0 if nearest.is_empty() or distance < nearest[0].distance else 1
-			nearest.insert(insert_at, {"tile": tile, "distance": distance})
-			if nearest.size() > 2:
-				nearest.pop_back()
-	return nearest
+			supply.consider(tile, distance, _blueprint_ground_log_unclaimed(tile))
+	return supply
 
 
 func _named_smelter_stockpile_trip(order: Dictionary, item: String, count: int) -> Dictionary:
@@ -15937,7 +15930,7 @@ func _named_smelter_stockpile_trip(order: Dictionary, item: String, count: int) 
 	var actor_id := str(order.actor_id)
 	var actor := _colonist_by_id(actor_id)
 	var destination: Vector2i = colony.call("building_interact_tile", workshop)
-	for candidate: Dictionary in _smelter_stockpile_sources(destination, item, count):
+	for candidate: Dictionary in _smelter_stockpile_sources(destination, item, count).candidates:
 		var source: Vector2i = candidate.tile
 		var sample := {"key": "produce:" + workshop, "job": WorkSettings.JOB_PRODUCTION,
 			"work_kind": "produce_fetch", "item": item, "count": count, "tile": source,
@@ -16461,6 +16454,7 @@ func production_report(only_id: String = "") -> Array:
 			var node: Object = _colonist_by_id(worker)
 			working = node != null and bool(node.call("is_working"))
 		var available: int = -1
+		var ground: ProductionInput.GroundSupply
 		var status: String = "not finished"
 		if complete:
 			if not enabled:
@@ -16490,10 +16484,12 @@ func production_report(only_id: String = "") -> Array:
 				status = "waiting for worker" if supply.missing == 0 or available >= supply.missing else "waiting for input"
 				# Only a focused workshop report checks marked ground. The colony-wide
 				# HUD projection keeps its existing warehouse-only loop and cost.
-				if status == "waiting for input" and only_id == workshop and supply.carrier.is_empty() \
-						and (_visible_marked_smelter_input_available(workshop, input_item, input_count) \
-							or _visible_loose_plank_input_available(workshop, recipe)):
-					status = "waiting for worker"
+				if status == "waiting for input" and only_id == workshop and supply.carrier.is_empty():
+					if recipe == RecipeTypesScript.RECIPE_PLANK:
+						if _visible_loose_plank_input_available(workshop, recipe):
+							status = "waiting for worker"
+					else:
+						ground = _reported_smelter_supply(workshop, input_item, input_count)
 		var row := {
 			"id": workshop,
 			"type": type_id,
@@ -16516,6 +16512,8 @@ func production_report(only_id: String = "") -> Array:
 			"seconds": float(colony.call("production_seconds", workshop)),
 			"fraction": float(colony.call("production_fraction", workshop)),
 		}
+		if ground != null:
+			ground.describe(row)
 		# A named single serving holds the existing claim but does not turn
 		# on the public bill. Never use its transient progress as bill progress.
 		if complete and type_id == BuildingTypesScript.TYPE_WOOD_COOKSTOVE and not enabled:
@@ -16540,13 +16538,13 @@ func production_report(only_id: String = "") -> Array:
 
 ## Uses the ordinary marked ore rule and claim check, but never offers work,
 ## makes a route, edits a claim, or treats ground ore as warehouse inventory.
-func _visible_marked_smelter_input_available(workshop: String, item: String, count: int) -> bool:
+func _reported_smelter_supply(workshop: String, item: String, count: int) -> ProductionInput.GroundSupply:
 	if scheduler == null or not _is_zoned_smelting_recipe(workshop, item, count):
-		return false
+		return null
 	var key := "produce:%s" % workshop
 	if int(_failed_targets.get(key, 0)) >= MAX_TARGET_FAILURES or str(scheduler.call("owner_of", key)) != "":
-		return false
-	return not _smelter_stockpile_sources(colony.call("building_interact_tile", workshop), item, count, true).is_empty()
+		return null
+	return _smelter_stockpile_sources(colony.call("building_interact_tile", workshop), item, count)
 
 
 func _visible_loose_plank_input_available(workshop: String, recipe: String) -> bool:
