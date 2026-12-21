@@ -272,7 +272,11 @@ func run() -> void:
 	colony.call("apply_damage", id, 0.07)
 	colony.call("set_food_value", id, Health.RECOVERY_MIN_FOOD)
 	rows = await menu_at(goal)
-	var unfed_ineligible := row_index(rows, "recover_at_bed") < 0
+	var hunger_offer: Dictionary = game.call("context_actions_at_screen", point(goal))
+	var hunger_notes: Array = hunger_offer.get("notes", [])
+	var unfed_ineligible := row_index(rows, "recover_at_bed") < 0 \
+		and str(hunger_offer.get("target", {}).get("kind", "")) == "colonist" \
+		and game.tr("This resident needs to eat before resting") in hunger_notes
 	colony.call("set_food_value", id, 75.0)
 	if not await choose_recovery(goal):
 		finish()
