@@ -225,6 +225,20 @@ func run() -> void:
 			"the old real mouse row cannot drop a changed stack"):
 		finish()
 		return
+	hud.call("close_context_menu")
+	await open_pantry(here)
+	var original_cargo_id: String = str(colony.call("cargo_id_of", id))
+	if not bool((colony.call("remove_cargo", id, 2) as Dictionary).get("ok", false)) \
+			or not bool((colony.call("add_cargo", id, LOG, 2) as Dictionary).get("ok", false)):
+		finish()
+		return
+	if not check(not original_cargo_id.is_empty() and str(colony.call("cargo_id_of", id)) != original_cargo_id \
+			and await click_option("drop_own_carried_stack", "在脚下放下 2") \
+			and ground_count(here, LOG) == before_ground \
+			and int((colony.call("cargo_of", id) as Dictionary).get("count", 0)) == 2,
+			"the old mouse row cannot drop a replacement stack of the same item and quantity"):
+		finish()
+		return
 	var armed := false
 	for delta: Vector2i in [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]:
 		var next: Vector2i = here + delta
