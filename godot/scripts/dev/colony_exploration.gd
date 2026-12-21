@@ -16427,8 +16427,23 @@ func preview_selected_meal_trip(building_id: String, actor_id: String, shared_bi
 	if candidates.size() != 1:
 		return {}
 	var candidate: Dictionary = candidates[0]
-	var probe := _probe_candidate(actor, candidate, {"calls": 0, "limit": WORK_MAX_PATH_ATTEMPTS},
-		WORK_MAX_PATH_ATTEMPTS, false)
+	var budget := {"calls": 0, "limit": WORK_MAX_PATH_ATTEMPTS}
+	var probe := _probe_candidate(actor, candidate, budget, WORK_MAX_PATH_ATTEMPTS, false)
+	var route_status := str(probe.get("reason", "")).get_slice(":", 0)
+	var remaining := WORK_MAX_PATH_ATTEMPTS - int(budget.calls)
+	# A named one-off berry meal may try the existing harvested-field source
+	# only after a confirmed refusal of its ordinary fetch. Keep both legs
+	# inside this entry's original path allowance and don't change auto jobs.
+	if not shared_bill and not probe.get("ok", false) \
+			and candidate.get("work_kind") == "produce_fetch" \
+			and candidate.get("item") == FoodConfigScript.FOOD_ITEM_ID \
+			and not bool(candidate.get("named_farm_berries", false)) \
+			and route_status in [NavigationServiceScript.STATUS_NO_PATH, NavigationServiceScript.STATUS_TARGET_BLOCKED] \
+			and remaining >= 2:
+		var farm := _named_farm_berry_fetch_candidate(building_id, str(candidate.key), int(candidate.count))
+		if not farm.is_empty():
+			candidate = farm
+			probe = _probe_candidate(actor, farm, budget, remaining, false)
 	if not probe.get("ok", false):
 		return {}
 	var actual: Dictionary = probe.get("selected_fetch", {})
