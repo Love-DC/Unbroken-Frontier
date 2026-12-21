@@ -1,6 +1,6 @@
 extends SceneTree
 
-## Controlled two-resident carpentry fixture; orders use the actual workshop menu.
+## Controlled food-storage fixture; menu actions use actual mouse input.
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const World := preload("res://scripts/world/exploration_state.gd")
 const Buildings := preload("res://scripts/world/building_types.gd")
@@ -146,6 +146,8 @@ func build_fixture(origin: Vector2i, colony: Object, offsets: Array, type_id: St
 	return {}
 
 const MEAL := "food.meal"
+const BERRY := "food.berry"
+const FOCUSED_BERRY := "--uf-focused-carried-berry"
 
 func run() -> void:
 	if not exact_window() or DirAccess.dir_exists_absolute("user://saves"):
@@ -191,9 +193,11 @@ func run() -> void:
 		return
 	var pantry := str(target.site)
 	var other := str(alternate.site)
+	var focused := FOCUSED_BERRY in OS.get_cmdline_user_args()
+	var held_item := BERRY if focused else MEAL
 	if not bool(colony.call("add_storage", pantry, MEAL, 2).get("ok", false)) \
 			or not bool(colony.call("add_storage", other, MEAL, 1).get("ok", false)) \
-			or not bool(colony.call("add_cargo", id, MEAL, 1).get("ok", false)):
+			or not bool(colony.call("add_cargo", id, held_item, 1).get("ok", false)):
 		finish()
 		return
 	for resident in ids:
@@ -204,6 +208,9 @@ func run() -> void:
 		node.call("stop")
 	if not await choose_actor(actor, id):
 		finish()
+		return
+	if focused:
+		await prove_carried_berry(colony, actor, id, target, other)
 		return
 	var rows: Array = await open_site(target.tile)
 	var row := row_index(rows, "store_carried_food")
@@ -285,3 +292,40 @@ func run() -> void:
 		and int(colony.call("storage_total", other, MEAL)) == 1 and (colony.call("cargo_of", id) as Dictionary).is_empty(),
 		"resume allows the original held meal to arrive, and untouched pantry retains its own stock")
 	finish()
+
+func prove_carried_berry(colony: Object, actor: Node2D, id: String, target: Dictionary, other: String) -> void:
+	var pantry := str(target.site)
+	var tile: Vector2i = target.tile
+	var entry: Vector2i = colony.call("building_interact_tile", pantry)
+	var carry: Dictionary = colony.call("cargo_of", id)
+	var rows: Array = await open_site(tile)
+	var hit: Dictionary = game.call("context_target")
+	var row := row_index(rows, "store_carried_food")
+	if not ck(bool(hud.call("context_menu_open")) and hit.get("kind") == "building"
+			and hit.get("id") == pantry and hit.get("tile") == tile and bool(hit.get("visible", false))
+			and str(game.call("selected_colonist_id")) == id, "exact original pantry opens under the real pointer"):
+		quit(1)
+		return
+	if not ck(row >= 0 and carry.get("item_type_id") == BERRY and int(carry.get("count", 0)) == 1,
+			"the exact pantry menu offers the carried berry deposit"):
+		quit(1)
+		return
+	await click_row(row)
+	if not ck(actor.get("work_building_id") == pantry and actor.get("work_source") == "manual"
+			and actor.call("world_tile") != entry and colony.call("cargo_of", id) == carry
+			and int(colony.call("storage_total", pantry, BERRY)) == 0,
+			"actual mouse starts a walk and does not immediately credit stock"):
+		quit(1)
+		return
+	game.call("set_simulation_paused", false)
+	for elapsed in 900:
+		if int(colony.call("storage_total", pantry, BERRY)) == 1:
+			break
+		await process_frame
+	game.call("set_simulation_paused", true)
+	ck(actor.call("world_tile") == entry and (colony.call("cargo_of", id) as Dictionary).is_empty()
+		and int(colony.call("storage_total", pantry, BERRY)) == 1 and int(colony.call("storage_total", pantry, MEAL)) == 2
+		and int(colony.call("storage_total", other, BERRY)) == 0 and int(colony.call("storage_total", other, MEAL)) == 1,
+		"arrival deposits exactly one berry only into the clicked pantry")
+	print("UF_FOCUSED_CARRIED_BERRY passed=%d total=%d" % [passed, total])
+	quit(0 if passed == 4 and total == 4 else 1)
