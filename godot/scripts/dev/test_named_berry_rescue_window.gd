@@ -15,6 +15,7 @@ var replenish := false
 var save_replenished := false
 var after_first_night_witness := false
 var reserve_only := false
+var deposit_target_confirmed := false
 var reserve_diagnostic := false
 var reserve_before := 0
 var reserve_meals := 0
@@ -102,12 +103,33 @@ func choose_actor(actor: Node2D, id: String) -> bool:
 
 
 func open_site(tile: Vector2i, expected_building: String = "") -> Array:
+	var deposit_check := reserve_only and not expected_building.is_empty()
+	if deposit_check:
+		deposit_target_confirmed = false
 	if reserve_only and bool(hud.call("context_menu_open")):
 		await key(KEY_ESCAPE)
 		if bool(hud.call("context_menu_open")):
 			return []
 	game.call("debug_move_camera", World.tile_center_world(tile))
-	await frames(8)
+	if deposit_check:
+		var stable_count := 0
+		var previous := Vector2.INF
+		for frame in 40:
+			await process_frame
+			var current := point(tile)
+			var visible: Rect2 = root.get_visible_rect()
+			if not bool(hud.call("context_menu_open")) and visible.grow(-4.0).has_point(current) \
+					and previous.is_finite() and previous.distance_to(current) <= 0.5:
+				stable_count += 1
+				if stable_count >= 3:
+					break
+			else:
+				stable_count = 0
+			previous = current
+		if stable_count < 3:
+			return []
+	else:
+		await frames(8)
 	await mouse(point(tile), MOUSE_BUTTON_RIGHT)
 	if reserve_only:
 		if not bool(hud.call("context_menu_open")):
@@ -119,6 +141,8 @@ func open_site(tile: Vector2i, expected_building: String = "") -> Array:
 		elif target.get("kind", "") != "building" or str(target.get("id", "")) != expected_building \
 				or target.get("tile") != tile or not bool(target.get("visible", false)):
 			return []
+	if deposit_check:
+		deposit_target_confirmed = true
 	return hud.call("context_menu_actions")
 
 
@@ -381,6 +405,9 @@ func replenish_pantry(colony: Object, id: String, bush: Vector2i, pantry: String
 		return
 	var deposit := row_index(await open_site(pantry_site, pantry), "store_carried_food")
 	if deposit < 0:
+		if reserve_only:
+			print("UF_PREVENTIVE_DIAG phase=7 result=deposit_offer" if deposit_target_confirmed \
+				else "UF_PREVENTIVE_DIAG phase=7 result=deposit_target")
 		return
 	await click_row(deposit)
 	var entry: Vector2i = colony.call("building_interact_tile", pantry)
