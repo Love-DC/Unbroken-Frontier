@@ -55,6 +55,8 @@ const MAX_CHUNK_GENERATIONS_PER_FRAME: int = 1
 const MAX_TILE_OPERATIONS_PER_FRAME: int = 1024
 
 var _active: Dictionary = {}
+# Resident only. Store packed copies, never aliases to in-place ecology writes.
+var _chop_index: Dictionary = {}
 var _cached: Dictionary = {}
 var _cache_order: Array[String] = []
 var _pending: Dictionary = {}
@@ -383,6 +385,7 @@ func rebind_disk_provider(provider: Object, generate_corruption: Variant = null,
 	var restored: int = 0
 	var regenerated: int = 0
 	var dropped_outside: int = 0
+	_chop_index.clear()
 	for key in _active.keys():
 		var current: Object = _active[key]
 		if current == null:
@@ -611,6 +614,7 @@ func _queue_erase(key: String) -> void:
 	# It is no longer an active chunk, but it is not cached/finished until the
 	# queued erase executes and reaches _finish_erase().
 	_active.erase(key)
+	_chop_index.erase(key)
 
 
 ## Cancel a queued erase when its chunk re-enters the load radius. Returns the
@@ -1226,18 +1230,35 @@ func active_tree_tiles(limit: int = 4096) -> Array:
 		var data: Object = _active.get(str(key), null)
 		if data == null:
 			continue
-		var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
-		for idx in TreeEcologyScript.CELL_COUNT:
-			if int(data.tree_id[idx]) == TreeTypesScript.TREE_NONE:
-				continue
-			if int(data.tree_growth[idx]) < TreeTypesScript.GROWTH_MATURE:
-				continue
-			if int(data.corruption[idx]) != 0:
-				continue
-			out.append(Vector2i(origin.x + idx % 32, origin.y + idx / 32))
-			if out.size() >= limit:
-				return out
+		var tiles := _chop_tiles(key, data)
+		var left := limit - out.size()
+		if tiles.size() >= left:
+			out.append_array(tiles.slice(0, left))
+			break
+		out.append_array(tiles)
 	return out
+
+
+## Trees can change during simulation, direct orders or chunk restoration.
+## Compare packed fields in native code before enumerating any cells. Fog,
+## claims and player preferences are still evaluated live by the scheduler.
+func _chop_tiles(key: String, data: Object) -> Array:
+	var ids: PackedInt64Array = data.tree_id
+	var growth: PackedByteArray = data.tree_growth
+	var corruption: PackedByteArray = data.corruption
+	var entry: Dictionary = _chop_index.get(key, {})
+	if not entry.is_empty() and entry.ids == ids and entry.growth == growth and entry.corruption == corruption:
+		return entry.tiles
+	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
+	var tiles: Array = []
+	for idx in TreeEcologyScript.CELL_COUNT:
+		if ids[idx] == TreeTypesScript.TREE_NONE or growth[idx] < TreeTypesScript.GROWTH_MATURE or corruption[idx] != 0:
+			continue
+		@warning_ignore("integer_division")
+		tiles.append(origin + Vector2i(idx % CoordsScript.CHUNK_SIZE, idx / CoordsScript.CHUNK_SIZE))
+	_chop_index[key] = {"ids": ids.duplicate(), "growth": growth.duplicate(),
+		"corruption": corruption.duplicate(), "tiles": tiles}
+	return tiles
 
 
 ## Apply corruption around an absolute world tile and clear the plants in the
