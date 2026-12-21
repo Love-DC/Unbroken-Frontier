@@ -31,7 +31,7 @@ func ck(value: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_CARRY_BERRY_HARVEST passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 6 else 1)
+	quit(0 if passed == total and total == 7 else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -263,9 +263,24 @@ func run() -> void:
 		finish()
 		return
 	await click_row(ordinary)
-	ck(await finished_job(actor) and int(game.call("ground_item_count", second, BERRY)) == yield_units
+	if not ck(await finished_job(actor) and int(game.call("ground_item_count", second, BERRY)) == yield_units
 		and colony.call("cargo_of", id) == final_cargo
 		and (colony.call("cargo_of", other_id) as Dictionary).is_empty()
 		and float(game.call("plant_cell_anywhere", second).get("biomass", -1.0)) < 1.0,
-		"ordinary selected harvest still drops its entire real yield and touches neither resident cargo")
+		"ordinary selected harvest still drops its entire real yield and touches neither resident cargo"):
+		finish()
+		return
+	await key(KEY_ESCAPE)
+	var tile_hit: Dictionary = game.call("world_hit_at_screen", point(first))
+	rows = await open_site(first)
+	var remove_zone := row_index(rows, "unmark_existing_berry_farm")
+	var berry_stack_before := int(game.call("ground_item_count", first, BERRY))
+	if remove_zone >= 0:
+		await click_row(remove_zone)
+	var settings: Object = game.get("work_settings")
+	ck(tile_hit.get("kind") == "item" and remove_zone >= 0 and not settings.farm_marks.has(first)
+		and settings.farm_marks.has(second) and int(game.call("ground_item_count", first, BERRY)) == berry_stack_before
+		and int(game.call("ground_item_count", first, Items.ID_WOOD_LOG)) == 1
+		and int(game.call("plant_cell_anywhere", first).get("species", -1)) >= 0,
+		"right-clicking a pile over a planted square can remove only its zone without moving items or destroying the bush")
 	finish()
