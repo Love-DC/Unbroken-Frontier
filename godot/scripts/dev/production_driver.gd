@@ -695,7 +695,7 @@ func _run_stockpile_output_capacity() -> void:
 		marks[tile] = true
 	work.call("refresh_stockpile_tile_order")
 	var full: Vector2i = interact
-	var seeded := _seed(full, ItemTypesScript.MAX_STACK_COUNT)
+	var seeded := await _seed(full, ItemTypesScript.MAX_STACK_COUNT)
 	var storage_fill: Dictionary = colony.call("add_storage", storage, ItemTypesScript.ID_WOOD_LOG, 1)
 	_check("capacity_real_inputs", bool(seeded.get("ok", false)) and bool(storage_fill.get("ok", false)))
 	if not bool(seeded.get("ok", false)) or not bool(storage_fill.get("ok", false)):
