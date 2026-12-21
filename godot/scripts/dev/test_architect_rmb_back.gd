@@ -1,8 +1,11 @@
 extends SceneTree
 
-## Native-window portrait focus probe, launched from the official new-colony menu.
+## Native Architect cancellation probe through the official new-colony menu.
+## Windows: isolated 900×600 `uf-architect-rmb-<suffix>` profile + --research-guide-rmb.
+## Existing X11 profile and default 14 assertions still work unchanged.
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const World := preload("res://scripts/world/exploration_state.gd")
+const Text := preload("res://scripts/ui/player_text.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 var game: Node
 var hud: Node
@@ -67,9 +70,12 @@ func check(ok: bool, label: String) -> bool:
 	print("ARCH_BACK %s %s" % ["PASS" if ok else "FAIL", label])
 	return ok
 
+func _research_case() -> bool:
+	return OS.get_cmdline_user_args() == PackedStringArray(["--research-guide-rmb"])
+
 func finish() -> void:
 	print("UF_ARCH_BACK passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 14 else 1)
+	quit(0 if passed == total and total == (17 if _research_case() else 14) else 1)
 
 func hud_button(name: String) -> bool:
 	var item := hud.find_child(name, true, false) as BaseButton
@@ -90,8 +96,12 @@ func queued_for(id: String) -> Array:
 	return (game.get("_walk_waypoints") as Dictionary).get(id, [])
 
 func run() -> void:
-	if DisplayServer.get_name() != "X11" or Guard.exact_home("uf-architect-rmb.") == "" \
-			or DirAccess.dir_exists_absolute("user://saves"):
+	var windows := OS.get_name() == "Windows"
+	var valid_window := _research_case() and Guard.exact_native_window("uf-architect-rmb") if windows \
+			else DisplayServer.get_name() == "X11" and Guard.exact_home("uf-architect-rmb.") != ""
+	var profile := DirAccess.open("user://")
+	if not valid_window or profile == null or profile.dir_exists("saves") or profile.file_exists("saves") \
+			or profile.is_link("saves"):
 		quit(2)
 		return
 	if change_scene_to_file(MENU) != OK:
@@ -207,6 +217,7 @@ func run() -> void:
 		await key(KEY_ESCAPE)
 	var object_found := false
 	var object_point := Vector2.ZERO
+	var object_tile := from
 	for dx in range(-5, 6):
 		for dy in range(-5, 6):
 			var cell := from + Vector2i(dx, dy)
@@ -215,6 +226,7 @@ func run() -> void:
 			if hit.get("tile") == cell and hit.get("kind") in ["tree", "ore", "plant"] and hit.get("visible"):
 				object_found = true
 				object_point = screen
+				object_tile = cell
 				break
 		if object_found:
 			break
@@ -230,4 +242,22 @@ func run() -> void:
 			"right click inside the object menu still stays isolated and does not reissue movement")
 	else:
 		check(false, "original object context did not open")
+	if _research_case():
+		if hud.call("context_menu_open"):
+			await key(KEY_ESCAPE)
+		hud.call("reopen_guide")
+		var lesson := Text.GUIDE_STEPS.size() - 1
+		hud.set("_guide_step", lesson)
+		hud.call("_fill_guide")
+		await key(KEY_B)
+		check(hud.call("guide_visible") and arch_state() == "menu", "ordinary B opens Architect during the research lesson")
+		var cancel_spot := await point_for(target)
+		await click(cancel_spot, MOUSE_BUTTON_RIGHT, true)
+		check(arch_state() == "closed" and not hud.call("context_menu_open") and queued_for(primary) == staged
+				and unit.get("path_goal_tile") == target and game.call("selected_colonist_ids") == ids,
+				"Shift-right-click closes Architect rather than adding a waypoint during the research lesson")
+		if object_found:
+			await click(await point_for(object_tile), MOUSE_BUTTON_RIGHT)
+		check(hud.call("guide_visible") and hud.call("guide_step_index") == lesson
+				and hud.call("context_menu_open"), "next deliberate click opens world context with the research lesson intact")
 	finish()
