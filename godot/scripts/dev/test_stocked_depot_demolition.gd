@@ -55,9 +55,10 @@ class Driver extends "res://scripts/dev/production_driver.gd":
 			return
 		_controller.call("set_simulation_paused", true)
 		TranslationServer.set_locale("en")
-		var clicked := await _click_demolition(hud, depot)
-		_check("mouse_menu_stocked_denial", clicked and _controller.call("toast_text") == MESSAGE,
-			str(_controller.call("toast_text")))
+		await _check_stocked_demolition_menu(hud, depot, MESSAGE)
+		TranslationServer.set_locale("zh_CN")
+		await _check_stocked_demolition_menu(hud, depot, "请先取空该仓库，再拆除。")
+		TranslationServer.set_locale("en")
 		var hovered := _origin_tile(depot)
 		await _hover(hovered)
 		_controller.call("show_toast", "old toast")
@@ -92,21 +93,19 @@ class Driver extends "res://scripts/dev/production_driver.gd":
 			"%s at %s" % [_controller.call("toast_text"), str(_controller.call("hover_tile"))])
 
 
-	func _click_demolition(hud: Object, building: String) -> bool:
+	func _check_stocked_demolition_menu(hud: Object, building: String, message: String) -> void:
 		var tile := _origin_tile(building)
 		await _hover(tile)
 		await _click_world_tile(tile, MOUSE_BUTTON_RIGHT)
 		await _wait_frames(3)
 		var actions: Array = hud.call("context_menu_actions")
-		for index in actions.size():
-			if str(actions[index].id) == "demolish":
-				var rect: Rect2 = hud.call("context_menu_row_rect", index)
-				if not rect.has_area():
-					return false
-				await _click_at(rect.get_center())
-				await _wait_frames(2)
-				return true
-		return false
+		var hit: Dictionary = _controller.call("world_hit_at_screen", _world_to_screen(tile))
+		var payload: Dictionary = _controller.call("context_actions_for_target", hit)
+		_check("mouse_menu_stocked_hint_" + TranslationServer.get_locale(),
+			bool(hud.call("context_menu_open")) and str(hit.get("id", "")) == building
+			and not actions.any(func(action): return str(action.get("id", "")) == "demolish")
+			and message in (payload.get("notes", []) as Array))
+		await _shortcut(KEY_ESCAPE)
 
 
 	func _hover(tile: Vector2i) -> void:
