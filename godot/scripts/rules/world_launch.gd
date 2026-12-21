@@ -4,7 +4,7 @@ extends RefCounted
 ## creating the save session. An empty result means no request (legacy or CLI);
 ## an explicit failure is terminal, never permission to start a different game.
 const Save := preload("res://scripts/world/world_save.gd")
-const Mods := preload("res://scripts/rules/official_mods.gd")
+const ModSnapshot := preload("res://scripts/rules/official_mod_save.gd")
 const VERSION := 1
 const KEY := &"_uf_world_launch"
 const DEFAULT := "default"
@@ -94,7 +94,7 @@ static func list_existing() -> Dictionary:
 static func stage_new(root: Window, selection: Dictionary, prefer_default := false) -> Dictionary:
 	if root.has_meta(KEY):
 		return _error("pending")
-	var resolved := Mods.resolve(selection)
+	var resolved := ModSnapshot.for_new_world(selection)
 	if not resolved.ok:
 		return _error("modules")
 	var dir := _root(true)
@@ -109,7 +109,7 @@ static func stage_new(root: Window, selection: Dictionary, prefer_default := fal
 		var slot := DEFAULT if index == 0 else PREFIX + str(index)
 		var err := dir.make_dir(slot)
 		if err == OK:
-			root.set_meta(KEY, {"intent": "new", "slot": slot, "enabled": resolved.enabled})
+			root.set_meta(KEY, {"intent": "new", "slot": slot, "snapshot": resolved.payload.duplicate(true)})
 			return {"ok": true}
 		if err != ERR_ALREADY_EXISTS:
 			return _error("unavailable")
@@ -154,7 +154,7 @@ static func take(root: Window) -> Dictionary:
 		if not _has_world(dir, request.slot):
 			return _error("missing")
 		return {"ok": true, "intent": "continue", "slot": request.slot}
-	if request.get("intent") != "new" or request.size() != 3 or not request.get("enabled") is Dictionary:
+	if request.get("intent") != "new" or request.size() != 3 or not request.get("snapshot") is Dictionary:
 		return _error("invalid")
 	var reserved := DirAccess.open(Save.SAVE_ROOT + request.slot)
 	if reserved == null:
@@ -166,7 +166,9 @@ static func take(root: Window) -> Dictionary:
 	reserved.list_dir_end()
 	if occupied:
 		return _error("occupied")
-	var resolved := Mods.resolve(request.enabled)
-	if not resolved.ok or resolved.enabled != request.enabled:
+	var snapshot: Dictionary = request.snapshot
+	var resolved := ModSnapshot.for_new_world(snapshot.get("enabled"))
+	if not resolved.ok or resolved.payload != snapshot:
 		return _error("modules")
-	return {"ok": true, "intent": "new", "slot": request.slot, "enabled": resolved.enabled}
+	return {"ok": true, "intent": "new", "slot": request.slot, "enabled": resolved.enabled,
+		"snapshot": snapshot}

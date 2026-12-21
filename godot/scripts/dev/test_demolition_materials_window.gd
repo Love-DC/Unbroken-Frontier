@@ -9,6 +9,7 @@ var hud: Node
 var total := 0
 var passed := 0
 var stocked_mode := false
+var inbound_mode := false
 
 
 func _initialize() -> void:
@@ -30,6 +31,8 @@ func ck(value: bool, label: String) -> bool:
 
 func finish() -> void:
 	var marker := "UF_STOCKED_DEMOLITION_MENU" if stocked_mode else "UF_DEMOLITION_MATERIALS"
+	if inbound_mode:
+		marker = "UF_DEMOLISH_BOUND_DEPOSIT"
 	print("%s passed=%d total=%d" % [marker, passed, total])
 	quit(0 if passed == total and total == 5 else 1)
 
@@ -145,6 +148,7 @@ func nearby_logs(tile: Vector2i) -> int:
 
 func run() -> void:
 	stocked_mode = OS.get_cmdline_user_args().has("--uf-stocked-demolition-menu")
+	inbound_mode = OS.get_cmdline_user_args().has("--uf-demolish-bound-deposit")
 	if not exact_window() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
@@ -179,6 +183,9 @@ func run() -> void:
 		return
 	var actor: Node = game.call("_colonist_by_id", str(ids[0]))
 	var here: Vector2i = actor.call("world_tile")
+	if inbound_mode:
+		await inbound_menu(colony, ids, here)
+		return
 	if stocked_mode:
 		await stocked_menu(colony, here)
 		return
@@ -267,4 +274,64 @@ func stocked_menu(colony: Object, here: Vector2i) -> void:
 		await click_row(demolish)
 	ck(not bool(colony.call("is_storage_building", empty)) and int(colony.call("storage_total", stocked, ore)) == 1,
 		"actual empty-depot click removes only the empty depot, preserving cargo")
+	finish()
+
+
+## Both residents get real manual deposit orders while the game is paused.
+func inbound_menu(colony: Object, ids: Array, here: Vector2i) -> void:
+	var locations: Array[Dictionary] = []
+	var ore: String = preload("res://scripts/world/item_types.gd").ID_IRON_ORE
+	for offset: Vector2i in [Vector2i(4, 0), Vector2i(-4, 0), Vector2i(0, 4), Vector2i(0, -4),
+			Vector2i(4, 3), Vector2i(-4, 3), Vector2i(4, -3), Vector2i(-4, -3)]:
+		var tile := here + offset
+		if int(game.call("tile_state", tile)) != World.VISIBLE:
+			continue
+		var placed: Dictionary = game.call("place_building", Buildings.TYPE_MINERAL_DEPOT, tile)
+		if bool(placed.get("ok", false)):
+			locations.append({"id": str(placed.id), "tile": tile})
+			if locations.size() == 2:
+				break
+	if not ck(ids.size() >= 2 and locations.size() == 2, "controlled pair of empty depots"):
+		finish()
+		return
+	var carriers: Array[Node2D] = []
+	var cargo_before: Array[Dictionary] = []
+	var scheduler: Object = game.get("scheduler")
+	for i in range(2):
+		var id := str(ids[i])
+		var actor: Node2D = game.call("_colonist_by_id", id)
+		game.call("_release_auto", actor)
+		actor.call("stop")
+		var prior: Dictionary = colony.call("add_cargo", id, ore, 1)
+		if not bool(prior.get("ok", false)) or not await choose_actor(actor, id):
+			finish()
+			return
+		var rows := await open_site(locations[i].tile)
+		var row := row_index(rows, "store_carried_ore")
+		if row >= 0:
+			await click_row(row)
+		if not ck(row >= 0 and str(actor.get("work_building_id")) == str(locations[i].id)
+				and bool(actor.get("has_move_target")) and str(actor.get("work_source")) == "manual"
+				and str(scheduler.call("owner_of", "pantry:store:%s" % id)) == id,
+				"real inbound order holds its own route and manual claim"):
+			finish()
+			return
+		carriers.append(actor)
+		var held: Dictionary = colony.call("cargo_of", id)
+		cargo_before.append(held.duplicate(true))
+	var rows := await open_site(locations[0].tile)
+	var row := row_index(rows, "demolish")
+	if row >= 0:
+		await click_row(row)
+	var first := carriers[0]
+	var second := carriers[1]
+	ck(row >= 0 and not bool(colony.call("has_building", str(locations[0].id)))
+		and not bool(first.get("has_move_target")) and not bool(first.get("has_work_target"))
+		and str(scheduler.call("owner_of", "pantry:store:%s" % str(ids[0]))).is_empty()
+		and colony.call("cargo_of", str(ids[0])) == cargo_before[0],
+		"demolition while paused stops only bound incoming route and keeps carried material")
+	ck(str(second.get("work_building_id")) == str(locations[1].id) and bool(second.get("has_move_target"))
+		and str(scheduler.call("owner_of", "pantry:store:%s" % str(ids[1]))) == str(ids[1])
+		and colony.call("cargo_of", str(ids[1])) == cargo_before[1],
+		"other resident route claim and cargo remain unchanged")
 	finish()

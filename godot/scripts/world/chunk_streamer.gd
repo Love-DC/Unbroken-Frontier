@@ -562,15 +562,21 @@ func _poll_one_completed() -> void:
 			# Generated for a different save slot; never apply it over restored data.
 			_stale_results_dropped += 1
 			return
-		if result is Object:
-			# Ecology or an archive read can materialize a writable owner while
-			# this pristine generation was pending. Prefer that same owner just
-			# like _ensure_chunk; a late result must not erase its transactions.
-			if _cached.has(key) and not _active.has(key) and not _queued_keys.has(key):
-				_queue_apply(key, info.get("coord", Vector2i.ZERO), _take_cached(key))
+		if result is Object and not _active.has(key) and not _queued_keys.has(key):
+			var coord: Vector2i = info.get("coord", Vector2i.ZERO)
+			# Re-use the current epoch's writable owner. While generation was
+			# pending, a cross-chunk write could have staged a nonresident chunk.
+			if _cached.has(key):
+				_queue_apply(key, coord, _take_cached(key))
+			elif _disk_provider != null and _disk_provider.has_method("has_modified_chunk") \
+					and bool(_disk_provider.call("has_modified_chunk", key)):
+				var staged: Object = _disk_provider.call("load_modified_chunk", key)
+				if staged != null:
+					_queue_apply(key, coord, staged)
+				else:
+					_queue_apply(key, coord, result, int(info.get("epoch", -1)))
 			else:
-				_queue_apply(str(info.get("key", "")), info.get("coord", Vector2i.ZERO),
-					result, int(info.get("epoch", -1)))
+				_queue_apply(key, coord, result, int(info.get("epoch", -1)))
 		return
 
 ## --- Unified FIFO TileMap operation queue ---------------------------------
@@ -1331,12 +1337,11 @@ func _resolve_chunk_data(coord: Vector2i) -> Object:
 	if not _allows_chunk(coord):
 		return null
 	var key: String = CoordsScript.chunk_key(coord)
-	var active_v: Variant = _active.get(key, null)
-	if active_v != null:
-		return active_v
-	var cached_v: Variant = _cached.get(key, null)
-	if cached_v != null:
-		return cached_v
+	# A queued apply or erase still owns a writable chunk even when it is
+	# not active. Resolving a second object lets a later paint/erase undo us.
+	var owner := _streamed_ecology_owner(key)
+	if owner != null:
+		return owner
 	if _disk_provider != null and _disk_provider.has_method("has_modified_chunk") \
 			and bool(_disk_provider.call("has_modified_chunk", key)):
 		var saved: Object = _disk_provider.call("load_modified_chunk", key)

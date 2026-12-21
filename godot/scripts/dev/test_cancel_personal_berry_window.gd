@@ -210,10 +210,16 @@ func run() -> void:
 		"real named harvest approaches a natural ripe bush already on the shared work board"):
 		finish()
 		return
-	rows = await open_resident(other)
-	var cancel_row := row_index(rows, "cancel_personal_berry_harvest")
+	var crop_mode := OS.get_cmdline_user_args().has("--uf-cancel-harvest-at-crop")
+	var cancel_action := "cancel_personal_berry_harvest"
+	if crop_mode:
+		rows = await open_bush(target)
+		cancel_action = "cancel_personal_berry_harvest_at_crop"
+	else:
+		rows = await open_resident(other)
+	var cancel_row := row_index(rows, cancel_action)
 	if not ck(cancel_row >= 0 and str(rows[cancel_row].get("label", "")) == "取消这次采收",
-		"the selected resident has a visible one-off cancel, not an unmark action"):
+		"the visible target offers the exact selected resident’s one-off cancellation"):
 		finish()
 		return
 	await click_row(cancel_row)

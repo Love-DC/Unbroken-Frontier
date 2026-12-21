@@ -15,6 +15,8 @@ var menu_ok := false
 var world_ok := false
 var eligible := false
 var witness_step := 0
+var copper_mode := false
+const COPPER_INGOT := "metal.copper"
 
 func announce(step: int) -> void:
 	witness_step = step
@@ -73,8 +75,9 @@ func check(ok: bool, label: String) -> bool:
 func finish() -> void:
 	print("MANUAL_MINERAL_INTAKE_SETUP menu=%d world=%d eligible=%d" % [int(menu_ok), int(world_ok), int(eligible)])
 	print("MANUAL_MINERAL_INTAKE_PREFLIGHT step=%d" % witness_step)
-	print("UF_MANUAL_MINERAL_INTAKE passed=%d total=%d" % [passed, total])
-	quit(0 if total == 5 and passed == total else 1)
+	var marker := "UF_MANUAL_COPPER_INTAKE" if copper_mode else "UF_MANUAL_MINERAL_INTAKE"
+	print("%s passed=%d total=%d" % [marker, passed, total])
+	quit(0 if total == (4 if copper_mode else 5) and passed == total else 1)
 
 
 func exact_home() -> bool:
@@ -119,6 +122,7 @@ func click_option(action: String, title_prefix: String) -> bool:
 
 
 func run() -> void:
+	copper_mode = OS.get_cmdline_user_args().has("--uf-manual-copper-intake")
 	announce(0)
 	if not exact_home() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
@@ -199,6 +203,9 @@ func run() -> void:
 		await press_key(KEY_G)
 	if not (colony.call("cargo_of", founder) as Dictionary).is_empty():
 		finish()
+		return
+	if copper_mode:
+		await manual_copper_deposit(colony, founder, actor, depot, tile)
 		return
 	var original := int((game.call("surface_ore_info", ORE) as Dictionary).get("remaining", 0))
 	await open_tile(ORE)
@@ -286,3 +293,34 @@ func press_key(code: Key) -> void:
 		event.pressed = down
 		root.push_input(event, true)
 		await process_frame
+
+
+## Controlled cargo only: exercise the real selected-resident order and commit.
+func manual_copper_deposit(colony: Object, id: String, actor: Node2D, depot: String, tile: Vector2i) -> void:
+	var added: Dictionary = colony.call("add_cargo", id, COPPER_INGOT, 2)
+	var held: Dictionary = colony.call("cargo_of", id)
+	if not check(bool(added.get("ok", false)) and COPPER_INGOT in (colony.call("storage_accepted_items", depot) as Array)
+			and int(held.get("count", 0)) == 2 and int(colony.call("storage_total", depot, COPPER_INGOT)) == 0,
+			"selected resident holds two copper ingots for an empty compatible depot"):
+		finish()
+		return
+	await open_tile(tile)
+	if not check(await click_option("store_carried_ore", "Store 2 × ") and str(actor.get("work_source")) == "manual"
+			and str(actor.get("work_building_id")) == depot
+			and colony.call("cargo_of", id) == held and int(colony.call("storage_total", depot, COPPER_INGOT)) == 0,
+			"real right-click dispatches the copper ingots without crediting the depot early"):
+		finish()
+		return
+	game.call("set_simulation_paused", false)
+	for tick in 1100:
+		if int(colony.call("storage_total", depot, COPPER_INGOT)) == 2:
+			break
+		await process_frame
+	game.call("set_simulation_paused", true)
+	var scheduler: Object = game.get("scheduler")
+	check(int(colony.call("storage_total", depot, COPPER_INGOT)) == 2
+		and (colony.call("cargo_of", id) as Dictionary).is_empty()
+		and actor.call("world_tile") == colony.call("building_interact_tile", depot)
+		and str(scheduler.call("owner_of", "pantry:store:" + id)).is_empty(),
+		"the exact copper reaches the original depot and releases the manual claim")
+	finish()
