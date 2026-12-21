@@ -3177,7 +3177,8 @@ func _refresh_work_mouse_controls(resident_names: Dictionary) -> void:
 	var current: int = int(settings.call("profile_priority", profile, job)) if settings != null and not profile.is_empty() else -1
 	for level in _work_mouse_levels.size():
 		var button := _work_mouse_levels[level]
-		button.text = "0" if level == 0 else str(level)
+		# Keep the two easily confused choices explicit on the clickable controls.
+		button.text = "%d %s" % [level, Text.priority_level(level)] if level < 2 else str(level)
 		button.tooltip_text = Text.priority_level(level)
 		button.disabled = profile.is_empty() or _renaming
 		button.set_pressed_no_signal(level == current)
