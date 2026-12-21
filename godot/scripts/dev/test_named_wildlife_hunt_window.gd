@@ -36,11 +36,15 @@ func ck(value: bool, label: String) -> bool:
 	return value
 
 
+func cancel_at_prey_only() -> bool:
+	return OS.get_cmdline_user_args() == PackedStringArray(["--uf-cancel-hunt-from-prey"])
+
+
 func finish() -> void:
 	print("UF_HUNT_STAGE %d" % stage)
 	print("UF_HUNT_FIXTURE positioned=%d prepared=%d count=%d adult=%d visible=%d natural_first=%d natural_through=%d" % [int(positioned), int(prepared), population_count, adult_count, visible_count, natural_first, natural_through])
 	print("UF_HUNT_WINDOW phase=new passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 6 else 1)
+	quit(0 if passed == total and total == (5 if cancel_at_prey_only() else 6) else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -191,7 +195,7 @@ func position_near_natural_prey(actor: Node2D) -> Dictionary:
 
 
 func run() -> void:
-	if OS.get_cmdline_user_args() != PackedStringArray(["--named-hunt"]) \
+	if (OS.get_cmdline_user_args() != PackedStringArray(["--named-hunt"]) and not cancel_at_prey_only()) \
 			or not Guard.exact_native_window("uf-named-hunt") or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
@@ -299,6 +303,18 @@ func run() -> void:
 	var scheduler: Object = game.get("scheduler")
 	if not ck(str(scheduler.call("owner_of", "hunt:" + animal)) == resident \
 			and str(actor.get("work_kind")) == "hunt" and bool(actor.get("has_move_target")), "chosen resident holds exact wildlife reservation and walks"):
+		finish()
+		return
+	if cancel_at_prey_only():
+		await mouse(await screen_site(tile), MOUSE_BUTTON_RIGHT)
+		var cancel := row_index(hud.call("context_menu_actions"), "cancel_hunt_at_prey")
+		if cancel >= 0:
+			await click_row(cancel)
+		ck(cancel >= 0 and str(scheduler.call("owner_of", "hunt:" + animal)).is_empty() \
+			and str(actor.get("work_kind")) != "hunt" and not bool(actor.get("has_move_target")) \
+			and not (game.call("fauna_lookup", animal) as Dictionary).is_empty() \
+			and int(game.call("ground_item_count", tile, Items.ID_FOOD_RAW_MEAT)) == 0,
+			"right click the same visible prey to release the order without touching the animal")
 		finish()
 		return
 	stage = 6
