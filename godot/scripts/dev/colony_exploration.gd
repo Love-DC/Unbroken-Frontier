@@ -9089,8 +9089,9 @@ func _farm_target_from_hit(hit: Dictionary, tile: Vector2i) -> Dictionary:
 		"colonist":
 			# Do not expose an adjacent square through the sprite's forgiving apron.
 			var point: Variant = hit.get("world_pos")
-			return {"sow": marked and bool(hit.get("visible", false)) and point is Vector2
-				and ExplorationScript.world_pos_to_tile(point) == tile}
+			var exact_marked_tile := marked and bool(hit.get("visible", false)) and point is Vector2 \
+				and ExplorationScript.world_pos_to_tile(point) == tile
+			return {"seed_trip": exact_marked_tile, "sow": exact_marked_tile}
 		_:
 			return {}
 
