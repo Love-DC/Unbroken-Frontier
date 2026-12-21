@@ -7574,6 +7574,7 @@ func inspect_target() -> Dictionary:
 			target["state"] = str(record.get("state", ""))
 			var personal_cook := _selected_meal_at(id)
 			target["personal_cook"] = personal_cook
+			target["can_pause_production"] = visible_now and _can_pause_inspected_production(id)
 			target["can_cook_one"] = visible_now and personal_cook.is_empty() and _can_start_inspected_meal(id)
 			target["status"] = building_construction_status(id)
 			target["bill"] = colony.call("build_materials", id)
@@ -16460,6 +16461,22 @@ func command_cook_one_inspected(building_id: String) -> bool:
 	if record.is_empty() or not _building_visible(record):
 		return false
 	return bool(command_set_production(building_id, true, 1).get("ok", false))
+
+
+func _can_pause_inspected_production(id: String) -> bool:
+	return colony != null and not id.is_empty() and is_building_complete(id) \
+		and bool(colony.call("is_production_building", id)) and production_order_enabled(id) \
+		and _selected_meal_at(id).is_empty()
+
+
+func command_pause_inspected_production(id: String) -> bool:
+	if str(_inspect_target.get("kind", "")) != "building" or str(_inspect_target.get("id", "")) != id \
+			or tile_state(_inspect_target.get("tile", Vector2i.ZERO)) != ExplorationScript.VISIBLE \
+			or not _can_pause_inspected_production(id):
+		return false
+	var record: Dictionary = colony.call("get_building", id)
+	return not record.is_empty() and _building_visible(record) \
+		and bool(command_set_production(id, false).get("ok", false))
 
 
 ## Copy `enabled` for the HUD/context-menu code, without a second source of truth.
