@@ -9385,8 +9385,9 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			var ore_deposit := deposit_type in [BuildingTypesScript.TYPE_MINERAL_DEPOT,
 				BuildingTypesScript.TYPE_REINFORCED_STOREHOUSE]
 			var authored_deposit := BuildingTypesScript.is_authored_storage_type(deposit_type)
+			var deposit_notes: Variant = notes if selected_colonist_ids().size() == 1 else null
 			var pantry_deposit := _pantry_deposit_offer(building_id, actor_id, wood_deposit, ore_deposit,
-				authored_deposit)
+				authored_deposit, deposit_notes)
 			if selected_colonist_ids().size() == 1 and not pantry_deposit.is_empty():
 				if not _pantry_deposit_path(pantry_deposit).is_empty():
 					if authored_deposit:
@@ -9397,6 +9398,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					pantry_deposit["label"] = tr("Store %d × %s here (manual)") % [
 						pantry_deposit.count, PlayerTextScript.item_name(pantry_deposit.item)]
 					actions.append(pantry_deposit)
+				elif deposit_type == BuildingTypesScript.TYPE_WOOD_FOOD_BIN:
+					var deposit_actor: Object = _colonist_by_id(actor_id)
+					if deposit_actor != null and not bool(deposit_actor.get("incapacitated")):
+						notes.append(tr("There is no route to that target"))
 			if actor_id == "":
 				notes.append("no colonist selected")
 			elif not is_building_complete(building_id):
@@ -14718,7 +14723,7 @@ func _command_blueprint_hand_delivery(order: Dictionary) -> Dictionary:
 
 # Named deposits share the physical storage ledger without changing automatic policies.
 func _pantry_deposit_offer(building_id: String, actor_id: String, wood: bool = false,
-		ore: bool = false, authored: bool = false) -> Dictionary:
+		ore: bool = false, authored: bool = false, notes: Variant = null) -> Dictionary:
 	if colony == null or actor_id.is_empty() or not bool(colony.call("is_alive", actor_id)):
 		return {}
 	var record: Dictionary = colony.call("get_building", building_id)
@@ -14748,6 +14753,9 @@ func _pantry_deposit_offer(building_id: String, actor_id: String, wood: bool = f
 	var gate: Dictionary = colony.call("can_accept_storage", building_id, item, carried)
 	var count := int(gate.get("accepted", 0))
 	if not bool(gate.get("ok", false)) or count <= 0:
+		if notes is Array and type_id == BuildingTypesScript.TYPE_WOOD_FOOD_BIN \
+				and int(colony.call("storage_remaining", building_id)) == 0:
+			notes.append(tr("Food bin is full. Free space or choose another food bin."))
 		return {}
 	var offer := {"building_id": building_id, "actor_id": actor_id, "item": item,
 		"cargo_id": cargo_id, "carried": carried, "count": count}

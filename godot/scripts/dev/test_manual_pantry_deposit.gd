@@ -115,7 +115,9 @@ func check_interruptions(world: Node, actor: Node, c: Object, id: String, site: 
 	if not check(bool(fill.get("ok")) and int(c.call("storage_remaining", id)) == 0, "controlled full pantry"):
 		return
 	var full := await open_context(world, site)
-	if not check(not has_action(full, COMMAND) and not bool(world.call("execute_context_action", COMMAND).get("ok")) \
+	if not check(not has_action(full, COMMAND) \
+			and world.tr("Food bin is full. Free space or choose another food bin.") in (full.get("notes", []) as Array) \
+			and not bool(world.call("execute_context_action", COMMAND).get("ok")) \
 			and int(c.call("cargo_of", CARRIER).get("count", 0)) == 1, "full pantry refuses without losing cargo"):
 		return
 	var anchor: Vector2i = actor.call("world_tile")
