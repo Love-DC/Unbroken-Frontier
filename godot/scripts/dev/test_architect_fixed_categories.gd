@@ -6,6 +6,7 @@ const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 var game: Node
 var hud: Node
 var total := 0
+var narrow_label_probe := false
 var passed := 0
 
 func _initialize() -> void:
@@ -56,7 +57,8 @@ func check(ok: bool, label: String) -> bool:
 	return ok
 
 func finish() -> void:
-	print("UF_ARCHITECT_FIXED_CATEGORIES passed=%d total=%d" % [passed, total])
+	var marker := "UF_ARCHITECT_NARROW_LABEL" if narrow_label_probe else "UF_ARCHITECT_FIXED_CATEGORIES"
+	print("%s passed=%d total=%d" % [marker, passed, total])
 	quit(0 if total == 6 and passed == total else 1)
 
 func visible_button(name: String) -> Button:
@@ -71,6 +73,7 @@ func click_named(name: String) -> bool:
 	return true
 
 func run() -> void:
+	narrow_label_probe = "--uf-architect-narrow-label" in OS.get_cmdline_user_args()
 	if not exact_native_window("uf-architect-fixed") \
 			or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
@@ -95,7 +98,7 @@ func run() -> void:
 		finish()
 		return
 	hud = game.get_node("HUD")
-	TranslationServer.set_locale("en")
+	TranslationServer.set_locale("zh_CN" if narrow_label_probe else "en")
 	await frames(55)
 	if bool(hud.call("guide_visible")):
 		if not await click_named("GuideStartButton"):
@@ -110,6 +113,10 @@ func run() -> void:
 	var tabs := panel.find_child("Categories", true, false) as HFlowContainer if panel != null else null
 	if not check(scroll != null and tabs != null and scroll.is_visible_in_tree() and tabs.is_visible_in_tree()
 			and not scroll.is_ancestor_of(tabs), "category tabs are outside the building-list scroll"):
+		finish()
+		return
+	if narrow_label_probe:
+		await check_narrow_label(scroll)
 		finish()
 		return
 	var zones := tabs.get_node_or_null("Category_zones") as Button
@@ -163,6 +170,36 @@ func run() -> void:
 	await frames(12)
 	check(not tabs.is_visible_in_tree(), "real stockpile tool click closes category tabs")
 	finish()
+
+func check_narrow_label(scroll: ScrollContainer) -> void:
+	var status: Dictionary = game.call("architect_status")
+	var chosen: Dictionary = status.get("selected", {})
+	var type_id := str(chosen.get("type_id", ""))
+	var row := visible_button("Building_" + type_id)
+	if not check(DisplayServer.window_get_size() == Vector2i(900, 600)
+			and TranslationServer.get_locale() == "zh_CN" and row != null and not type_id.is_empty(),
+			"chosen building row exists in the compact Chinese Build menu"):
+		return
+	var clip := scroll.get_global_rect().intersection(root.get_visible_rect())
+	var row_rect := row.get_global_rect()
+	if not check(row.clip_text and row.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS
+			and clip.encloses(row_rect), "ellipsis-enabled row fits entirely inside the scroll viewport"):
+		return
+	var center := row_rect.get_center()
+	await motion(center, center)
+	await frames(2)
+	var hover := root.gui_get_hovered_control()
+	var cost := str(chosen.get("cost", ""))
+	if not check((hover == row or (hover != null and row.is_ancestor_of(hover)))
+			and not cost.is_empty() and row.get_tooltip() == row.text and row.get_tooltip().contains(cost),
+			"hovered row offers untruncated building title and material cost"):
+		return
+	await click(center)
+	await frames(4)
+	var after: Dictionary = game.call("architect_status")
+	check(str(after.get("state", "")) != "menu" and str(after.get("type_id", "")) == type_id,
+		"real click selects the same building type for placement")
+
 
 static func exact_native_window(prefix: String) -> bool:
 	if OS.get_name() != "Windows":
