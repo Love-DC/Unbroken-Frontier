@@ -212,6 +212,15 @@ function Write-PreventiveReserveDiagnostic([string]$Reason, [string]$OutLog) {
         }
     )
     if ($causes.Count -eq 1) { Write-Output $causes[0] }
+    $depositCauses = @(
+        foreach ($cause in @('deposit_target','deposit_offer')) {
+            $known = 'UF_PREVENTIVE_DIAG phase=7 result={0}' -f $cause
+            foreach ($line in $lines) {
+                if ($line -ceq $known) { $known }
+            }
+        }
+    )
+    if ($depositCauses.Count -eq 1) { Write-Output $depositCauses[0] }
     for ($i = 0; $i -lt $labels.Count; $i++) {
         $pass = 'NAMED_BERRY_RESCUE PASS ' + $labels[$i]
         $failed = 'NAMED_BERRY_RESCUE FAIL ' + $labels[$i]
