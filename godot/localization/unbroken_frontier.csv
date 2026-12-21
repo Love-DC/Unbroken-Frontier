@@ -1007,3 +1007,4 @@ Remove this resident’s last queued move,Remove this resident’s last queued m
 Stop this recovery rest,Stop this recovery rest,停止本次卧床恢复,停止本次臥床恢復,Arrêter cette récupération au lit
 No open spot near that destination,No open spot near that destination,目标附近没有空位,目標附近沒有空位,Aucune place libre près de cette destination
 That destination is already queued,That destination is already queued,该目的地已在队列中,該目的地已在佇列中,Cette destination est déjà en attente
+Residents cannot walk here. Mark a nearby walkable tile for the stockpile.,Residents cannot walk here. Mark a nearby walkable tile for the stockpile.,居民不能走到这一格。请在附近可通行的地面划储存区。,居民不能走到這一格。請在附近可通行的地面劃儲存區。,Les résidents ne peuvent pas marcher ici. Marquez une case accessible à proximité.

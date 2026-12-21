@@ -16,6 +16,7 @@ var capacity_race_probe := false
 var priority_probe := false
 var priority_edges_probe := false
 var farm_overlap_probe := false
+var terrain_rejection_probe := false
 var building_overlap_probe := false
 var occupied_rejection_probe := false
 
@@ -77,6 +78,9 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_STOCKPILE_ZONE passed=%d total=%d" % [passed, total])
+	if terrain_rejection_probe:
+		quit(0 if passed == total and total == 4 else 1)
+		return
 	if occupied_rejection_probe:
 		quit(0 if passed == total and total == 16 else 1)
 		return
@@ -113,18 +117,21 @@ func run() -> void:
 	capacity_race_probe = "--capacity-race" in OS.get_cmdline_user_args()
 	priority_probe = "--priority" in OS.get_cmdline_user_args()
 	priority_edges_probe = "--priority-edges" in OS.get_cmdline_user_args()
+	terrain_rejection_probe = "--uf-stockpile-terrain-rejection" in OS.get_cmdline_user_args()
 	farm_overlap_probe = "--farm-overlap" in OS.get_cmdline_user_args()
 	occupied_rejection_probe = "--occupied-rejection" in OS.get_cmdline_user_args()
 	building_overlap_probe = occupied_rejection_probe or "--building-overlap" in OS.get_cmdline_user_args()
 	read_only = blocked_route_probe or dispatch_rules_probe or capacity_race_probe or "--read" in OS.get_cmdline_user_args()
-	if DisplayServer.get_name() != "X11" or Guard.exact_home("uf-stockpile-zone.") == "" \
+	var usable_window: bool = Guard.exact_native_window("uf-stockpile-zone") if terrain_rejection_probe \
+		else DisplayServer.get_name() == "X11" and Guard.exact_home("uf-stockpile-zone.") != ""
+	if not usable_window \
 			or DirAccess.dir_exists_absolute("user://saves") != read_only:
 		quit(2)
 		return
 	if change_scene_to_file(MENU) != OK:
 		finish()
 		return
-	await frames(20)
+	await frames(30 if terrain_rejection_probe else 20)
 	if read_only:
 		if not await menu_button("NewGameButton"):
 			finish()
@@ -150,12 +157,16 @@ func run() -> void:
 		finish()
 		return
 	hud = game.get_node("HUD")
-	TranslationServer.set_locale("en")
+	TranslationServer.set_locale("zh_CN" if terrain_rejection_probe else "en")
 	game.call("set_simulation_paused", true)
 	await frames(115)
 	hud.call("dismiss_guide")
 	var settings: Object = game.get("work_settings")
 	var colony: Object = game.call("colony_object")
+	if terrain_rejection_probe:
+		await test_terrain_rejection(settings)
+		finish()
+		return
 	if read_only:
 		var f := FileAccess.open("user://stockpile-test-witness.json", FileAccess.READ)
 		var witness: Dictionary = JSON.parse_string(f.get_as_text()) if f != null else {}
@@ -533,6 +544,42 @@ func choose_tool(name: String) -> bool:
 			return true
 		await process_frame
 	return false
+
+func test_terrain_rejection(settings: Object) -> void:
+	var blocked := Vector2i(32767, 32767)
+	var open := blocked
+	var fog: Object = game.get("fog")
+	for key in fog.state.visible_keys():
+		var tile := World.tile_from_key(key)
+		if not (game.call("building_at", tile) as Dictionary).is_empty() or settings.farm_marks.has(tile):
+			continue
+		if bool(game.call("is_tile_walkable", tile)):
+			open = tile
+		else:
+			blocked = tile
+		if blocked.x != 32767 and open.x != 32767:
+			break
+	if not check(blocked.x != 32767 and open.x != 32767 and settings.stockpile_tiles.is_empty(),
+			"natural visible terrain includes a walkable cell and an unwalkable cell"):
+		return
+	game.call("debug_move_camera", World.tile_center_world(blocked))
+	await frames(8)
+	if not await choose_tool("MarkStockpile"):
+		return
+	await drag_tile(blocked)
+	var expected := tr("Residents cannot walk here. Mark a nearby walkable tile for the stockpile.")
+	var hint := hud.find_child("HintLine", true, false) as Label
+	if not check(settings.stockpile_tiles.is_empty() and hint != null and hint.is_visible_in_tree()
+			and hint.text == expected, "visible unwalkable terrain rejects with a localized corrective hint"):
+		return
+	game.call("debug_move_camera", World.tile_center_world(open))
+	await frames(8)
+	if not await choose_tool("MarkStockpile"):
+		return
+	await drag_tile(open)
+	check(settings.stockpile_tiles.size() == 1 and settings.stockpile_tiles.has(open),
+		"the real tool still designates eligible visible ground")
+
 
 func drag_tile(tile: Vector2i, other: Vector2i = Vector2i(32767, 32767)) -> void:
 	var at := point(World.tile_center_world(tile))
