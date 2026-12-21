@@ -647,7 +647,7 @@ func _bind_initial_session() -> void:
 	_session = WorldSaveScript.new(slot)
 	_session_slot = slot
 	if launch.get("intent") == "new":
-		var configured: Dictionary = _session.call("configure_new_world_mods", launch.enabled)
+		var configured: Dictionary = _session.call("configure_new_world_mods", launch.enabled, launch.snapshot)
 		if not bool(configured.get("ok", false)):
 			_enter_load_failure(str(configured.get("error", "could not configure new world MODs")))
 			return
