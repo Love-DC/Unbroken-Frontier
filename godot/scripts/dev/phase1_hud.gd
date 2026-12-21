@@ -24,12 +24,13 @@ func _process(_delta: float) -> void:
 	if not _enabled or _label == null:
 		return
 	var stats: Dictionary = _streamer.get_debug_stats() if _streamer != null and _streamer.has_method("get_debug_stats") else {}
+	var fps: float = Engine.get_frames_per_second()
 	_label.text = (
 		"Unbroken Frontier - Phase 1\n"
 		+ "Seed: %s   Camera chunk: %s\n" % [str(stats.get("seed", "?")), str(stats.get("camera_chunk", "?"))]
 		+ "Active: %s   Cached: %s   Pending: %s\n" % [str(stats.get("active_chunks", 0)), str(stats.get("cached_chunks", 0)), str(stats.get("pending_chunks", 0))]
 		+ "Backend: %s\n" % str(ProjectSettings.get_setting("uf/ecs/backend", "vecs"))
-		+ "FPS: %d   Frame: %.2f ms\n" % [Engine.get_frames_per_second(), 1000.0 / maxf(float(Engine.get_frames_per_second()), 1.0)]
+		+ "FPS: %d   Frame: %.2f ms\n" % [fps, 1000.0 / maxf(fps, 1.0)]
 		+ "Gen: %d   Load: %d   Unload: %d\n" % [int(stats.get("generated", 0)), int(stats.get("loaded", 0)), int(stats.get("unloaded", 0))]
 		+ "Last gen: %.2f ms   Tile ops: %d\n" % [float(stats.get("last_gen_ms", 0.0)), int(stats.get("tile_ops_last_frame", 0))]
 	)
