@@ -9,6 +9,7 @@ const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 var game: Node
 var hud: Node
 var total := 0
+var cancel_active_mode := false
 var passed := 0
 
 
@@ -31,7 +32,7 @@ func ck(value: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_RECOVERY_BED_ORDER passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 8 else 1)
+	quit(0 if passed == total and total == (9 if cancel_active_mode else 8) else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -144,7 +145,8 @@ func choose_recovery(tile: Vector2i) -> bool:
 
 
 func run() -> void:
-	if OS.get_cmdline_user_args() != PackedStringArray(["--uf-recovery-bed-order"]) \
+	cancel_active_mode = OS.get_cmdline_user_args() == PackedStringArray(["--uf-cancel-active-recovery"])
+	if not cancel_active_mode and OS.get_cmdline_user_args() != PackedStringArray(["--uf-recovery-bed-order"]) \
 			or not exact_window() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
@@ -291,6 +293,19 @@ func run() -> void:
 	if not await choose_recovery(goal):
 		finish()
 		return
+	if cancel_active_mode:
+		rows = await menu_at(goal)
+		var cancel_row := row_index(rows, "cancel_chosen_bed")
+		if cancel_row >= 0:
+			await click_row(cancel_row)
+		if not ck(cancel_row >= 0 and not bool(actor.get("is_resting")) \
+				and not actor.has_meta("selected_recovery_bed") and actor.call("world_tile") == goal, \
+				"actual right-click stops only the selected recovery order without moving"):
+			finish()
+			return
+		if not await choose_recovery(goal):
+			finish()
+			return
 	var active: bool = bool(actor.get("is_resting")) and str(actor.get("work_source")) == "chosen_recovery_bed_rest"
 	var before_move_hp: float = colony.call("health_value", id)
 	var moved := false
