@@ -130,7 +130,7 @@ func _on_save_return_button_pressed() -> void:
 	save_return_status.hide()
 	# Reuse the same synchronous atomic save as F5. Only a confirmed commit
 	# permits the scene transition; a refusal leaves the popup and world open.
-	var result: Dictionary = world.call("player_save")
+	var result: Dictionary = world.call("player_save", false)
 	if bool(result.get("ok", false)):
 		_load_scene(target)
 		return
