@@ -1007,3 +1007,4 @@ Remove this resident’s last queued move,Remove this resident’s last queued m
 Stop this recovery rest,Stop this recovery rest,停止本次卧床恢复,停止本次臥床恢復,Arrêter cette récupération au lit
 No open spot near that destination,No open spot near that destination,目标附近没有空位,目標附近沒有空位,Aucune place libre près de cette destination
 That destination is already queued,That destination is already queued,该目的地已在队列中,該目的地已在佇列中,Cette destination est déjà en attente
+Could not prepare modified chunks to save. Your colony is still open. Try saving again.,Could not prepare modified chunks to save. Your colony is still open. Try saving again.,已修改的区块未能准备保存。当前殖民地仍打开，请重试保存。,已修改的區塊未能準備儲存。當前殖民地仍開啟，請重試儲存。,Impossible de préparer les zones modifiées. Votre colonie reste ouverte. Réessayez de sauvegarder.
