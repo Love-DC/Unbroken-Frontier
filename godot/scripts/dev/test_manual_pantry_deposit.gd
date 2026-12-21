@@ -116,7 +116,7 @@ func check_interruptions(world: Node, actor: Node, c: Object, id: String, site: 
 		return
 	var full := await open_context(world, site)
 	if not check(not has_action(full, COMMAND) \
-			and "Food bin is full. Free space or choose another food bin." in (full.get("notes", []) as Array) \
+			and world.tr("Food bin is full. Free space or choose another food bin.") in (full.get("notes", []) as Array) \
 			and not bool(world.call("execute_context_action", COMMAND).get("ok")) \
 			and int(c.call("cargo_of", CARRIER).get("count", 0)) == 1, "full pantry refuses without losing cargo"):
 		return
