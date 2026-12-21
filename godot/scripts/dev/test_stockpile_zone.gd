@@ -374,7 +374,7 @@ func run() -> void:
 				finish()
 				return
 			await drag_tile(zone)
-			var cleared := not settings.stockpile_tiles.has(zone)
+			var cleared: bool = not settings.stockpile_tiles.has(zone)
 			if not await choose_tool("MarkStockpile"):
 				finish()
 				return
