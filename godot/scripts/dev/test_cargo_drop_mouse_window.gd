@@ -68,7 +68,7 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_CARGO_DROP_MOUSE passed=%d total=%d" % [passed, total])
-	quit(0 if total == 7 and passed == total else 1)
+	quit(0 if total == 8 and passed == total else 1)
 
 
 func exact_home() -> bool:
