@@ -58,3 +58,9 @@
 | `colony_exploration.gd` | 37 | UI/存档/迷雾依赖留在接线侧，不随玩法代码迁入领域模块 |
 
 共 **86** 次字面路径引用。控制器现有接线：`fog_controller.gd:16`、`world_save.gd:22`、`player_text.gd:67`、`player_locale.gd:68`、`berry_orders.gd:412`。规则样例实跑 **4/4**：允许 work_settings；拒绝领域直接依赖 Fog、UI 或 WorldSave。这不是运行时契约测试，扫不到动态加载、全局类名引用和回调传入的对象；也没有宣布整个仓库无耦合。生产实现、Godot 行为测试、同新档验收均未开始，不进入批次 1。
+
+## 复用验收入口，不重写夹具
+
+- `godot/scripts/dev/production_driver.gd:971–1004` 的 `storehouse` 模式已编写“原仓供料→工坊产出→搬回原仓”的断言（夹具注入原料，不验证右键、不验证独立冷读）。入口：`godot --path godot res://scenes/dev/production_test.tscn -- --uf-production-mode=storehouse`，使用隔离的新 `user://`。
+- `test_wood_storage_intake.gd:167–183` 已有原生界面和账本序列化断言；`test_single_named_plank_window.gd:209–271` 已有真正右键、缺料、扣料和产出断言。本轮仅核对用例，未运行 Godot。
+- 实施时只缺一个同新档串联用例：以数据定义的新兼容料完成真实右键入仓，从该唯一原料仓扣料，产出搬回同仓，退出进程后重读同槽并比对数量。不能把几个不同夹具拼起来当通过。
