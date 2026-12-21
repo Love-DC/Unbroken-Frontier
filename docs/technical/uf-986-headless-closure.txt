@@ -1,0 +1,81 @@
+# UF #986 | Private headless closure
+Candidate = 63cbe412f0f520be01b09f46f7e6dda1ec4aaa65
+Ordinary test harness = 01767d313300fd0d90c042ef944f131a367969c8
+Official Linux Godot 4.7.2 stable release zip SHA256 = cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4
+
+Reconstruct these exact source files from the private repository, verifying each with git hash-object. No generated editor cache, test saves, or credentials are required. Create a private disposable XDG_DATA_HOME / XDG_CONFIG_HOME / XDG_CACHE_HOME. Minimal project.godot needs config_version=5 and renderer GL compatibility (config/name can be arbitrary). Import: godot --headless --editor --path godot --import. Reject Parse/Script/Engine errors, even with exit 0.
+
+Ordinary single-process real save verified: copy scripts/dev/uf_986_real_joint.gd from the separate evidence commit, run godot --headless --path godot --script res://scripts/dev/uf_986_real_joint.gd -- --uf-986-real-joint. 3 checks passed as documented in #986; no need to repeat.
+
+Outstanding scoped controller test: godot --headless --path godot --script res://scripts/dev/test_unbounded_stage_once.gd -- --uf-unbounded-stage-once. Require exit 0, no errors, and UF_STAGE_ONCE refusal=1 retry=1 invalid=1 empty=1 finite=1 no_legacy=1. Existing deliberate session/streamer doubles prove write method invocation behavior only; not actual disk bytes or a natural UI refusal. Not run as of this record; the temporary cloud filesystem reset. No #992 coverage.
+
+008b2430768a09be42741c912c2f88eea9ca37ad  godot/scripts/world/fauna_ecology.gd
+00d9f953eb9abc73970da55507af9b0516ab1872  godot/scripts/ui/player_locale.gd
+025c51d93a21ec1b223b7c0d05255ebba39852bc  godot/scripts/world/plant_ecology.gd
+030044cf5a26543561eb2cd07c8b6fc96be0ea88  godot/scripts/world/underground_geology.gd
+13d2a44d9f02788ab4c18a1850bb4d0ef6abc48f  godot/scripts/world/health_config.gd
+154cd141c8bbfa2890e0736b2289548064cabfc8  godot/scripts/rules/builtin_items.gd
+17a55685e2b9f9a506ab4ce208ef7936ee417c0c  godot/scripts/world/recipe_types.gd
+1b174b6d5d417c6d59c453a3db2eb61f32097b21  godot/scripts/world/chunk_coords.gd
+1e006b5a4135207bef132382c96cc428595dfc4e  godot/scripts/world/world_chunk_bounds.gd
+24c118ff883ac1bcdb7f6804c321300f9b68928d  godot/scripts/rules/world_launch.gd
+29f37d322c140dea1cdda1cd164c0bd2999ef938  godot/scripts/world/tree_types.gd
+2ad5e73b548c6654b2c04f07268a81f0e4bca570  godot/scripts/world/tree_history_view.gd
+2aefd4dea04a67e49b2ca227cce2789582636352  godot/scripts/world/work_scheduler.gd
+2bee5e961501659b680a3306f7703fe9d3713a40  godot/scripts/world/chunk_streamer.gd
+2fd1367b7cc09279492aaa572a0692c887ce29c7  godot/scripts/world/exploration_state.gd
+34ebefcd93c77c461ae93578e1ded1192b57dff1  godot/scripts/world/underground_view.gd
+3501a7de6f7d3dcf9a1e21334a0e4f8dbb81c59c  godot/addons/maaacks_game_template/base/nodes/config/player_config.gd
+380ad6454233c8d81d96c0865dc9cbb4c10107e9  godot/scripts/rules/fauna_extension.gd
+3f3d8164db1f0029b93d65d26571c102b4c8f45f  godot/scripts/rules/building_extension.gd
+451c8523ceed41f711a06c2ea3190e9d6207b801  godot/scripts/world/tree_ecology.gd
+453ab9440fca297fea6f4287a0f41f4f407655cf  godot/scripts/world/item_types.gd
+4965490a398ab74624bca428e75821d6b3ab58af  godot/scripts/mods/fog_of_war.gd
+4b48a24786067c5c36d32d650fbc017f9a664a69  godot/scripts/world/blueprint_preview.gd
+4b841ba8b44b0fe7d81b75e73eb436467a72bb11  godot/scripts/world/chunk_generator.gd
+4bfa2794604d773ab99eb7d8120253d4567c0c1b  godot/scripts/world/manual_storage_intake.gd
+522c51204c4825297da72883da439cdca31bd252  godot/scripts/world/frontier_threats.gd
+53b6c884663dbca5d95917c99170cba0334ec37e  godot/scripts/rules/plant_extension.gd
+56b3439d1215850c253d35671e0925272821571c  godot/scripts/rules/recipe_extension.gd
+5bdb372a000e221fe2cfc66e3d9044658ab78f93  godot/scripts/ui/berry_orders.gd
+5e52036999b50d81213b941677425d7a0f5c9eaa  godot/scripts/world/work_settings.gd
+5e76df245c0412e71538a02d567c80456d974570  godot/mods/uf.finite_world/manifest.json
+657d72d6704ab026081f0ea3d7cfebe5a7c4fa55  godot/scripts/world/navigation_service.gd
+667941c2c330d63cc8f89c489d87e2588bb6612c  godot/scripts/world/surface_ore.gd
+685dae5cb6aae24e130e7ad84191d0edf63b7ecb  godot/scripts/world/research_tree.gd
+6ce1862c8198333d4c0a476640b0e1644e76e1b0  godot/scripts/world/underground_ledger.gd
+6ea1ae5a0cf2851130c6faa090c25c4f013c3a06  godot/scripts/world/power_grid.gd
+7051e971134356f29c45f4799bf4ab88c29c13b3  godot/mods/uf.fog_of_war/manifest.json
+71a1113722b36a714d4bd12e03c6604bcb71a968  godot/scripts/world/walkability.gd
+7a18938e8b6eb819531b2b274ec0a72e5728264b  godot/scripts/world/fauna_types.gd
+7cb26ff60f60b3d1d9b7486cc7ce269dcf8b82b8  godot/scripts/rules/official_mods.gd
+7edde57b95bbd190003b3044fe47a87e3f75ebfc  godot/scripts/world/chunk_job.gd
+89f866d1609e752552805b40296a0e11a37b6669  godot/scripts/world/frontier_threat_runtime.gd
+8e18737819e6f49d11693569a8cfba0ba473461e  godot/scripts/world/plant_history_archive_source.gd
+936ca3e485a4f380ad45f9ae065ddd9d2d189c30  godot/scripts/world/building_types.gd
+984d4515fe563e44e7026c101f4978aa56e9a154  godot/scripts/rules/item_definition.gd
+9983fcaef501eac900ba9c28a473d78e1f80c104  godot/scripts/world/population_roster.gd
+99a87662eece477120fea910488aa3fe783d3379  godot/scripts/rules/official_mod_save.gd
+a73e6464b23d16d13888082dd1c5ccd2222eb0f5  godot/scripts/world/architect_menu.gd
+a7e80a54a3d6923ab574c2e9c490be78c1b6824b  godot/mods/uf.corruption/manifest.json
+b460949ce5b3805e68910aed51b142e0754a0021  godot/scripts/world/colony_state.gd
+b47f0fc490e35f13d177e4a00238e80dfe4d45b5  godot/scripts/world/world_bounds_save.gd
+b6bc0f6fcda6ffb1ee8e67bb608113ec2c541d93  godot/scripts/world/production_input.gd
+b7e54db2e77a5c03e56c6c7b6c716fe8a6efc3c5  godot/scripts/world/plant_history_view.gd
+b9f20b11eb256f7396030a32c61d334cc4c1acfb  godot/scripts/rules/module_catalog.gd
+baa4fd2414cfe16b436be5c54533a5bd2d2b5c67  godot/mods/uf.batch_wood_haul/manifest.json
+bb632e69236085528084bea50b4cfb96ed765fde  godot/scripts/rules/active_content.gd
+bdad583f916a78f313d5a0c03b206c007c5270ca  godot/scripts/dev/colony_exploration.gd
+c69d9ea0c442334205d2de3d59b5128051e0b646  godot/data/builtin_items.json
+c753ced37abe980da4224f5ec987673011983f32  godot/scripts/world/simulation_clock.gd
+ce0623ef598bc15f7f513512590e32777c869a34  godot/scripts/world/architect_mode.gd
+d675566835a2e1147c811af3950d6d2a3391bdb9  godot/scripts/ui/player_text.gd
+d718e0d1048c3199610bd052e8809762367df456  godot/scripts/world/rest_config.gd
+d89d76cf8a71e122a8ae32484d2325f1e9bf61ff  godot/scripts/dev/test_unbounded_stage_once.gd
+e3a9b4064445f49be87e64bd1037ef6e92366adb  godot/scripts/world/actor_location_adoption.gd
+e4ad4f88e0eb439290f861f1d9f43857e3e0031c  godot/scripts/world/plant_types.gd
+ebccac1799c761614f733bc0c2a1a2f6206a1a4d  godot/scripts/world/fog_controller.gd
+f473945e886cb6682186a6abca37d872b0707104  godot/scripts/world/world_save.gd
+f557d657a675e097c07ea589a0c8c88b4f46a122  godot/scripts/world/food_config.gd
+fa378eb6ad639a688a2e6f6622ecd017037b2c3c  godot/scripts/world/chunk_data.gd
+fbbfd88bcdc1381bc82e61e20b17035733022e01  godot/scripts/world/frontier_threat_view.gd
