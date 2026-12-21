@@ -41,6 +41,7 @@ const WorkSchedulerScript = preload("res://scripts/world/work_scheduler.gd")
 const ArchitectModeScript = preload("res://scripts/world/architect_mode.gd")
 const BlueprintPreviewScript = preload("res://scripts/world/blueprint_preview.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
+const MaterialDemand := preload("res://scripts/world/material_demand.gd")
 const ProductionInput := preload("res://scripts/world/production_input.gd")
 const RecipeTypesScript = preload("res://scripts/world/recipe_types.gd")
 const FoodConfigScript = preload("res://scripts/world/food_config.gd")
@@ -3890,7 +3891,8 @@ func _dispatch_pass() -> void:
 		if not _is_busy(str(id)):
 			_ranking_incomplete.erase(str(id))
 
-	var candidates: Array = _work_candidates(ids)
+	var demand := _material_demand()
+	var candidates: Array = _work_candidates(ids, demand)
 	if candidates.is_empty():
 		# A colonist that is already working has no reason to be told there is
 		# nothing to do: the candidate list only holds *free* targets, so the
@@ -3942,10 +3944,13 @@ func _dispatch_pass() -> void:
 		# Issue #18: rank by priority first, then by the cost the navigation
 		# service actually returned. The measurement is charged to this pass's
 		# shared path budget, so comparing candidates can never fan out.
-		var measured: Array = _measure_candidates(colonist, str(id), ranked, pass_budget)
+		var measured: Array = _measure_candidates(colonist, str(id), ranked, pass_budget, demand)
 		var assigned: bool = false
 		for sample in measured:
 			if _assign_work(colonist, str(id), sample as Dictionary):
+				var trip: Dictionary = _auto_assignments[id]
+				if trip.has("delivery"):
+					demand.include_delivery(trip.delivery)
 				assigned = true
 				break
 		if assigned:
@@ -3971,7 +3976,7 @@ func _dispatch_pass() -> void:
 ## assignment and the next pass while the colonist is busy, and every candidate
 ## that could not be measured simply has no sample: nothing gets a made-up cost.
 func _measure_candidates(colonist: Object, colonist_id: String, ranked: Array,
-		pass_budget: Dictionary) -> Array:
+		pass_budget: Dictionary, demand: MaterialDemand = null) -> Array:
 	var measured: Array = []
 	var calls_left: int = WORK_MAX_PATH_ATTEMPTS
 	var best_priority: int = -1
@@ -3989,8 +3994,23 @@ func _measure_candidates(colonist: Object, colonist_id: String, ranked: Array,
 		# MVP-03-B: a deliver target only exists for the colonist carrying the
 		# item, and a pickup target is useless to one whose hands are full. Both
 		# are filtered here, before any path search is charged.
-		if str(entry.get("carrier", "")) != "" and str(entry.get("carrier", "")) != colonist_id:
-			continue
+		var carrier := str(entry.get("carrier", ""))
+		if carrier != "" and carrier != colonist_id:
+			# A previous worker accepted another job in this pass. A complete
+			# batch can use another eligible carrier, never a partial top-up.
+			if demand == null or entry.get("work_kind") != "produce" or not _is_busy(carrier):
+				continue
+			var held := demand.cargo(colonist_id)
+			if held.get("item_type_id") != entry.item or int(held.count) < int(entry.required):
+				continue
+			entry = entry.duplicate()
+			entry.carrier = colonist_id
+		if demand != null and key.begins_with("haul:"):
+			var remaining := demand.uncovered(entry.building, entry.item)
+			if remaining <= 0:
+				continue
+			entry = entry.duplicate()
+			entry.count = mini(remaining, int(entry.count))
 		if bool(entry.get("needs_empty_cargo", false)) and _carried_count(colonist_id) > 0:
 			continue
 		# Another worker may have taken the last unit earlier in this pass.
@@ -4351,7 +4371,7 @@ func _prefer_ground_blueprint_destination(candidate: Dictionary, pile: Vector2i,
 	if marked.is_empty() or marked == str(candidate.building) or tile_state(pile) != ExplorationScript.VISIBLE:
 		return {}
 	var item := str(candidate.item)
-	var needed := int(colony.call("missing_materials", marked).get(item, 0))
+	var needed := _material_demand().uncovered(marked, item)
 	var key := "haul:%s:pickup:%s" % [marked, item]
 	if needed <= 0 or int(_failed_targets.get(key, 0)) >= MAX_TARGET_FAILURES \
 			or str(scheduler.call("owner_of", key)) != "":
@@ -4421,10 +4441,16 @@ func _is_busy(colonist_id: String) -> bool:
 		or bool(colonist.get("has_move_target")) or bool(colonist.get("has_work_target"))
 
 
+func _material_demand(exclude: String = "", hand_delivery: bool = false) -> MaterialDemand:
+	return MaterialDemand.new(colony, _auto_assignments, _manual_blueprint_deliveries, exclude, hand_delivery)
+
+
 ## Build the bounded candidate list for this pass. Mining candidates come from
 ## ExplorationState's remember-only ore index, so a tile the colony never saw
 ## cannot become a work target; the live chunk is never consulted here.
-func _work_candidates(ids: Array) -> Array:
+func _work_candidates(ids: Array, demand: MaterialDemand = null) -> Array:
+	if demand == null:
+		demand = _material_demand()
 	var any_mining: bool = false
 	var any_research: bool = false
 	var any_chopping: bool = false
@@ -4458,11 +4484,11 @@ func _work_candidates(ids: Array) -> Array:
 	if any_chopping:
 		out.append_array(_tree_candidates())
 	if any_hauling:
-		out.append_array(_haul_candidates(ids))
+		out.append_array(_haul_candidates(ids, demand))
 	if any_construction:
-		out.append_array(_construction_candidates())
+		out.append_array(_construction_candidates(demand))
 	if any_production:
-		out.append_array(_production_candidates(ids))
+		out.append_array(_production_candidates(ids, "", false, demand))
 	return out
 
 
@@ -4473,30 +4499,32 @@ func _work_candidates(ids: Array) -> Array:
 ##
 ## One key per site (`build:<id>`), so two colonists cannot advance the same
 ## clock in the same pass; the scheduler's claim is what serialises them.
-func _construction_candidates() -> Array:
+func _construction_candidates(demand: MaterialDemand = null) -> Array:
 	var out: Array = []
 	if colony == null:
 		return out
+	if demand == null:
+		demand = _material_demand()
 	var preferred := str(colony.call("preferred_construction_site"))
-	var first := _construction_candidate(preferred, 0)
+	var first := _construction_candidate(preferred, 0, demand)
 	if not first.is_empty():
 		out.append(first)
-	var sites := blueprint_ids()
+	var sites := demand.sites()
 	for offset in sites.size():
 		if out.size() >= MAX_BUILD_CANDIDATES:
 			break
 		var site: String = sites[(_dispatch_passes + offset) % sites.size()]
 		if not first.is_empty() and site == preferred:
 			continue
-		var row := _construction_candidate(site, offset + int(not first.is_empty()))
+		var row := _construction_candidate(site, offset + int(not first.is_empty()), demand)
 		if not row.is_empty():
 			out.append(row)
 	return out
 
 
-func _construction_candidate(site: String, order: int) -> Dictionary:
+func _construction_candidate(site: String, order: int, demand: MaterialDemand) -> Dictionary:
 	if site.is_empty() or bool(colony.call("blueprint_auto_dispatch_paused", site)) \
-			or not bool(colony.call("is_supplied", site)):
+			or not demand.missing(site).is_empty():
 		return {}
 	var key := "build:" + site
 	if int(_failed_targets.get(key, 0)) >= MAX_TARGET_FAILURES or str(scheduler.call("owner_of", key)) != "":
@@ -4624,7 +4652,7 @@ func _automatic_storage_space(storage: String, item: String) -> int:
 ## Splitting the trip in two is what makes the whole thing survive an interrupted
 ## work cycle: the carried stack lives in ColonyState, so a cancelled haul leaves
 ## the logs on the colonist instead of dropping them on the ground.
-func _haul_candidates(ids: Array) -> Array:
+func _haul_candidates(ids: Array, demand: MaterialDemand = null) -> Array:
 	var out: Array = []
 	if colony == null or _streamer == null:
 		return out
@@ -4632,7 +4660,9 @@ func _haul_candidates(ids: Array) -> Array:
 		return out
 	# Blueprint candidates are emitted first. Storage candidates are
 	# appended later, with only their selected physical sources protected.
-	var sites: Array = blueprint_ids()
+	if demand == null:
+		demand = _material_demand()
+	var sites := demand.sites()
 	# Reserve only the physical sources selected by an available blueprint haul.
 	# Other stacks of the same item type remain eligible for ordinary storage.
 	var blueprint_reserved_tiles: Dictionary = {}
@@ -4663,7 +4693,7 @@ func _haul_candidates(ids: Array) -> Array:
 		var site: String = sites[(_dispatch_passes + offset) % sites.size()]
 		if bool(colony.call("blueprint_auto_dispatch_paused", site)):
 			continue
-		var missing: Dictionary = colony.call("missing_materials", site)
+		var missing := demand.missing(site)
 		if missing.is_empty():
 			continue
 		var interact: Vector2i = colony.call("building_interact_tile", site)
@@ -4671,13 +4701,12 @@ func _haul_candidates(ids: Array) -> Array:
 		item_ids.sort()
 		for item_v in item_ids:
 			var item: String = str(item_v)
+			var due := demand.uncovered(site, item)
+			if due <= 0:
+				continue
 			# Cargo held by a worker with hauling off cannot supply this bill.
 			var has_hauler := false
-			for id_v in ids:
-				var carrier: String = str(id_v)
-				var cargo: Dictionary = colony.call("cargo_of", carrier)
-				if cargo.is_empty() or str(cargo.get("item_type_id", "")) != item:
-					continue
+			for carrier: String in demand.carriers(ids, item):
 				var deliver_key: String = "haul:%s:deliver:%s" % [site, carrier]
 				if int(_failed_targets.get(deliver_key, 0)) >= MAX_TARGET_FAILURES:
 					continue
@@ -4697,6 +4726,7 @@ func _haul_candidates(ids: Array) -> Array:
 					has_hauler = true
 				blueprint_reserved_carriers[carrier] = true
 				out.append({
+					"count": mini(due, int(demand.cargo(carrier).count)),
 					"key": deliver_key, "probe_key": "haul:%08d" % offset,
 					"job": WorkSettings.JOB_HAULING,
 					"work_kind": "haul",
@@ -4721,7 +4751,7 @@ func _haul_candidates(ids: Array) -> Array:
 					"key": pickup_key, "probe_key": "haul:%08d" % offset, "job": WorkSettings.JOB_HAULING,
 					"work_kind": "haul_fetch", "building": site, "item": item,
 					"storage": source.storage, "tile": source.tile, "destination": interact,
-					"count": mini(int(missing[item]), ItemTypesScript.CARRY_CAPACITY),
+					"count": mini(due, ItemTypesScript.CARRY_CAPACITY),
 					"needs_empty_cargo": true,
 				})
 			var reserved_for_item: Array = blueprint_reserved_tiles.get(item, []) as Array
@@ -4747,7 +4777,7 @@ func _haul_candidates(ids: Array) -> Array:
 				"tile": stack.get("tile", interact),
 				"building": site,
 				"item": item,
-				"count": mini(int(missing[item]), ItemTypesScript.CARRY_CAPACITY),
+				"count": mini(due, ItemTypesScript.CARRY_CAPACITY),
 				"blueprint_destination": interact,
 				"blueprint_ground_exclusions": blueprint_reserved_tiles,
 				"needs_empty_cargo": true,
@@ -4777,11 +4807,7 @@ func _haul_candidates(ids: Array) -> Array:
 			if storage_free == 1 and item == FoodConfigScript.FOOD_ITEM_ID \
 					and _automatic_storage_space(storage, item) <= 0:
 				continue
-			for id_v in ids:
-				var carrier: String = str(id_v)
-				var cargo: Dictionary = colony.call("cargo_of", carrier)
-				if cargo.is_empty() or str(cargo.get("item_type_id", "")) != item:
-					continue
+			for carrier: String in demand.carriers(ids, item):
 				if blueprint_reserved_carriers.has(carrier):
 					continue
 				var key: String = "haulstore:%s:deliver:%s" % [storage, carrier]
@@ -4803,7 +4829,7 @@ func _haul_candidates(ids: Array) -> Array:
 				continue
 			if str(scheduler.call("owner_of", pickup_key)) != "":
 				continue
-			if _hauling_carrier_exists_for(ids, item):
+			if _hauling_carrier_exists_for(ids, item, demand):
 				continue
 			var excluded_tiles: Array = blueprint_reserved_tiles.get(item, []) as Array
 			var source_gate := Callable()
@@ -4827,7 +4853,7 @@ func _haul_candidates(ids: Array) -> Array:
 			if FoodConfigScript.restore_for(item) > 0.0:
 				offer["food_pantry_destination"] = interact
 			out.append(offer)
-	_append_stockpile_candidates(out, ids, blueprint_reserved_tiles, blueprint_reserved_carriers)
+	_append_stockpile_candidates(out, ids, blueprint_reserved_tiles, blueprint_reserved_carriers, demand)
 	return out
 
 
@@ -4906,7 +4932,7 @@ func _stockpile_can_take_source(tile: Vector2i, item: String) -> bool:
 
 
 func _append_stockpile_candidates(out: Array, ids: Array, reserved_tiles: Dictionary,
-		reserved_carriers: Dictionary) -> void:
+		reserved_carriers: Dictionary, demand: MaterialDemand) -> void:
 	var marks: Dictionary = work_settings.stockpile_tiles
 	if marks.is_empty() or out.size() >= MAX_HAUL_CANDIDATES:
 		return
@@ -4932,23 +4958,21 @@ func _append_stockpile_candidates(out: Array, ids: Array, reserved_tiles: Dictio
 			if intake.item not in ["", item]:
 				continue
 			_append_stockpile_item_offer(out, ids, reserved_tiles.get(item, []), reserved_carriers,
-				tile, item, int(intake.room))
+				tile, item, int(intake.room), demand)
 
 
 func _append_stockpile_item_offer(out: Array, ids: Array, excluded: Array, reserved_carriers: Dictionary,
-		tile: Vector2i, item: String, room: int) -> void:
-	for id_v in ids:
+		tile: Vector2i, item: String, room: int, demand: MaterialDemand) -> void:
+	for id: String in demand.carriers(ids, item):
 		if out.size() >= MAX_HAUL_CANDIDATES:
 			return
-		var id := str(id_v)
-		var cargo: Dictionary = colony.call("cargo_of", id)
-		if cargo.get("item_type_id", "") != item or int(cargo.get("count", 0)) > room \
+		if int(demand.cargo(id).count) > room \
 				or reserved_carriers.has(id):
 			continue
 		out.append({"key": "stockpile:deliver:%d,%d:%s" % [tile.x, tile.y, id],
 			"job": WorkSettings.JOB_HAULING, "work_kind": "haul", "tile": tile,
 			"item": item, "carrier": id, "stockpile_destination": tile})
-	if out.size() >= MAX_HAUL_CANDIDATES or _hauling_carrier_exists_for(ids, item):
+	if out.size() >= MAX_HAUL_CANDIDATES or _hauling_carrier_exists_for(ids, item, demand):
 		return
 	var stack: Dictionary = _streamer.call("find_ground_stack", item, tile, HAUL_SEARCH_CHUNK_RADIUS, excluded,
 		func(source: Vector2i) -> bool:
@@ -5108,7 +5132,10 @@ func _plank_reserve_action(workshop: String, tile: Vector2i) -> String:
 	return "plank_reserve_start" if bool(colony.call("can_start_plank_reserve", workshop)) else ""
 
 
-func _production_candidates(ids: Array, only_dormant: String = "", visible_sources_only := false) -> Array:
+func _production_candidates(ids: Array, only_dormant: String = "", visible_sources_only := false,
+		demand: MaterialDemand = null) -> Array:
+	if demand == null:
+		demand = _material_demand()
 	var out: Array = []
 	if colony == null or scheduler == null or not colony.has_method("production_ids"):
 		return out
@@ -5181,11 +5208,12 @@ func _production_candidates(ids: Array, only_dormant: String = "", visible_sourc
 		var input_count: int = int(inputs["count"])
 		var key: String = "produce:%s" % workshop
 		var head: Dictionary = {}
-		var supply := ProductionInput.choose_carrier(colony, work_settings, ids,
+		var supply := ProductionInput.choose_carrier(demand, work_settings, ids,
 			input_item, input_count, _auto_assignments, continuation_offered)
 		if supply.missing == 0:
 			head = _produce_candidate(workshop, key, input_item,
 				colony.call("building_interact_tile", workshop), supply.carrier)
+			head["required"] = input_count
 		else:
 			var partial_carrier: String = supply.carrier
 			var missing: int = supply.missing
@@ -5604,16 +5632,9 @@ func _storages_in_pass_order(storages: Array) -> Array:
 
 
 ## Do not schedule a duplicate storage trip while an enabled hauler has the item.
-func _hauling_carrier_exists_for(ids: Array, item_type_id: String, minimum: int = 1) -> bool:
-	if colony == null:
-		return false
-	for id_v in ids:
-		var id := str(id_v)
-		if not work_settings.is_enabled(id, WorkSettings.JOB_HAULING):
-			continue
-		var cargo: Dictionary = colony.call("cargo_of", id)
-		if not cargo.is_empty() and str(cargo.get("item_type_id", "")) == item_type_id \
-				and int(cargo.get("count", 0)) >= minimum:
+func _hauling_carrier_exists_for(ids: Array, item: String, demand: MaterialDemand) -> bool:
+	for id: String in demand.carriers(ids, item):
+		if work_settings.is_enabled(id, WorkSettings.JOB_HAULING):
 			return true
 	return false
 
@@ -5827,6 +5848,9 @@ func _assign_work(colonist: Object, colonist_id: String, sample: Dictionary) -> 
 		return false
 	_auto_assignments[colonist_id] = {"key": key, "job": job, "tile": target_tile,
 		"cost": float(sample.get("cost", 0.0))}
+	if key.begins_with("haul:"):
+		_auto_assignments[colonist_id]["delivery"] = {
+			"building_id": sample.building, "item": sample.item, "count": sample.count}
 	# Ground haul candidates already choose a resource for their destination.
 	# Keep that choice even when another resource shares the source tile.
 	if str(sample.get("work_kind", "")) == "pickup":
@@ -14475,7 +14499,7 @@ func _selected_blueprint_log_fetch(site: String, item: String = ItemTypesScript.
 	var record: Dictionary = colony.call("get_building", site)
 	if str(record.get("state", "")) != "blueprint" or not _building_visible(record):
 		return {}
-	var needed := int((colony.call("missing_materials", site) as Dictionary).get(item, 0))
+	var needed := _material_demand().uncovered(site, item)
 	var key := "haul:%s:pickup:%s" % [site, item]
 	if needed <= 0 or str(scheduler.call("owner_of", key)) != "":
 		return {}
@@ -14645,8 +14669,8 @@ func _blueprint_hand_delivery(building_id: String, actor_id: String) -> Dictiona
 	var cargo: Dictionary = colony.call("cargo_of", actor_id)
 	var item := str(cargo.get("item_type_id", ""))
 	var cargo_id := str(cargo.get("cargo_id", ""))
-	var missing: Dictionary = colony.call("missing_materials", building_id)
-	var count := mini(int(cargo.get("count", 0)), int(missing.get(item, 0)))
+	var need := _material_demand(actor_id, true).uncovered(building_id, item)
+	var count := mini(int(cargo.get("count", 0)), need)
 	if count <= 0 or cargo_id.is_empty():
 		return {}
 	return {"building_id": building_id, "actor_id": actor_id, "item": item,
@@ -16441,6 +16465,7 @@ func production_report(only_id: String = "") -> Array:
 	if colony == null or not colony.has_method("production_ids"):
 		return out
 	var residents: Array
+	var demand := _material_demand()
 	var checked_residents := false
 	for workshop_v in ([only_id] if only_id != "" else (colony.call("production_ids") as Array)):
 		var workshop: String = str(workshop_v)
@@ -16483,7 +16508,7 @@ func production_report(only_id: String = "") -> Array:
 				if not checked_residents:
 					residents = _living_ids().filter(func(id: String): return _accepts_ordinary_automatic_work(id, false))
 					checked_residents = true
-				var supply := ProductionInput.choose_carrier(colony, work_settings, residents,
+				var supply := ProductionInput.choose_carrier(demand, work_settings, residents,
 					input_item, input_count, _auto_assignments)
 				if supply.missing > 0:
 					available = _available_recipe_stock(input_item, input_count)
@@ -16837,8 +16862,8 @@ func _apply_pickup_cycle(colonist: Node, tile: Vector2i) -> void:
 					or str(colony.call("building_state", site)) != ColonyStateScript.STATE_BLUEPRINT):
 				_fail_work_target(colonist, "construction pickup no longer matches a blueprint", false)
 				return
-			var missing: Dictionary = colony.call("missing_materials", site)
-			max_pickup = mini(max_pickup, int(missing.get(item, 0)))
+			var due := _material_demand(colonist_id).uncovered(site, item)
+			max_pickup = mini(max_pickup, mini(int(assignment.delivery.count), due))
 			if max_pickup <= 0:
 				_fail_work_target(colonist, "construction no longer needs this item", false)
 				return
@@ -17090,7 +17115,7 @@ func _apply_haul_cycle(colonist: Node, tile: Vector2i) -> void:
 				or str(order.get("cargo_id", "")) != str(live.get("cargo_id", "")):
 			_fail_work_target(colonist, tr("Materials or blueprint changed. Open the menu again."), false)
 			return
-		carried = mini(carried, int(order.get("count", 0)))
+		carried = mini(int(live.count), int(order.count))
 	var fixed: Dictionary = assignment.get("fixed_blueprint_logs", {})
 	if not fixed.is_empty() and (str(fixed.actor_id) != colonist_id or str(fixed.building) != building_id \
 			or str(colony.call("building_state", building_id)) != "blueprint" \
@@ -17124,6 +17149,8 @@ func _apply_haul_cycle(colonist: Node, tile: Vector2i) -> void:
 		# the player can drop it somewhere useful.
 		_fail_work_target(colonist, "site no longer needs %s" % item)
 		return
+	if assignment.has("delivery"):
+		carried = mini(carried, int(assignment.delivery.count))
 	var take: int = mini(carried, int(missing[item]))
 	if take <= 0:
 		_fail_work_target(colonist, "nothing the site still needs")
@@ -17253,19 +17280,19 @@ func _apply_site_fetch_cycle(colonist: Node, tile: Vector2i) -> void:
 			or colony.call("building_state", site) != "blueprint":
 		_fail_work_target(colonist, "storage or build site changed", false)
 		return
-	var missing: Dictionary = colony.call("missing_materials", site)
+	var due := _material_demand(worker).uncovered(site, item)
 	var fixed: Dictionary = trip.get("fixed_blueprint_logs", {})
 	if not fixed.is_empty() and (str(fixed.actor_id) != worker or str(fixed.building) != site \
 			or str(fixed.storage) != storage or item != str(fixed.item) \
 			or (item == ItemTypesScript.ID_WOOD_PLANK
 				and not _is_builtin_wood_storage(colony.call("get_building", storage) as Dictionary)) \
-			or int(missing.get(item, 0)) < int(fixed.count) \
+			or due < int(fixed.count) \
 			or _free_stock(storage, item, worker) < int(fixed.count) \
 			or str(scheduler.call("owner_of", str(trip.get("key", "")))) != worker \
 			or int(trip.get("reserved", 0)) != int(fixed.count)):
 		_fail_work_target(colonist, tr("Materials or blueprint changed. Open the menu again."), false)
 		return
-	var need: int = mini(int(trip.reserved), int(missing.get(item, 0)))
+	var need: int = mini(int(trip.reserved), due)
 	need = mini(need, int(colony.call("storage_total", storage, item)))
 	if need <= 0:
 		_fail_work_target(colonist, "materials or bill changed", false)
@@ -17277,6 +17304,7 @@ func _apply_site_fetch_cycle(colonist: Node, tile: Vector2i) -> void:
 		return
 	if not _take_stock(colonist, storage, item, need, "haul"):
 		return
+	trip.delivery.count = need
 	if not colonist.call("command_work_path", plan.path, ExplorationScript.tile_center_world(goal),
 			goal, "haul", goal, site, "", MOVE_PATH_BUDGET, "auto"):
 		# The durable cargo will be picked up by the normal delivery provider.
