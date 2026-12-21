@@ -9234,6 +9234,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		else:
 			actions.append({"id": "mine", "label": "Mine", "tile": tile})
 	var painted_types := _painted_item_types(tile)
+	var pickup_cancel := _ground_pickup_cancel_offer(tile, actor_id)
+	if not pickup_cancel.is_empty():
+		actions.append({"id": "cancel_ground_pickup_at_source", "offer": pickup_cancel,
+			"label": tr("Cancel pickup from this pile")})
 	for item: String in FoodConfigScript.ground_order(painted_types):
 		var offer := _ground_meal_order_offer(tile, actor_id, false, item)
 		if offer.is_empty():
@@ -10488,6 +10492,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			var options: Array = _context_target.get("offered_research_buildings", [])
 			options.append(str(action.id).trim_prefix("plan_research_building:"))
 			_context_target["offered_research_buildings"] = options
+		elif str(action.get("id", "")) == "cancel_ground_pickup_at_source":
+			_context_target["offered_cancel_ground_pickup"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "pickup":
 			_context_target["offered_pickup_actor"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "pickup_cooking_ingredient":
@@ -10961,6 +10967,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		if meal_picker.is_empty() or selected_colonist_ids() != [meal_picker]:
 			return {"ok": false, "error": tr("Pickup order changed. Open the menu again.")}
 		return command_selected_pickup(meal_tile, true)
+	if action_id == "cancel_ground_pickup_at_source":
+		return _execute_cancel_ground_pickup()
 	if action_id == "pickup":
 		var offered_actor := str(_context_target.get("offered_pickup_actor", ""))
 		var tile: Vector2i = _context_target.get("tile", Vector2i.ZERO)
@@ -15018,6 +15026,35 @@ func _apply_manual_pantry_deposit(actor: Node) -> void:
 	_release_manual(id)
 
 
+func _ground_pickup_cancel_offer(tile: Vector2i, resident: String) -> Dictionary:
+	if resident.is_empty() or selected_colonist_ids() != [resident] or scheduler == null \
+			or not _can_world_select(_selected) or _combat_orders.has(resident) \
+			or tile_state(tile) != ExplorationScript.VISIBLE or not has_ground_items(tile):
+		return {}
+	var actor: Object = _selected
+	var key := _ground_pickup_key(tile)
+	var ticket := int(actor.get_meta("manual_ground_pickup_ticket", 0))
+	if ticket <= 0 or bool(actor.get("incapacitated")) or str(actor.get("work_kind")) != "pickup" \
+			or str(actor.get("work_source")) != "manual" or not bool(actor.get("has_work_target")) \
+			or not str(actor.get("work_building_id")).is_empty() or actor.get("work_tile") != tile \
+			or str(_manual_claims.get(resident, "")) != key or str(scheduler.call("owner_of", key)) != resident:
+		return {}
+	return {"actor": resident, "tile": tile, "ticket": ticket}
+
+
+func _execute_cancel_ground_pickup() -> Dictionary:
+	var offered: Dictionary = _context_target.get("offered_cancel_ground_pickup", {})
+	var tile: Vector2i = _context_target.get("tile", Vector2i.ZERO)
+	_context_target = {}
+	var resident := str(offered.get("actor", ""))
+	if offered.is_empty() or offered != _ground_pickup_cancel_offer(tile, resident):
+		return {"ok": false, "error": tr("Pickup order changed. Open the menu again.")}
+	_release_manual(resident)
+	_selected.call("stop")
+	_note(resident, "")
+	return {"ok": true, "error": ""}
+
+
 func _pickup_claimed_by_other(tile: Vector2i, id: String) -> bool:
 	if scheduler == null:
 		return false
@@ -15087,6 +15124,7 @@ func command_selected_pickup(world_tile: Vector2i, exact_cooked_meal: bool = fal
 			MOVE_PATH_BUDGET, "manual")):
 		_release_manual(colonist_id)
 		return {"ok": false, "error": "pickup path was refused"}
+	colonist.set_meta("manual_ground_pickup_ticket", int(colonist.get_meta("manual_ground_pickup_ticket", 0)) + 1)
 	if exact_cooked_meal:
 		_manual_meal_pickups[colonist_id] = world_tile
 	if not ingredient.is_empty():
