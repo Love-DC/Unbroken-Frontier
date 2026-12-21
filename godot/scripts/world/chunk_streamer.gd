@@ -3153,12 +3153,21 @@ func _count_kind(kind: String) -> int:
 	return n
 
 
-## Per-frame TileMap budget evidence: every recorded frame is one real frame
-## of _process(), with apply + erase operations counted together.
+## Per-frame terrain budget evidence, excluding overlay writes.
+## Tree/fauna values below are lifetime writes of the attached view, not frame deltas.
+## Resetting these streamer statistics does not reset view-lifetime counters.
 func get_tile_ops_stats() -> Dictionary:
 	var view_ops: Dictionary = {}
 	if _view != null and _view.has_method("ops_since_start"):
 		view_ops = _view.call("ops_since_start")
+	var tree_ops: Dictionary = {}
+	var fauna_ops: Dictionary = {}
+	var tree_ops_available: bool = _tree_view != null and _tree_view.has_method("ops_since_start")
+	var fauna_ops_available: bool = _fauna_view != null and _fauna_view.has_method("ops_since_start")
+	if tree_ops_available:
+		tree_ops = _tree_view.call("ops_since_start")
+	if fauna_ops_available:
+		fauna_ops = _fauna_view.call("ops_since_start")
 	return {
 		"budget": MAX_TILE_OPERATIONS_PER_FRAME,
 		"frames_recorded": _frame_ops_log.size(),
@@ -3178,6 +3187,12 @@ func get_tile_ops_stats() -> Dictionary:
 		"ore_erased_this_frame": _ore_erased_ops_this_frame,
 		"ore_set_total": _ore_set_ops,
 		"ore_erased_total": _ore_erased_ops,
+		"tree_view_ops_available": tree_ops_available,
+		"tree_view_lifetime_set": int(tree_ops.get("set", 0)),
+		"tree_view_lifetime_erased": int(tree_ops.get("erased", 0)),
+		"fauna_view_ops_available": fauna_ops_available,
+		"fauna_view_lifetime_set": int(fauna_ops.get("fauna_set", 0)),
+		"fauna_view_lifetime_erased": int(fauna_ops.get("fauna_erased", 0)),
 		"per_frame": _frame_ops_in_order(),
 	}
 
