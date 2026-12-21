@@ -262,7 +262,6 @@ func _ready() -> void:
 	_inspect_pause_button.name = "PauseInspectedProduction"
 	_inspect_pause_button.text = tr("Pause production order")
 	_inspect_pause_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_inspect_pause_button.mouse_filter = Control.MOUSE_FILTER_STOP
 	_inspect_pause_button.hide()
 	_inspect_pause_button.pressed.connect(_pause_production_from_inspect)
 	_inspect_contents.add_child(_inspect_pause_button)
@@ -413,6 +412,7 @@ func _ready() -> void:
 		_set_mouse_through(passive as Control)
 	# The readout stays click-through; only its explicit action takes input.
 	_inspect_cook_button.mouse_filter = Control.MOUSE_FILTER_STOP
+	_inspect_pause_button.mouse_filter = Control.MOUSE_FILTER_STOP
 	_fill_guide()
 	_fill_help()
 	_help_panel.visible = false
