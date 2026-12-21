@@ -9043,7 +9043,8 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 	if kind not in ["colonist", "building", "monster"]:
 		var hunt := _wild_hunt_offer(tile)
 		if not hunt.is_empty():
-			actions.append({"id": "hunt_wildlife", "offer": hunt, "label": tr("Hunt this wild animal")})
+			actions.append({"id": "hunt_wildlife", "offer": hunt,
+				"label": tr("Assign %s to hunt this animal") % _resident_display_name(str(hunt.actor))})
 		else:
 			var cancel_at_prey := _cancel_hunt_at_prey_offer(tile)
 			if not cancel_at_prey.is_empty():
