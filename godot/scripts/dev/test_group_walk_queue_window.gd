@@ -253,6 +253,6 @@ func run() -> void:
 	await click(at(anchors[1]), MOUSE_BUTTON_RIGHT, true)
 	var after_a := pending(id_a)
 	check(after_a.size() == 3 and after_a.slice(0, 2) == qa and pending(id_b) == full_b \
-			and leg(a) == a_leg and leg(b) == b_leg and str(game.call("toast_text")) == "已为 1/2 名殖民者追加移动路点",
+			and leg(a) == a_leg and leg(b) == b_leg and str(game.call("toast_text")) == "已为 1/2 名殖民者追加移动路点 · %s: 移动队列已满" % str(game.call("_resident_display_name", id_b)),
 			"full member keeps all old orders while the other adds one with partial feedback")
 	finish()
