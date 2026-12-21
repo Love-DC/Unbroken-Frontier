@@ -1657,6 +1657,9 @@ func storage_remaining(building_id: String) -> int:
 	return storage_capacity(building_id) - storage_total(building_id)
 
 
+const STORAGE_REJECT_FULL := &"storage_full"
+
+
 ## Preview gate. Refuses an incomplete/invalid building, a disallowed item and
 ## any non-positive count; accepts at most the remaining unit capacity.
 func can_accept_storage(building_id: String, item_type_id: String, count: int) -> Dictionary:
@@ -1674,7 +1677,8 @@ func can_accept_storage(building_id: String, item_type_id: String, count: int) -
 			"error": "storage count must be positive"}
 	var left: int = storage_remaining(building_id)
 	if left <= 0:
-		return {"ok": false, "accepted": 0, "remaining": 0, "error": "storage is full"}
+		return {"ok": false, "accepted": 0, "remaining": 0,
+			"reason": STORAGE_REJECT_FULL, "error": "storage is full"}
 	var take: int = mini(count, left)
 	return {"ok": true, "accepted": take, "remaining": left - take, "error": ""}
 

@@ -14949,9 +14949,11 @@ func _pantry_deposit_offer(building_id: String, actor_id: String, notes: Variant
 		return {}
 	var gate: Dictionary = colony.call("can_accept_storage", building_id, item, int(cargo.get("count", 0)))
 	var offer := ManualStorageIntakeScript.snapshot(action, building_id, actor_id, cargo, gate)
-	if offer.is_empty() and notes is Array and action == ManualStorageIntakeScript.FOOD \
-			and int(colony.call("storage_remaining", building_id)) == 0:
-		notes.append(tr("Food bin is full. Free space or choose another food bin."))
+	if offer.is_empty() and notes is Array and gate.get("reason") == ColonyStateScript.STORAGE_REJECT_FULL:
+		if action == ManualStorageIntakeScript.FOOD:
+			notes.append(tr("Food bin is full. Free space or choose another food bin."))
+		else:
+			notes.append(tr("This storage is full. Free space or choose another storage."))
 	return offer
 
 func _pantry_deposit_path(offer: Dictionary) -> Dictionary:

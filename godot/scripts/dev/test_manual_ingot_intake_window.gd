@@ -6,6 +6,7 @@ const World := preload("res://scripts/world/exploration_state.gd")
 const Work := preload("res://scripts/world/work_settings.gd")
 const Buildings := preload("res://scripts/world/building_types.gd")
 const LOG := "wood.log"
+const FULL_MODE := "--uf-manual-ingot-full-feedback"
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 var game: Node
 var hud: Node
@@ -73,6 +74,10 @@ func check(ok: bool, label: String) -> bool:
 func finish() -> void:
 	print("MANUAL_INGOT_INTAKE_SETUP menu=%d world=%d eligible=%d" % [int(menu_ok), int(world_ok), int(eligible)])
 	print("MANUAL_INGOT_INTAKE_PREFLIGHT step=%d" % witness_step)
+	if FULL_MODE in OS.get_cmdline_user_args():
+		print("UF_MANUAL_INGOT_FULL_FEEDBACK passed=%d total=%d" % [passed, total])
+		quit(0 if total == 7 and passed == total else 1)
+		return
 	print("UF_MANUAL_INGOT_INTAKE passed=%d total=%d" % [passed, total])
 	quit(0 if total == 5 and passed == total else 1)
 
@@ -227,7 +232,35 @@ func run() -> void:
 	check(int(colony.call("storage_total", depot, INGOT)) == 2
 		and (colony.call("cargo_of", founder) as Dictionary).is_empty()
 		and int(colony.call("storage_total", depot, IRON)) == 0, "manual intake conserves the ingots without substituting raw ore")
+	if FULL_MODE in OS.get_cmdline_user_args():
+		await check_full_feedback(colony, depot, founder, tile)
 	finish()
+
+
+func check_full_feedback(colony: Object, depot: String, founder: String, tile: Vector2i) -> void:
+	TranslationServer.set_locale("zh_CN")
+	const INGOT := "metal.iron"
+	const FULL_NOTE := "仓库已满。请腾出空间或选择其他仓库。"
+	var filled: Dictionary = colony.call("add_storage", depot, IRON, int(colony.call("storage_remaining", depot)))
+	var added: Dictionary = colony.call("add_cargo", founder, INGOT, 1)
+	var before: Dictionary = colony.call("cargo_of", founder)
+	hud.call("close_context_menu")
+	await open_tile(tile)
+	var actions: Array = hud.call("context_menu_actions")
+	var notes: Array = hud.call("context_menu_notes")
+	check(filled.get("ok", false) and added.get("ok", false)
+		and FULL_NOTE in notes and not actions.any(func(a: Dictionary) -> bool: return a.get("id") == "store_carried_ore")
+		and colony.call("cargo_of", founder) == before, "real right click explains the full destination; no intake and no change to cargo")
+	colony.call("remove_cargo", founder, 1)
+	var other: Dictionary = colony.call("add_cargo", founder, LOG, 1)
+	before = colony.call("cargo_of", founder)
+	hud.call("close_context_menu")
+	await open_tile(tile)
+	actions = hud.call("context_menu_actions")
+	notes = hud.call("context_menu_notes")
+	check(other.get("ok", false) and hud.call("context_menu_open") and FULL_NOTE not in notes
+		and not actions.any(func(a: Dictionary) -> bool: return a.get("id") == "store_carried_ore")
+		and colony.call("cargo_of", founder) == before, "incompatible wood does not masquerade as a capacity refusal in the same depot")
 
 
 func depot_site(colony: Object) -> Vector2i:
