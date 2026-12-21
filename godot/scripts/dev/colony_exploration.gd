@@ -9055,6 +9055,27 @@ func on_frontier_threat_step(previous: Vector2i, current: Vector2i) -> void:
 		if _step_visible_wildlife_away(contact, id, current) == "moved":
 			return
 
+## Classify the already resolved pointer hit. This is not an action authority:
+## each menu offer and execution still calls its existing soil/stock/ticket checks.
+func _farm_target_from_hit(hit: Dictionary, tile: Vector2i) -> Dictionary:
+	var marked: bool = work_settings != null and work_settings.farm_marks.has(tile)
+	match str(hit.get("kind", "tile")):
+		"tile":
+			return {"field": true, "seed_trip": marked, "sow": true, "ground": true}
+		"plant":
+			return {"field": true, "harvest": true, "plant": true}
+		"item":
+			return {"field": true, "seed_trip": marked, "sow": marked,
+				"harvest": marked, "loose_cover": true}
+		"colonist":
+			# Do not expose an adjacent square through the sprite's forgiving apron.
+			var point: Variant = hit.get("world_pos")
+			return {"sow": marked and bool(hit.get("visible", false)) and point is Vector2
+				and ExplorationScript.world_pos_to_tile(point) == tile}
+		_:
+			return {}
+
+
 func context_actions_for_target(target: Dictionary) -> Dictionary:
 	var actions: Array = []
 	var notes: Array = []
@@ -9808,9 +9829,8 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 							else tr("Remove this floor tile (keep conduit)")
 					actions.append({"id": "demolish_floor_beneath_furniture",
 						"label": floor_label, "offer": floor})
-	# A loose item can own the pointer hit without changing the soil. Only a
-	# marked farm square inherits planting from an item hit.
-	if kind in ["tile", "item", "plant"] and _farm_pause_available(tile):
+	var farm_target := _farm_target_from_hit(target, tile)
+	if farm_target.get("field", false) and _farm_pause_available(tile):
 		var paused: bool = work_settings.farm_pause_active(tile, WorkSettings.FARM_PAUSE_SOW)
 		var label := tr("Resume automatic planting on this square") if paused \
 			else tr("Pause automatic planting on this square")
@@ -9820,9 +9840,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			else tr("Pause automatic harvest on this square")
 		actions.append({"id": "farm_pause_harvest_tile", "label": harvest_label,
 			"offer": {"was_paused": harvest_paused}})
-	var farm_item_hit: bool = kind == "item" and work_settings != null and bool(work_settings.farm_marks.has(tile))
-	if (kind == "tile" or farm_item_hit) and work_settings != null and work_settings.farm_marks.has(tile) \
-			and _plantable_farm_tile(tile):
+	if farm_target.get("seed_trip", false) and _plantable_farm_tile(tile):
 		var seed_trip := _farm_seed_trip_offer(actor_id, tile)
 		if not seed_trip.is_empty():
 			var seed_label := tr("Pick one ripe berry nearby and plant this square") if seed_trip.has("plant_key") \
@@ -9834,26 +9852,18 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			var seed: Dictionary = colony.call("cargo_of", actor_id)
 			if str(seed.get("item_type_id", "")) != FoodConfigScript.FOOD_ITEM_ID or int(seed.get("count", 0)) <= 0:
 				notes.append(tr("For manual planting this resident must carry a berry"))
-	# A resident sprite can win the hit on an otherwise legal marked square.
-	# Only the pointer's actual map cell (not the sprite's adjacent apron) may inherit sowing.
-	var covered_farm_hit: bool = kind == "colonist" and bool(target.get("visible", false)) \
-		and work_settings != null and work_settings.farm_marks.has(tile) \
-		and target.get("world_pos") is Vector2 and ExplorationScript.world_pos_to_tile(target.world_pos) == tile
-	var cancel_sow := _cancel_named_sow_offer(tile) if kind in ["tile", "item", "plant"] else {}
+	var cancel_sow := _cancel_named_sow_offer(tile) if farm_target.get("field", false) else {}
 	if not cancel_sow.is_empty():
 		actions.append({"id": "cancel_named_sow", "label": tr("Cancel this planting order (keep seed)"),
 			"offer": cancel_sow})
-	elif (kind == "tile" or farm_item_hit or covered_farm_hit) and actor_id != "" and _can_sow_berry(actor_id, tile):
+	elif farm_target.get("sow", false) and actor_id != "" and _can_sow_berry(actor_id, tile):
 		if selected_colonist_ids().size() == 1:
 			actions.append({"id": "sow_berry", "label": "Plant berry bush (1 berry)", "tile": tile, "actor_id": actor_id})
 		else:
 			notes.append(tr("Select one colonist to plant"))
-		if kind == "tile":
+		if farm_target.get("ground", false):
 			actions.append({"id": "move_to_tile", "label": "Move", "tile": tile})
-	# A loose pile can cover a marked ripe crop in pointer hit-testing.
-	var marked_berry_item_hit: bool = kind == "item" and work_settings != null \
-		and bool(work_settings.farm_marks.has(tile))
-	if kind == "plant" or marked_berry_item_hit:
+	if farm_target.get("harvest", false):
 		var cancel_harvest := _cancel_personal_berry_harvest_offer(actor_id)
 		if not cancel_harvest.is_empty() and cancel_harvest.tile == tile:
 			actions.append({"id": "cancel_personal_berry_harvest_at_crop", "label": tr("Cancel this harvest order"),
@@ -9868,14 +9878,15 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					"actor_id": harvest.actor_id})
 	# Loose cargo may win the visual hit over a ripe wild bush. Keep its real
 	# growing-zone command available without changing the item or crop hit order.
-	if kind == "item" and _can_mark_existing_berry_farm(tile) and bool(_forage_info(tile).get("mature", false)):
+	if farm_target.get("loose_cover", false) and _can_mark_existing_berry_farm(tile) \
+			and bool(_forage_info(tile).get("mature", false)):
 		actions.append({"id": "mark_existing_berry_farm", "label": tr("Create growing zone"), "tile": tile})
-	if kind == "plant":
+	if farm_target.get("plant", false):
 		var nearby := _nearby_ripe_berry_marks(tile)
 		if nearby.size() >= 2:
 			actions.append({"id": "mark_nearby_ripe_berries",
 				"label": tr("Mark %d nearby ripe berry bushes") % nearby.size(), "tiles": nearby})
-	if kind == "plant":
+	if farm_target.get("plant", false):
 		# A ground plant is a legitimate scouting waypoint even when harvestable.
 		if actor_id != "" and colony != null and bool(colony.call("is_alive", actor_id)) and is_tile_walkable(tile):
 			actions.append({"id": "move_to_tile", "label": "Move", "tile": tile})
