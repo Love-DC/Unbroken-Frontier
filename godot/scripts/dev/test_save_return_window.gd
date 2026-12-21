@@ -94,7 +94,12 @@ func _verify() -> void:
 	await _frames(12)
 	var error := loaded.find_child("SaveReturnStatus", true, false) as Label
 	var button := loaded.find_child(ACTION, true, false) as Button
+	var modal: Node = error.owner if is_instance_valid(error) else null
+	var fallback_ok := is_instance_valid(modal) and modal.has_method("save_return_failure_message") \
+		and str(modal.call("save_return_failure_message", "unrecognized")) == "保存失败，当前殖民地没有关闭。"
 	_step(current_scene == loaded and paused and is_instance_valid(error) and error.is_visible_in_tree()
+		and error.text == "居民位置恢复失败，殖民地仍开着。请重新读档后再保存。"
+		and root.get_visible_rect().encloses(error.get_global_rect()) and fallback_ok
 		and is_instance_valid(button) and not button.disabled and FileAccess.get_sha256(path) == stored)
 
 
@@ -106,6 +111,7 @@ func _run() -> void:
 			or profile.is_link("saves")):
 		quit(2)
 		return
+	TranslationServer.set_locale("zh_CN")
 	await _verify()
 	print("UF_SAVE_RETURN passed=%d/4" % passed)
 	quit(0 if passed == 4 and _failures.is_empty() else 1)
