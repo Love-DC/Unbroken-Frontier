@@ -11346,9 +11346,14 @@ func execute_context_action(action_id: String) -> Dictionary:
 				error = str(result.get("error", ""))
 		"demolish":
 			var building_id: String = str(chosen.get("building_id", ""))
-			ok = demolish_building(building_id)
-			if not ok:
-				error = _demolition_refusal_reason(building_id)
+			if str(_context_target.get("state", "")) == "blueprint" and colony != null \
+					and str(colony.call("building_state", building_id)) == "complete":
+				# An open "Cancel blueprint" row never consents to finished demolition.
+				error = tr("The blueprint is finished. Open the menu again to demolish it.")
+			else:
+				ok = demolish_building(building_id)
+				if not ok:
+					error = _demolition_refusal_reason(building_id)
 	if not ok and error != "":
 		show_toast(PlayerTextScript.feedback(error))
 	_context_target = {}
