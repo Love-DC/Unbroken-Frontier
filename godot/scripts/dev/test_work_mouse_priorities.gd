@@ -74,6 +74,21 @@ func visible_button(name: String) -> Button:
 	var b := hud.find_child(name, true, false) as Button
 	return b if b != null and b.is_visible_in_tree() and not b.disabled else null
 
+func priority_button_fits(button: Button) -> bool:
+	if button == null or button.size.x < button.get_combined_minimum_size().x \
+		or button.size.y < button.get_combined_minimum_size().y:
+		return false
+	var rect := button.get_global_rect()
+	if not root.get_visible_rect().encloses(rect):
+		return false
+	var ancestor := button.get_parent()
+	while ancestor != null:
+		var control := ancestor as Control
+		if control != null and control.clip_contents and not control.get_global_rect().encloses(rect):
+			return false
+		ancestor = ancestor.get_parent()
+	return true
+
 func click_named(name: String) -> bool:
 	var b := visible_button(name)
 	if b == null:
@@ -289,8 +304,8 @@ func run() -> void:
 	var off := visible_button("WorkPriority0")
 	var highest := visible_button("WorkPriority1")
 	var personal := visible_button("WorkPersonalCopy")
-	check(off != null and off.text == "0 关闭" and root.get_visible_rect().encloses(off.get_global_rect())
-		and highest != null and highest.text == "1 最高" and root.get_visible_rect().encloses(highest.get_global_rect())
+	check(off != null and off.text == "0 关闭" and priority_button_fits(off)
+		and highest != null and highest.text == "1 最高" and priority_button_fits(highest)
 		and personal != null and personal.text.contains("复制并分配身份")
 		and root.get_visible_rect().encloses(personal.get_global_rect())
 		and scope.text.contains("影响2人"), "actual Chinese priority labels, scope and action are visible in 900×600")
