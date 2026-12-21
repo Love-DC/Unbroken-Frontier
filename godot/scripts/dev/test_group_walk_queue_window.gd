@@ -135,7 +135,8 @@ func nearby_open(tile: Vector2i) -> int:
 
 
 func run() -> void:
-	if OS.get_cmdline_user_args() != PackedStringArray(["--uf-group-walk-queue"]) \
+	var undo_only := OS.get_cmdline_user_args() == PackedStringArray(["--uf-group-walk-queue", "--undo-last-waypoint"])
+	if (OS.get_cmdline_user_args() != PackedStringArray(["--uf-group-walk-queue"]) and not undo_only) \
 			or not exact_home() or DirAccess.dir_exists_absolute("user://saves"):
 		_setup(0)
 		return
@@ -234,6 +235,19 @@ func run() -> void:
 		return
 	check(leg(a) == a_leg and leg(b) == b_leg and game.call("selected_colonist_ids") == selection,
 			"new queue entries preserve both active paths and current selection")
+	if undo_only:
+		await aim(here)
+		await click(root.get_canvas_transform() * (a as Node2D).global_position, MOUSE_BUTTON_RIGHT)
+		var undo := hud.find_child("Action_undo_last_walk_waypoint", true, false) as Button
+		var shown := undo != null and undo.is_visible_in_tree() and undo.text == "移除此居民最后一个排队路点"
+		check(shown, "actual right-click offers undo for the selected resident")
+		if shown:
+			await click(undo.get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
+		check(pending(id_a) == [points[2]] and pending(id_b) == qb and leg(a) == a_leg \
+				and leg(b) == b_leg and game.call("selected_colonist_ids") == selection,
+				"actual click only removed that resident’s final pending waypoint")
+		finish()
+		return
 	await click(at(anchors[0]), MOUSE_BUTTON_RIGHT, true)
 	check(pending(id_a) == qa and pending(id_b) == qb and leg(a) == a_leg and leg(b) == b_leg,
 			"repeating the same group click leaves both actual tails unchanged")
