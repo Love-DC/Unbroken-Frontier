@@ -1224,6 +1224,12 @@ func bind(controller: Object) -> void:
 	if controller.has_signal("player_action") and not controller.is_connected(
 			"player_action", Callable(self, "_on_player_action")):
 		controller.connect("player_action", Callable(self, "_on_player_action"))
+	if _bound_world_load_failed():
+		# No tutorial modal may intercept Esc on the path out of a failed load.
+		_guide_open = false
+		_guide_panel.hide()
+		_refresh()
+		return
 	_guide_step = _read_step()
 	_refresh()
 	_show_guide_if_new()
@@ -1563,11 +1569,16 @@ func _refresh() -> void:
 	_refresh_world_map()
 
 
+func _bound_world_load_failed() -> bool:
+	return _controller != null and _controller.has_method("load_failed") \
+		and bool(_controller.call("load_failed"))
+
+
 ## The hint line doubles as a toast: one line of feedback, no separate widget to
 ## keep in sync with the panel it belongs to.
 func _toast_or_hint() -> String:
-	if _controller.has_method("load_failed") and bool(_controller.call("load_failed")):
-		return tr("Colony not loaded. Return to the main menu.")
+	if _bound_world_load_failed():
+		return tr("Colony not loaded. Esc → Main Menu (without saving).")
 	var toast: String = str(_controller.call("toast_text")) \
 		if _controller.has_method("toast_text") else ""
 	if toast != "":
