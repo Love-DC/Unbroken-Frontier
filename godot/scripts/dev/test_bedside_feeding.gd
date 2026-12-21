@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const Launch := preload("res://scripts/rules/world_launch.gd")
 const Buildings := preload("res://scripts/world/building_types.gd")
 const Food := preload("res://scripts/world/food_config.gd")
@@ -54,8 +55,28 @@ func offers_feed(context: Dictionary) -> bool:
 	return false
 
 
+func pointer_click(pos: Vector2, button: MouseButton) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = pos
+	motion.global_position = pos
+	root.push_input(motion, true)
+	await process_frame
+	for down in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.position = pos
+		event.global_position = pos
+		event.button_index = button
+		event.button_mask = (MOUSE_BUTTON_MASK_RIGHT if button == MOUSE_BUTTON_RIGHT else MOUSE_BUTTON_MASK_LEFT) if down else 0
+		event.pressed = down
+		root.push_input(event, true)
+		await process_frame
+
+
 func run() -> void:
-	bed_target_mode = "--uf-feed-from-bed" in OS.get_cmdline_user_args()
+	bed_target_mode = OS.get_cmdline_user_args() == PackedStringArray(["--uf-feed-from-bed"])
+	if bed_target_mode and not Guard.exact_native_window("uf-bedside-feeding"):
+		quit(2)
+		return
 	var home := OS.get_environment("APPDATA").replace("\\", "/").trim_suffix("/")
 	if not home.is_absolute_path() or not home.get_file().begins_with("uf-bedside-feeding-") \
 			or not ProjectSettings.globalize_path("user://").replace("\\", "/").to_lower().begins_with(home.to_lower() + "/") \
@@ -124,22 +145,39 @@ func run() -> void:
 	if not stale.get("ok", false) and colony.call("cargo_of", helper_id) == new_bag \
 			and float(colony.call("food_value", patient)) == before_food:
 		passed += 1
+	var dispatched := false
 	if bed_target_mode:
-		# The bed foot remains a building hit even when the resting sprite
-		# covers the head; the existing command must still feed that patient.
+		var hud: Node = game.get_node("HUD")
 		var point := root.get_canvas_transform() * World.tile_center_world(tile + Vector2i.DOWN)
 		var hit: Dictionary = game.call("world_hit_at_screen", point)
-		if str(hit.get("kind", "")) != "building" or str(hit.get("id", "")) != site \
-				or not offers_feed(game.call("context_actions_at_screen", point)):
+		if str(hit.get("kind", "")) != "building" or str(hit.get("id", "")) != site:
+			finish()
+			return
+		hud.call("close_context_menu")
+		await pointer_click(point, MOUSE_BUTTON_RIGHT)
+		var rows: Array = hud.call("context_menu_actions")
+		var found := -1
+		for i in rows.size():
+			if str(rows[i].get("id", "")) == ACTION:
+				found = i
+				break
+		if found < 0:
 			finish()
 			return
 		passed += 1
-	elif not offers_feed(menu(recipient)):
-		finish()
-		return
-	var fed: Dictionary = game.call("execute_context_action", ACTION)
+		var rect: Rect2 = hud.call("context_menu_row_rect", found)
+		if not rect.has_area() or not root.get_visible_rect().has_point(rect.get_center()):
+			finish()
+			return
+		await pointer_click(rect.get_center(), MOUSE_BUTTON_LEFT)
+		dispatched = true
+	else:
+		if not offers_feed(menu(recipient)):
+			finish()
+			return
+		dispatched = bool((game.call("execute_context_action", ACTION) as Dictionary).get("ok", false))
 	var remains: Dictionary = colony.call("cargo_of", helper_id)
-	if fed.get("ok", false) and int(remains.get("count", 0)) == 1 \
+	if dispatched and int(remains.get("count", 0)) == 1 \
 			and remains.get("cargo_id") == new_bag.get("cargo_id") \
 			and is_equal_approx(float(colony.call("food_value", patient)), minf(Food.MAX_FOOD, before_food + Food.restore_for(berry))) \
 			and colony.call("cargo_of", patient) == patient_bag \
