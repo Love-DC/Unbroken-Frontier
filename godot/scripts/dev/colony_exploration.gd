@@ -8411,11 +8411,19 @@ func _continue_finished_chop(id: String, actor: Object, queued: Dictionary) -> b
 			and bool(_commit_tree_chop_offer(next, actor).get("ok", false))
 
 
-func _execute_cancel_chop() -> Dictionary:
+func _cancel_chop_at_tree_offer(tile: Vector2i) -> Dictionary:
+	if tile_state(tile) != ExplorationScript.VISIBLE or tree_info(tile).is_empty():
+		return {}
+	var active := _cancel_chop_offer(selected_colonist_id())
+	return active if not active.is_empty() and active.tile == tile else {}
+
+
+func _execute_cancel_chop(from_tree: bool = false) -> Dictionary:
 	var expected: Dictionary = _context_target.get("offered_cancel_chop", {})
-	var target_id := str(_context_target.get("id", ""))
+	var target_id := selected_colonist_id() if from_tree else str(_context_target.get("id", ""))
+	var tile: Vector2i = _context_target.get("tile", Vector2i.ZERO)
 	_context_target = {}
-	var live := _cancel_chop_offer(target_id)
+	var live := _cancel_chop_at_tree_offer(tile) if from_tree else _cancel_chop_offer(target_id)
 	if expected.is_empty() or expected != live:
 		var error := tr("Chop order changed. Open the menu again.")
 		show_toast(error)
@@ -9832,6 +9840,9 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		else:
 			notes.append("Trees and plants follow the chopping work; there is no direct order")
 	if kind == "tree":
+		var cancel_here := _cancel_chop_at_tree_offer(tile)
+		if not cancel_here.is_empty():
+			actions.append({"id": "cancel_chop_at_tree", "label": tr("Cancel this chop order"), "order": cancel_here})
 		var timber := _single_timber_priority_offer(tile)
 		if not timber.is_empty():
 			actions.append({"id": "single_timber_priority", "offer": timber,
@@ -10395,7 +10406,7 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_cancel_hunt"] = action.get("order", {})
 		elif str(action.get("id", "")) == "single_timber_priority":
 			_context_target["offered_single_timber_priority"] = action.get("offer", {})
-		elif str(action.get("id", "")) == "cancel_chop":
+		elif str(action.get("id", "")) in ["cancel_chop", "cancel_chop_at_tree"]:
 			_context_target["offered_cancel_chop"] = action.get("order", {})
 		elif str(action.get("id", "")) == "cancel_personal_berry_harvest":
 			_context_target["offered_cancel_personal_berry_harvest"] = action.get("order", {})
@@ -10820,8 +10831,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_cancel_mine()
 	if action_id in ["cancel_hunt", "cancel_hunt_at_prey"]:
 		return _execute_cancel_hunt(action_id == "cancel_hunt_at_prey")
-	if action_id == "cancel_chop":
-		return _execute_cancel_chop()
+	if action_id in ["cancel_chop", "cancel_chop_at_tree"]:
+		return _execute_cancel_chop(action_id == "cancel_chop_at_tree")
 	if action_id == "cancel_personal_berry_harvest":
 		return _execute_cancel_personal_berry_harvest()
 	if action_id in ["farm_pause_tile", "farm_pause_harvest_tile"]:
