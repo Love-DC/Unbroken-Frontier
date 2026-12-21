@@ -13,7 +13,8 @@ const AT := 16 * 32
 
 
 class RefStreamer extends Streamer:
-	func _fauna_live_plant_projection_is_current(data: Object, idx: int, at_time: float) -> bool:
+	func _fauna_live_plant_projection_is_current(data: Object, idx: int, at_time: float,
+			_scan_history_gate: Variant = null) -> bool:
 		if data == null or not is_finite(at_time) or at_time < 0.0 \
 				or idx < 0 or idx >= Coords.CHUNK_SIZE * Coords.CHUNK_SIZE:
 			return false
@@ -122,11 +123,11 @@ func _archive(root: String) -> Dictionary:
 	var f := FileAccess.open_compressed(root.path_join("events.zstd"), FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
 	if f == null:
 		return {}
-	f.store_var(events, false)
+	f.store_var(Archive.pack_page(events), false)
 	f.close()
 	var entries := {}
 	entries[Coords.chunk_key(EAST)] = {"count": 2, "pages": [{"file": "events.zstd", "count": 2}]}
-	return {"version": 3, "chunks": entries}
+	return {"version": 4, "chunks": entries}
 
 
 func _historical(a: Node, b: Node, root: String) -> void:

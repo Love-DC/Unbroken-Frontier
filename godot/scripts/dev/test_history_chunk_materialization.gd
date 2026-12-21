@@ -155,7 +155,7 @@ func disk_priority() -> void:
 		return
 	var archive := MemoryPage.new()
 	var descriptor := {"count": 1, "pages": [{"file": "memory-page", "count": 1}]}
-	ck(archive.configure("", {"version": 3, "chunks": {key: descriptor}}), "valid paged history manifest")
+	ck(archive.configure("", {"version": 4, "chunks": {key: descriptor}}), "valid paged history manifest")
 	record.set_plant_history_archive_source(archive, key)
 	var reader := DiskReader.new()
 	reader.record = record

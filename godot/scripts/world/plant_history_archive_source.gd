@@ -3,11 +3,13 @@ extends RefCounted
 
 ## Slot-scoped, page-backed history source. Views keep integer cursors; this
 ## object owns a bounded shared LRU of decoded pages for every chunk in a slot.
+const Coords := preload("res://scripts/world/chunk_coords.gd")
+const VERSION := 4
 const MAX_CACHED_PAGES: int = 8
 const TIME_EPSILON: float = 0.0001
 
 var _slot_dir: String = ""
-var _manifest: Dictionary = {"version": 3, "chunks": {}}
+var _manifest: Dictionary = {"version": VERSION, "chunks": {}}
 var _page_starts_by_chunk: Dictionary = {}
 var _page_cache: Dictionary = {}
 var _cache_order: Array[String] = []
@@ -28,7 +30,7 @@ func configure(slot_dir: String, manifest: Dictionary) -> bool:
 func replace_manifest(manifest: Dictionary) -> bool:
 	var version_v: Variant = manifest.get("version", null)
 	var chunks_v: Variant = manifest.get("chunks", null)
-	if not (version_v is int or version_v is float) or int(version_v) != 3 \
+	if not (version_v is int or version_v is float) or int(version_v) != VERSION \
 			or not (chunks_v is Dictionary):
 		return false
 	var starts_by_chunk: Dictionary = {}
@@ -225,7 +227,7 @@ func _load_page(file_name: String, expected_count: int) -> Array:
 	file.close()
 	if read_error != OK or not (raw is Array):
 		return []
-	var events: Array = raw as Array
+	var events := unpack_page(raw)
 	if events.size() != expected_count:
 		return []
 	var previous: Dictionary = {}
@@ -271,3 +273,57 @@ func _key_before(time: float, sequence: int, event: Dictionary) -> bool:
 	if not is_equal_approx(time, event_time):
 		return time < event_time
 	return sequence < int(event.get("sequence", 0))
+
+
+# Columnar pages let Zstd compress repeating times, cells and amounts without
+# serializing six field names per bite. Preserve double precision and int64 IDs.
+static func pack_page(events: Array) -> Array:
+	var times := PackedFloat64Array()
+	var sequences := PackedInt64Array()
+	var cells := PackedInt32Array()
+	var kinds := PackedInt32Array()
+	var amounts := PackedFloat64Array()
+	var applied := PackedByteArray()
+	# Consecutive sequence numbers compress as runs of ones. Late arrivals
+	# use signed deltas, restarted on each independently readable page.
+	var previous := 0
+	for event: Dictionary in events:
+		if not event.get("sequence") is int or event.sequence <= 0 \
+				or not event.get("cell") is int or event.cell < 0 or event.cell >= Coords.CHUNK_SIZE * Coords.CHUNK_SIZE \
+				or not event.get("kind") is int or event.kind <= 0 or event.kind > 2147483647 \
+				or not event.get("projection_applied") is bool \
+				or not (event.get("time") is float or event.get("time") is int) \
+				or not (event.get("amount") is float or event.get("amount") is int):
+			return []
+		times.append(event.time)
+		sequences.append(event.sequence - previous)
+		previous = event.sequence
+		cells.append(event.cell)
+		kinds.append(event.kind)
+		amounts.append(event.amount)
+		applied.append(int(event.projection_applied))
+	return [times, sequences, cells, kinds, amounts, applied]
+
+
+static func unpack_page(columns: Array) -> Array:
+	if columns.size() != 6 or not columns[0] is PackedFloat64Array \
+			or not columns[1] is PackedInt64Array or not columns[2] is PackedInt32Array \
+			or not columns[3] is PackedInt32Array or not columns[4] is PackedFloat64Array \
+			or not columns[5] is PackedByteArray:
+		return []
+	var count: int = columns[0].size()
+	if count <= 0 or count > 8192:
+		return []
+	for column in columns:
+		if column.size() != count:
+			return []
+	var events := []
+	var sequence := 0
+	for i in count:
+		sequence += columns[1][i]
+		if columns[5][i] > 1 or sequence <= 0:
+			return []
+		events.append({"time": columns[0][i], "sequence": sequence,
+			"cell": columns[2][i], "kind": columns[3][i],
+			"amount": columns[4][i], "projection_applied": bool(columns[5][i])})
+	return events

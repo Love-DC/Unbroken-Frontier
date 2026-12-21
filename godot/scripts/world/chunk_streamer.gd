@@ -2023,6 +2023,8 @@ func _prepare_ecology_history(data: Object, target_cursor: float,
 	for dy in range(-1, 2):
 		for dx in range(-1, 2):
 			view.call("add_chunk", _ecology_origin_for(data.coord + Vector2i(dx, dy)))
+	if _disk_provider != null and _disk_provider.has_method("register_history_view"):
+		_disk_provider.call("register_history_view", key, view, target_cursor)
 	_ecology_history_by_chunk[key] = {"view": view, "owner": data}
 	_ecology_history_created_total += 1
 	_ecology_history = view
@@ -2077,6 +2079,8 @@ func _prepare_fauna_history(data: Object, target_cursor: float,
 	for dy in range(-1, 2):
 		for dx in range(-1, 2):
 			view.call("add_chunk", _ecology_origin_for(data.coord + Vector2i(dx, dy)))
+	if _disk_provider != null and _disk_provider.has_method("register_history_view"):
+		_disk_provider.call("register_history_view", key, view, target_cursor)
 	_fauna_history_by_chunk[key] = {"view": view, "owner": data}
 	return view
 
