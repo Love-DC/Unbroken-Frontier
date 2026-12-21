@@ -9866,6 +9866,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				actions.append({"id": "carry_berry_harvest",
 					"label": tr("Harvest and carry berries (leave any excess here)"),
 					"actor_id": harvest.actor_id})
+	# Loose cargo may win the visual hit over a ripe wild bush. Keep its real
+	# growing-zone command available without changing the item or crop hit order.
+	if kind == "item" and _can_mark_existing_berry_farm(tile) and bool(_forage_info(tile).get("mature", false)):
+		actions.append({"id": "mark_existing_berry_farm", "label": tr("Create growing zone"), "tile": tile})
 	if kind == "plant":
 		var nearby := _nearby_ripe_berry_marks(tile)
 		if nearby.size() >= 2:
