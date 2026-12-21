@@ -1868,6 +1868,8 @@ func _command_selected_rest_at_bed(building_id: String, recovery: bool = false) 
 	else:
 		actor.call("start_rest")
 		if recovery:
+			_chosen_bed_ticket += 1
+			actor.set_meta("chosen_bed_ticket", _chosen_bed_ticket)
 			actor.set("work_source", RECOVERY_BED_REST)
 	if recovery:
 		actor.set_meta("selected_recovery_bed", building_id)
@@ -2065,12 +2067,17 @@ func _cancel_chosen_bed_offer(id: String) -> Dictionary:
 	if id.is_empty() or colony == null or not is_instance_valid(_selected) \
 			or selected_colonist_ids() != [id] or selected_colonist_id() != id \
 			or not bool(colony.call("is_alive", id)) or bool(_selected.get("incapacitated")) \
-			or bool(_selected.get("is_resting")) or not bool(_selected.get("has_move_target")) \
-			or str(_selected.get("work_source")) not in [CHOSEN_BED_TRAVEL, RECOVERY_BED_TRAVEL] \
 			or _combat_orders.has(id) or _manual_claims.has(id) or _auto_assignments.has(id):
 		return {}
 	var ticket := int(_selected.get_meta("chosen_bed_ticket", 0))
 	if ticket <= 0:
+		return {}
+	if str(_selected.get("work_source")) == RECOVERY_BED_REST and bool(_selected.get("is_resting")):
+		var bed := str(_selected.get_meta("selected_recovery_bed", ""))
+		if not bed.is_empty() and _completed_bed_id_at(_selected.call("world_tile")) == bed:
+			return {"actor": id, "ticket": ticket, "bed": bed, "recovery": true}
+	if bool(_selected.get("is_resting")) or not bool(_selected.get("has_move_target")) \
+			or str(_selected.get("work_source")) not in [CHOSEN_BED_TRAVEL, RECOVERY_BED_TRAVEL]:
 		return {}
 	return {"actor": id, "ticket": ticket, "goal": _selected.get("path_goal_tile")}
 
@@ -2081,9 +2088,12 @@ func _execute_cancel_chosen_bed() -> Dictionary:
 	_context_target = {}
 	if offered.is_empty() or offered != _cancel_chosen_bed_offer(id):
 		return {"ok": false, "error": tr("Bed options changed. Open the menu again.")}
-	if str(_selected.get("work_source")) == RECOVERY_BED_TRAVEL:
-		_selected.remove_meta("selected_recovery_bed")
-	_selected.call("stop")
+	if bool(offered.get("recovery", false)):
+		_stop_recovery_bed(_selected, id)
+	else:
+		if str(_selected.get("work_source")) == RECOVERY_BED_TRAVEL:
+			_selected.remove_meta("selected_recovery_bed")
+		_selected.call("stop")
 	_selected.remove_meta("chosen_bed_ticket")
 	_note(id, "")
 	# The bed's travel intent was represented by the live path. Clearing it
@@ -9140,7 +9150,8 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			actions.append({"id": "cancel_ground_rest", "order": cancel_camp, "label": tr("Cancel trip to rest spot")})
 		var cancel_bed := _cancel_chosen_bed_offer(str(target.get("id", "")))
 		if not cancel_bed.is_empty():
-			actions.append({"id": "cancel_chosen_bed", "label": "Cancel trip to this bed", "order": cancel_bed})
+			actions.append({"id": "cancel_chosen_bed", "label": tr("Stop this recovery rest") \
+				if bool(cancel_bed.get("recovery", false)) else "Cancel trip to this bed", "order": cancel_bed})
 		var cancel_chop := _cancel_chop_offer(str(target.get("id", "")))
 		if not cancel_chop.is_empty():
 			actions.append({"id": "cancel_chop", "label": "Cancel this chop order", "order": cancel_chop})
