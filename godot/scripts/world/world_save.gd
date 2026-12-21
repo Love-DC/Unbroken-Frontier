@@ -129,12 +129,15 @@ func actor_location_section() -> Variant:
 
 ## Only a fresh session with an empty slot may choose its rules. No disk
 ## write occurs here, and a failed load is never an implicit new world.
-func configure_new_world_mods(selection: Variant) -> Dictionary:
+func configure_new_world_mods(selection: Variant, confirmed_snapshot: Variant = null) -> Dictionary:
 	if _format_bound or not _last_load_error.is_empty() or not _modified.is_empty():
 		return {"ok": false, "error": "official mods can only be selected for a fresh world"}
 	if has_save_file():
 		return {"ok": false, "error": "slot is occupied; choose a new empty slot"}
 	var resolved: Dictionary = OfficialModSaveScript.for_new_world(selection)
+	if bool(resolved.get("ok", false)) and confirmed_snapshot != null \
+			and (not confirmed_snapshot is Dictionary or resolved.payload != confirmed_snapshot):
+		return {"ok": false, "error": "Enabled MOD content changed after confirmation; confirm the new colony again."}
 	if bool(resolved.get("ok", false)):
 		if resolved.enabled.get(OfficialModSaveScript.Mods.FINITE_WORLD, false):
 			var extent := BoundsSave.encode_finite(FINITE_FIRST, FINITE_STOP)
