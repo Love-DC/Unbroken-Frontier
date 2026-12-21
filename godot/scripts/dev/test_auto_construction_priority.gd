@@ -5,6 +5,8 @@ const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const World := preload("res://scripts/world/exploration_state.gd")
 const State := preload("res://scripts/world/colony_state.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
+const SET_PRIORITY := "Prioritize delivery and construction here"
+const CLEAR_PRIORITY := "Clear automatic construction priority"
 var game: Node
 var hud: Node
 var total := 0
@@ -59,7 +61,7 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_AUTO_CONSTRUCTION_PRIORITY passed=%d total=%d" % [passed, total])
-	quit(0 if total == 5 and passed == total else 1)
+	quit(0 if total == 7 and passed == total else 1)
 
 
 func exact_home() -> bool:
@@ -187,17 +189,24 @@ func run() -> void:
 	var far := str(sites[1].id)
 	var key := "build:" + far
 	await open_tile(sites[1].tile)
-	var marked := await click_option("automatic_construction_priority", "自动建造优先")
+	var expected_label := tr(SET_PRIORITY)
+	var marked := await click_option("automatic_construction_priority", expected_label)
+	if not check(expected_label != SET_PRIORITY and marked and str(game.call("selected_colonist_id")).is_empty()
+			and str(game.call("debug_claim_owner", key)).is_empty()
+			and str(colony.call("preferred_construction_site")) == far,
+			"localized menu sets the preference without claiming a worker"):
+		finish()
+		return
 	var payload: Dictionary = colony.call("serialize")
 	var restored := State.new()
 	var ignored := State.new()
 	var stale: Dictionary = payload.duplicate(true)
 	stale["preferred_construction_site"] = "not-a-real-site"
-	if not check(marked and str(game.call("selected_colonist_id")).is_empty()
-			and str(game.call("debug_claim_owner", key)).is_empty()
-			and restored.deserialize(payload) and restored.preferred_construction_site() == far
-			and ignored.deserialize(stale) and ignored.preferred_construction_site().is_empty(),
-			"visible menu saves the preference without a manual claim and invalid optional data is ignored"):
+	var restored_ok := check(restored.deserialize(payload) and restored.preferred_construction_site() == far,
+			"valid preference survives the colony snapshot round trip")
+	var invalid_ok := check(ignored.deserialize(stale) and ignored.preferred_construction_site().is_empty(),
+			"invalid optional preference clears without refusing the colony snapshot")
+	if not restored_ok or not invalid_ok:
 		finish()
 		return
 	game.call("set_simulation_paused", false)
@@ -210,7 +219,9 @@ func run() -> void:
 		finish()
 		return
 	await open_tile(sites[1].tile)
-	var cleared := await click_option("automatic_construction_priority", "取消自动建造优先")
+	var clear_label := tr(CLEAR_PRIORITY)
+	var cleared := await click_option("automatic_construction_priority", clear_label)
+	cleared = cleared and clear_label != CLEAR_PRIORITY
 	var held := str(game.call("debug_claim_owner", key)) == id and str(actor.get("work_building_id")) == far
 	check(cleared and str(colony.call("preferred_construction_site")).is_empty() and held
 			and str(colony.call("building_state", near)) == "blueprint",
