@@ -9460,28 +9460,18 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			if not ration.is_empty():
 				actions.append({"id": "pack_pantry_ration", "offer": ration,
 					"label": tr("Pack 1 cooked meal as a ration")})
-			var wood_deposit := _is_builtin_wood_storage(building)
 			var deposit_type := str(building.get("type", ""))
-			var ore_deposit := deposit_type in [BuildingTypesScript.TYPE_MINERAL_DEPOT,
-				BuildingTypesScript.TYPE_REINFORCED_STOREHOUSE]
-			var authored_deposit := BuildingTypesScript.is_authored_storage_type(deposit_type)
-			var deposit_notes: Variant = notes if selected_colonist_ids().size() == 1 else null
-			var pantry_deposit := _pantry_deposit_offer(building_id, actor_id, wood_deposit, ore_deposit,
-				authored_deposit, deposit_notes)
-			if selected_colonist_ids().size() == 1 and not pantry_deposit.is_empty():
-				if not _pantry_deposit_path(pantry_deposit).is_empty():
-					if authored_deposit:
-						pantry_deposit["id"] = "store_carried_authored"
-					else:
-						pantry_deposit["id"] = "store_carried_ore" if ore_deposit \
-							else ("store_carried_wood" if wood_deposit else "store_carried_food")
-					pantry_deposit["label"] = tr("Store %d × %s here (manual)") % [
-						pantry_deposit.count, PlayerTextScript.item_name(pantry_deposit.item)]
-					actions.append(pantry_deposit)
-				elif deposit_type == BuildingTypesScript.TYPE_WOOD_FOOD_BIN:
-					var deposit_actor: Object = _colonist_by_id(actor_id)
-					if deposit_actor != null and not bool(deposit_actor.get("incapacitated")):
-						notes.append(tr("There is no route to that target"))
+			if selected_colonist_ids().size() == 1:
+				var deposit := _pantry_deposit_offer(building_id, actor_id, notes)
+				if not deposit.is_empty():
+					if not _pantry_deposit_path(deposit).is_empty():
+						deposit["label"] = tr("Store %d × %s here (manual)") % [
+							deposit.count, PlayerTextScript.item_name(deposit.item)]
+						actions.append(deposit)
+					elif deposit_type == BuildingTypesScript.TYPE_WOOD_FOOD_BIN:
+						var deposit_actor: Object = _colonist_by_id(actor_id)
+						if deposit_actor != null and not bool(deposit_actor.get("incapacitated")):
+							notes.append(tr("There is no route to that target"))
 			if actor_id == "":
 				notes.append("no colonist selected")
 			elif not is_building_complete(building_id):
@@ -11047,9 +11037,7 @@ func execute_context_action(action_id: String) -> Dictionary:
 	if action_id in MANUAL_STORAGE_ACTIONS:
 		var order: Dictionary = _context_target.get("offered_pantry_deposit", {})
 		_context_target = {}
-		if bool(order.get("wood", false)) != (action_id == "store_carried_wood") \
-				or bool(order.get("ore", false)) != (action_id == "store_carried_ore") \
-				or bool(order.get("authored", false)) != (action_id == "store_carried_authored"):
+		if str(order.get("id", "")) != action_id:
 			return {"ok": false, "error": tr("action not available")}
 		var result := _command_pantry_deposit(order)
 		if not bool(result.get("ok")):
@@ -14899,54 +14887,61 @@ func _command_blueprint_hand_delivery(order: Dictionary) -> Dictionary:
 	return {"ok": true, "error": ""}
 
 
-# Named deposits share the physical storage ledger without changing automatic policies.
-func _pantry_deposit_offer(building_id: String, actor_id: String, wood: bool = false,
-		ore: bool = false, authored: bool = false, notes: Variant = null) -> Dictionary:
+## Classify the interaction, not ledger compatibility. This action ID is the
+## sole discriminator shared by the menu, click recheck and arrival recheck.
+func _manual_deposit_action(record: Dictionary) -> String:
+	var type_id := str(record.get("type", ""))
+	if BuildingTypesScript.is_authored_storage_type(type_id):
+		return "store_carried_authored"
+	if _is_builtin_wood_storage(record):
+		return "store_carried_wood"
+	match type_id:
+		BuildingTypesScript.TYPE_MINERAL_DEPOT, BuildingTypesScript.TYPE_REINFORCED_STOREHOUSE:
+			return "store_carried_ore"
+		BuildingTypesScript.TYPE_WOOD_FOOD_BIN:
+			return "store_carried_food"
+	return ""
+
+
+## Explicit manual-only restrictions. can_accept_storage owns accepted
+## types and capacity; ordinary depots and authored cabinets have no extra
+## manual restriction. Inbound automation and outgoing ingredients differ.
+func _manual_deposit_policy_allows(action: String, type_id: String, building_id: String, item: String) -> bool:
+	match action:
+		"store_carried_food":
+			return not bool(colony.call("pantry_intake_paused", building_id)) \
+				and item in [FoodConfigScript.FOOD_ITEM_ID, FoodConfigScript.MEAL_ITEM_ID, ItemTypesScript.ID_FOOD_RAW_MEAT]
+		"store_carried_wood":
+			return item in [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK] \
+				and bool(colony.call("wood_intake_allows", building_id, item))
+		"store_carried_ore":
+			return type_id != BuildingTypesScript.TYPE_REINFORCED_STOREHOUSE or item == ItemTypesScript.ID_IRON_INGOT
+		"store_carried_authored":
+			return true
+	return false
+
+
+func _pantry_deposit_offer(building_id: String, actor_id: String, notes: Variant = null) -> Dictionary:
 	if colony == null or actor_id.is_empty() or not bool(colony.call("is_alive", actor_id)):
 		return {}
 	var record: Dictionary = colony.call("get_building", building_id)
-	var type_id := str(record.get("type", ""))
-	var correct_store := _is_builtin_wood_storage(record) if wood else (
-		type_id in [BuildingTypesScript.TYPE_MINERAL_DEPOT, BuildingTypesScript.TYPE_REINFORCED_STOREHOUSE]
-		if ore else type_id == BuildingTypesScript.TYPE_WOOD_FOOD_BIN)
-	if authored:
-		correct_store = BuildingTypesScript.is_authored_storage_type(type_id)
-	if not correct_store or not is_building_complete(building_id) or not _building_visible(record) \
-			or (not wood and not ore and not authored and bool(colony.call("pantry_intake_paused", building_id))):
+	var action := _manual_deposit_action(record)
+	if action.is_empty() or not is_building_complete(building_id) or not _building_visible(record):
 		return {}
 	var cargo: Dictionary = colony.call("cargo_of", actor_id)
 	var item := str(cargo.get("item_type_id", ""))
 	var cargo_id := str(cargo.get("cargo_id", ""))
 	var carried := int(cargo.get("count", 0))
-	var allowed_items := [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK] if wood \
-		else [FoodConfigScript.FOOD_ITEM_ID, FoodConfigScript.MEAL_ITEM_ID, ItemTypesScript.ID_FOOD_RAW_MEAT]
-	if ore and type_id == BuildingTypesScript.TYPE_REINFORCED_STOREHOUSE:
-		# This established manual command only exposes refined iron here, even
-		# though the mixed warehouse can store other goods through other routes.
-		allowed_items = [ItemTypesScript.ID_IRON_INGOT]
-	# Ordinary mineral depots and authored cabinets take their accepted types
-	# from the ledger below. Manual-only policy remains separate for other bins.
-	var use_ledger_item_types := authored or (ore and type_id == BuildingTypesScript.TYPE_MINERAL_DEPOT)
-	if cargo_id.is_empty() or (not use_ledger_item_types and item not in allowed_items) \
-			or (wood and not bool(colony.call("wood_intake_allows", building_id, item))):
+	if cargo_id.is_empty() or not _manual_deposit_policy_allows(action, str(record.get("type", "")), building_id, item):
 		return {}
 	var gate: Dictionary = colony.call("can_accept_storage", building_id, item, carried)
 	var count := int(gate.get("accepted", 0))
 	if not bool(gate.get("ok", false)) or count <= 0:
-		if notes is Array and type_id == BuildingTypesScript.TYPE_WOOD_FOOD_BIN \
-				and int(colony.call("storage_remaining", building_id)) == 0:
+		if notes is Array and action == "store_carried_food" and int(colony.call("storage_remaining", building_id)) == 0:
 			notes.append(tr("Food bin is full. Free space or choose another food bin."))
 		return {}
-	var offer := {"building_id": building_id, "actor_id": actor_id, "item": item,
+	return {"id": action, "building_id": building_id, "actor_id": actor_id, "item": item,
 		"cargo_id": cargo_id, "carried": carried, "count": count}
-	if wood:
-		offer["wood"] = true
-	if ore:
-		offer["ore"] = true
-	if authored:
-		offer["authored"] = true
-	return offer
-
 
 func _pantry_deposit_path(offer: Dictionary) -> Dictionary:
 	var actor: Object = _colonist_by_id(str(offer.get("actor_id", "")))
@@ -14958,27 +14953,26 @@ func _pantry_deposit_path(offer: Dictionary) -> Dictionary:
 	return plan if bool(plan.get("ok", false)) else {}
 
 
-func _manual_deposit_change_error(wood: bool, ore: bool, authored: bool) -> String:
-	if authored:
-		return tr("Carried items or cabinet changed. Open the menu again.")
-	if ore:
-		return tr("Carried ore or mineral depot changed. Open the menu again.")
-	return tr("Carried wood or warehouse changed. Open the menu again.") if wood \
-		else tr("Carried food or pantry changed. Open the menu again.")
-
+func _manual_deposit_change_error(action: String) -> String:
+	match action:
+		"store_carried_authored":
+			return tr("Carried items or cabinet changed. Open the menu again.")
+		"store_carried_ore":
+			return tr("Carried ore or mineral depot changed. Open the menu again.")
+		"store_carried_wood":
+			return tr("Carried wood or warehouse changed. Open the menu again.")
+	return tr("Carried food or pantry changed. Open the menu again.")
 
 func _command_pantry_deposit(order: Dictionary) -> Dictionary:
-	var wood := bool(order.get("wood", false))
-	var ore := bool(order.get("ore", false))
-	var authored := bool(order.get("authored", false))
-	var error := _manual_deposit_change_error(wood, ore, authored)
+	var action := str(order.get("id", ""))
+	var error := _manual_deposit_change_error(action)
 	var refused := {"ok": false, "error": error}
 	var id := selected_colonist_id()
 	var building_id := str(order.get("building_id", ""))
 	if scheduler == null or selected_colonist_ids().size() != 1 or id != str(order.get("actor_id", "")):
 		return refused
-	var live := _pantry_deposit_offer(building_id, id, wood, ore, authored)
-	if live.is_empty() or live.cargo_id != order.get("cargo_id") or live.item != order.get("item") \
+	var live := _pantry_deposit_offer(building_id, id)
+	if live.is_empty() or live.id != action or live.cargo_id != order.get("cargo_id") or live.item != order.get("item") \
 			or live.carried != order.get("carried") or live.count != order.get("count"):
 		return refused
 	var plan := _pantry_deposit_path(live)
@@ -14993,8 +14987,11 @@ func _command_pantry_deposit(order: Dictionary) -> Dictionary:
 	if not bool(actor.call("command_work_path", plan.get("path", []), ExplorationScript.tile_center_world(tile),
 			tile, "store_carried_food", tile, building_id, "", MOVE_PATH_BUDGET, "manual")):
 		return {"ok": false, "error": "There is no route to that target"}
-	var reason := "manual cabinet deposit" if authored else ("manual mineral deposit" if ore
-		else ("manual wood deposit" if wood else "manual pantry deposit"))
+	var reason := str({
+		"store_carried_authored": "manual cabinet deposit",
+		"store_carried_ore": "manual mineral deposit",
+		"store_carried_wood": "manual wood deposit",
+	}.get(action, "manual pantry deposit"))
 	_detach_auto(actor, reason)
 	if not _claim_manual(id, key):
 		actor.call("stop")
@@ -15007,15 +15004,13 @@ func _apply_manual_pantry_deposit(actor: Node) -> void:
 	var id := str(actor.get("stable_id"))
 	var order: Dictionary = _manual_pantry_deposits.get(id, {})
 	var building_id := str(actor.get("work_building_id"))
-	var wood := bool(order.get("wood", false))
-	var ore := bool(order.get("ore", false))
-	var authored := bool(order.get("authored", false))
-	var live := _pantry_deposit_offer(building_id, id, wood, ore, authored)
+	var action := str(order.get("id", ""))
+	var live := _pantry_deposit_offer(building_id, id)
 	if order.is_empty() or live.is_empty() or str(order.building_id) != building_id \
-			or live.cargo_id != order.cargo_id or live.item != order.item \
-			or ((wood or ore or authored) and live.carried != order.carried) \
+			or live.id != action or live.cargo_id != order.cargo_id or live.item != order.item \
+			or (action != "store_carried_food" and live.carried != order.carried) \
 			or actor.call("world_tile") != colony.call("building_interact_tile", building_id):
-		_fail_work_target(actor, _manual_deposit_change_error(wood, ore, authored), false)
+		_fail_work_target(actor, _manual_deposit_change_error(action), false)
 	else:
 		_apply_storage_deposit_cycle(actor, building_id, str(order.item),
 			mini(int(order.count), int(live.count)), id)
