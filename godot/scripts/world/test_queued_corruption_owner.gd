@@ -25,8 +25,8 @@ func check_queued(erase: bool) -> bool:
 	var session := Save.new("uf_960_memory_owner")
 	streamer.set_disk_provider(session)
 	var key := Coords.chunk_key(TARGET)
-	var origin := Generator.generate(TARGET, Coords.SEED, {}, false)
-	var stock := origin.add_ground_items(STOCK, "wood.log", 2)
+	var origin: Object = Generator.generate(TARGET, Coords.SEED, {}, false)
+	var stock: Dictionary = origin.call("add_ground_items", STOCK, "wood.log", 2)
 	var active: Dictionary = streamer.get("_active")
 	if erase:
 		active[key] = origin
