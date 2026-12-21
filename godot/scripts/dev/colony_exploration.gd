@@ -3879,7 +3879,10 @@ func _accepts_ordinary_automatic_work(id: String, reconcile_shelter: bool) -> bo
 
 
 func _dispatch_pass() -> void:
-	if _load_failed or work_settings == null or scheduler == null:
+	# Never issue a route or claim against the temporary spawn positions.
+	if _load_failed or _actor_location_plan != null or _actor_location_restore_failed:
+		return
+	if work_settings == null or scheduler == null:
 		return
 	if colony == null or _colonists.is_empty():
 		return
