@@ -31,7 +31,7 @@ func ck(value: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_CARRY_BERRY_HARVEST passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 6 else 1)
+	quit(0 if passed == total and total == 7 else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -263,9 +263,31 @@ func run() -> void:
 		finish()
 		return
 	await click_row(ordinary)
-	ck(await finished_job(actor) and int(game.call("ground_item_count", second, BERRY)) == yield_units
+	if not ck(await finished_job(actor) and int(game.call("ground_item_count", second, BERRY)) == yield_units
 		and colony.call("cargo_of", id) == final_cargo
 		and (colony.call("cargo_of", other_id) as Dictionary).is_empty()
 		and float(game.call("plant_cell_anywhere", second).get("biomass", -1.0)) < 1.0,
-		"ordinary selected harvest still drops its entire real yield and touches neither resident cargo")
+		"ordinary selected harvest still drops its entire real yield and touches neither resident cargo"):
+		finish()
+		return
+	await key(KEY_ESCAPE)
+	rows = await open_site(first)
+	# Inspect the same projected coordinate after the real camera and pointer settle.
+	var tile_hit: Dictionary = game.call("world_hit_at_screen", point(first))
+	var remove_zone := row_index(rows, "unmark_existing_berry_farm")
+	var berry_stack_before := int(game.call("ground_item_count", first, BERRY))
+	if remove_zone >= 0:
+		await click_row(remove_zone)
+	var settings: Object = game.get("work_settings")
+	var hit_expected := tile_hit.get("kind") == "item" and tile_hit.get("tile") == first
+	var zone_removed := not settings.farm_marks.has(first)
+	var rest_unchanged := settings.farm_marks.has(second) and int(game.call("ground_item_count", first, BERRY)) == berry_stack_before \
+		and int(game.call("ground_item_count", first, Items.ID_WOOD_LOG)) == 1 \
+		and int(game.call("plant_cell_anywhere", first).get("species", -1)) >= 0
+	var diagnostic := "hit_target" if not hit_expected else ("missing_action" if remove_zone < 0 \
+		else ("zone_not_removed" if not zone_removed else ("other_state" if not rest_unchanged else "")))
+	if not diagnostic.is_empty():
+		print("UF_FARM_UNMARK_DIAG " + diagnostic)
+	ck(hit_expected and remove_zone >= 0 and zone_removed and rest_unchanged,
+		"right-clicking a pile over a planted square can remove only its zone without moving items or destroying the bush")
 	finish()
