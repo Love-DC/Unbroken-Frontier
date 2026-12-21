@@ -14487,7 +14487,13 @@ func _apply_manual_farm_seed_fetch(actor: Node, tile: Vector2i) -> void:
 		return
 	fog.refresh_visible()
 	var item := FoodConfigScript.FOOD_ITEM_ID
-	if not work_settings.farm_marks.has(trip.plot) or not _plantable_farm_tile(trip.plot) \
+	# The plot was visible when this exact order was accepted. On the pickup leg
+	# it can lose vision as the worker moves away; validate its live soil when
+	# the worker is back in reach, without reading the hidden tile here.
+	var plot_state: int = tile_state(trip.plot)
+	var plot_ok := plot_state == ExplorationScript.EXPLORED \
+			or (plot_state == ExplorationScript.VISIBLE and _plantable_farm_tile(trip.plot))
+	if not work_settings.farm_marks.has(trip.plot) or not plot_ok \
 			or not (colony.call("cargo_of", id) as Dictionary).is_empty():
 		_stop_manual_farm_seed_fetch(actor, id)
 		return
