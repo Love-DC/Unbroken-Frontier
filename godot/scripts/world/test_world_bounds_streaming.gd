@@ -40,7 +40,10 @@ func _initialize() -> void:
 
 
 func settle(stream: Node, expected: int) -> bool:
-	for i in range(420):
+	# The generator runs on worker threads. A fixed simulation frame rate
+	# can exhaust a frame counter before those threads have had 4.2 seconds.
+	var deadline := Time.get_ticks_msec() + 4200
+	while Time.get_ticks_msec() < deadline:
 		var stats: Dictionary = stream.get_debug_stats()
 		if stats.active_chunks == expected and stats.pending_chunks == 0 and stats.op_queue_size == 0:
 			return true
@@ -61,7 +64,7 @@ func run() -> void:
 	stream.set_process(false)
 	stream.set_disk_provider(provider)
 	stream.set_simulation_chunks([out])
-	stream.call("_ensure_chunk", out)
+	stream.call("_ensure_chunk", out, out_key)
 	stream.call("_process", 0.0)
 	expect(stream.get_active_chunk(out) == provider.pages[out_key] and provider.reads == [out_key],
 		"default infinite restores exact stored page")
