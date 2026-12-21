@@ -8,15 +8,23 @@ const World := preload("res://scripts/world/exploration_state.gd")
 const ACTION := "toggle_automatic_duty"
 var game: Node
 var passed := 0
+var checked := 0
 
 
 func _initialize() -> void:
 	run.call_deferred()
 
 
+func check_stage(stage: String, ok: bool) -> void:
+	checked += 1
+	if ok:
+		passed += 1
+	print("UF_AUTOMATIC_DUTY_STAGE %s %s" % [stage, "PASS" if ok else "FAIL"])
+
+
 func finish() -> void:
 	print("UF_AUTOMATIC_DUTY passed=%d total=6" % passed)
-	quit(0 if passed == 6 else 1)
+	quit(0 if passed == 6 and checked == 6 else 1)
 
 
 func nearest_building(colony: Object, type_id: String, here: Vector2i, aside: Vector2i) -> Dictionary:
@@ -114,15 +122,13 @@ func run() -> void:
 		finish()
 		return
 	game.call("select_colonist", 0)
-	if await toggle(first) and str(scheduler.call("owner_of", key)) == a \
-			and str(first.get("work_building_id")) == site and str(game.call("work_profile_of", b)) == shared:
-		passed += 1
+	check_stage("toggle_keeps_active_batch", await toggle(first) and str(scheduler.call("owner_of", key)) == a
+			and str(first.get("work_building_id")) == site and str(game.call("work_profile_of", b)) == shared)
 	run_batch(colony, site)
 	game.call("debug_set_energy", a, 5.0)
 	game.call("_evaluate_rest")
-	if int(colony.call("production_remaining", site)) == 0 and int(colony.call("carried_count", a)) == 1 \
-			and bool(first.get("is_resting")):
-		passed += 1
+	check_stage("off_duty_can_finish_and_rest", int(colony.call("production_remaining", site)) == 0
+			and int(colony.call("carried_count", a)) == 1 and bool(first.get("is_resting")))
 	first.call("stop_rest")
 	game.call("debug_set_energy", a, 90.0)
 	var walked := bool(game.call("command_selected_move", World.tile_center_world(here)))
@@ -136,32 +142,42 @@ func run() -> void:
 	# Off-duty A is the only worker carrying a log; no assignment holds it.
 	# The idle bench needs input, rather than wrongly advertising A's cargo.
 	var report: Array = game.call("production_report", site)
-	if report.size() == 1 and str(report[0].get("status", "")) == "waiting for input":
-		passed += 1
+	check_stage("off_duty_cargo_not_advertised", report.size() == 1
+			and str(report[0].get("status", "")) == "waiting for input")
 	var stocked: Dictionary = colony.call("add_cargo", b, log_item, 1)
 	if not stocked.get("ok", false):
 		finish()
 		return
 	game.call("_dispatch_pass")
+	var second_finished := false
 	if str(scheduler.call("owner_of", key)) == b and str(second.get("work_building_id")) == site:
 		run_batch(colony, site)
-		if int(colony.call("carried_count", b)) == 0 and int(colony.call("carried_count", a)) == 1 \
-				and walked and first.call("world_tile") == here:
-			passed += 1
+		second_finished = int(colony.call("carried_count", b)) == 0 and int(colony.call("carried_count", a)) == 1 \
+				and walked and first.call("world_tile") == here
+	check_stage("second_worker_produces_while_first_walks", second_finished)
 	game.call("teleport_colonist", 1, World.tile_center_world(second_start))
+	var first_resumed := false
 	if await toggle(first) and bool((game.call("command_set_production", site, true, 1) as Dictionary).get("ok", false)):
 		game.call("_dispatch_pass")
 		if str(scheduler.call("owner_of", key)) == a and str(game.call("work_profile_of", a)) == shared:
 			run_batch(colony, site)
-			if int(colony.call("carried_count", a)) == 0 and int(colony.call("production_remaining", site)) == 0:
-				passed += 1
-	# Actual save/load in this empty isolated profile must clear the
-	# temporary flag without editing the saved shared role.
-	if await toggle(first) and (game.get("_off_duty_workers") as Dictionary).has(a):
-		var slot := "duty_break_witness"
+			first_resumed = int(colony.call("carried_count", a)) == 0 \
+					and int(colony.call("production_remaining", site)) == 0
+	check_stage("first_worker_resumes_and_produces", first_resumed)
+	# A different slot adopts that slot's own world. Save and load the live
+	# slot, then verify our specific bench and edited priorities survived.
+	var slot := str(game.call("session_slot"))
+	var same_world := false
+	if await toggle(first) and (game.get("_off_duty_workers") as Dictionary).has(a) and not slot.is_empty():
 		if bool(game.call("save_slot", slot)):
 			var loaded: Dictionary = game.call("load_slot", slot)
-			if bool(loaded.get("ok", false)) and (game.get("_off_duty_workers") as Dictionary).is_empty() \
-					and str(game.call("work_profile_of", a)) == shared and str(game.call("work_profile_of", b)) == shared:
-				passed += 1
+			if bool(loaded.get("ok", false)):
+				var restored: Object = game.call("colony_object")
+				same_world = restored != null and bool(restored.call("has_building", site)) \
+						and str(game.call("session_slot")) == slot \
+						and (game.get("_off_duty_workers") as Dictionary).is_empty() \
+						and str(game.call("work_profile_of", a)) == shared and str(game.call("work_profile_of", b)) == shared \
+						and int(game.call("work_priority_of", a, Settings.JOB_PRODUCTION)) == 2 \
+						and int(game.call("work_priority_of", b, Settings.JOB_PRODUCTION)) == 2
+	check_stage("same_slot_keeps_role_clears_temporary_duty_flag", same_world)
 	finish()
