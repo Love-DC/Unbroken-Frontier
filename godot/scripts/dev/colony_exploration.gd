@@ -9793,6 +9793,8 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 	# A loose pile can cover a marked ripe crop in pointer hit-testing.
 	var marked_berry_item_hit: bool = kind == "item" and work_settings != null \
 		and bool(work_settings.farm_marks.has(tile))
+	if marked_berry_item_hit and _can_unmark_existing_berry_farm(tile):
+		actions.append({"id": "unmark_existing_berry_farm", "label": tr("Remove growing zone"), "tile": tile})
 	if kind == "plant" or marked_berry_item_hit:
 		var harvest := _berry_harvest_offer(tile)
 		if not harvest.is_empty():
