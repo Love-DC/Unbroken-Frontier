@@ -180,6 +180,11 @@ static func grow_to(data: Object, now: float) -> Dictionary:
 	var ids: PackedInt64Array = data.tree_id
 	if ids.count(TypesScript.TREE_NONE) == CELL_COUNT:
 		return {"grown": 0, "cleared": 0, "stage_changes": 0}
+	# Initial trees start at zero and every 20-second establishment boundary
+	# lands on a whole growth tick. Subtract absolute ticks so intermediate
+	# observations never discard a fraction of the next unit. The saved clock
+	# is float32 seconds, so round it back to its last credited tick.
+	var current_tick := floori(now * TypesScript.GROWTH_PER_SECOND)
 	for idx in CELL_COUNT:
 		var id: int = ids[idx]
 		if id == TypesScript.TREE_NONE:
@@ -193,17 +198,15 @@ static func grow_to(data: Object, now: float) -> Dictionary:
 		var growth: int = int(data.tree_growth[idx])
 		if growth >= TypesScript.GROWTH_MAX:
 			continue
-		var elapsed: float = now - float(data.tree_updated[idx])
-		if elapsed <= 0.0:
-			continue
-		var increment: int = int(floor(elapsed * TypesScript.GROWTH_PER_SECOND))
+		var credited := roundi(float(data.tree_updated[idx]) * TypesScript.GROWTH_PER_SECOND)
+		var increment := current_tick - credited
 		if increment <= 0:
 			continue
 		var next_growth: int = mini(TypesScript.GROWTH_MAX, growth + increment)
 		if TypesScript.visual_stage(growth) != TypesScript.visual_stage(next_growth):
 			stage_changes += 1
 		data.tree_growth[idx] = next_growth
-		data.tree_updated[idx] = now
+		data.tree_updated[idx] = float(credited + next_growth - growth) / TypesScript.GROWTH_PER_SECOND
 		grown += 1
 	if grown > 0 or cleared > 0:
 		data.ecology_dirty = true
@@ -522,7 +525,9 @@ static func catch_up(data: Object, now: float, seed: int = CoordsScript.SEED,
 		if next_event == INF:
 			jump = TypesScript.slice_boundary(now)
 		elif next_event > cursor + TIME_EPSILON:
-			jump = TypesScript.slice_boundary(minf(now, next_event))
+			# The slice ON the maturity boundary can already establish a tree.
+			# Skip only the strictly earlier slices, including across chunk edges.
+			jump = TypesScript.slice_boundary(minf(now, next_event - TIME_EPSILON))
 		if jump > cursor + TIME_EPSILON:
 			cursor = jump
 			data.tree_next_slice = cursor
