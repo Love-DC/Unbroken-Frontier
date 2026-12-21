@@ -45,6 +45,18 @@ const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 const ProductionInput := preload("res://scripts/world/production_input.gd")
 const RecipeTypesScript = preload("res://scripts/world/recipe_types.gd")
 const FoodConfigScript = preload("res://scripts/world/food_config.gd")
+## Pass canonical identifiers into the manual rule without loading live
+## authored content or the item registry from inside the rule.
+const MANUAL_INTAKE_IDENTIFIERS := {
+	"food_kind": BuildingTypesScript.TYPE_WOOD_FOOD_BIN,
+	"wood_kinds": [BuildingTypesScript.TYPE_WOOD_STORAGE, BuildingTypesScript.TYPE_WOOD_STOREHOUSE],
+	"mineral_kind": BuildingTypesScript.TYPE_MINERAL_DEPOT,
+	"reinforced_kind": BuildingTypesScript.TYPE_REINFORCED_STOREHOUSE,
+	"food_cargo": [FoodConfigScript.FOOD_ITEM_ID, FoodConfigScript.MEAL_ITEM_ID, ItemTypesScript.ID_FOOD_RAW_MEAT],
+	"wood_cargo": [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK],
+	"iron_ingot": ItemTypesScript.ID_IRON_INGOT,
+}
+
 const RestConfigScript = preload("res://scripts/world/rest_config.gd")
 const RecoveryHealthScript = preload("res://scripts/world/health_config.gd")
 const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
@@ -14902,7 +14914,8 @@ func _pantry_deposit_offer(building_id: String, actor_id: String, notes: Variant
 		return {}
 	var record: Dictionary = colony.call("get_building", building_id)
 	var type_id := str(record.get("type", ""))
-	var action := ManualStorageIntakeScript.action_for(type_id, BuildingTypesScript.is_authored_storage_type(type_id))
+	var kind := ManualStorageIntakeScript.kind_for(type_id, BuildingTypesScript.is_authored_storage_type(type_id), MANUAL_INTAKE_IDENTIFIERS)
+	var action := ManualStorageIntakeScript.action_for(kind)
 	if action.is_empty() or not is_building_complete(building_id) or not _building_visible(record):
 		return {}
 	var cargo: Dictionary = colony.call("cargo_of", actor_id)
@@ -14911,7 +14924,7 @@ func _pantry_deposit_offer(building_id: String, actor_id: String, notes: Variant
 		return {}
 	var intake_paused := action == ManualStorageIntakeScript.FOOD and bool(colony.call("pantry_intake_paused", building_id))
 	var wood_allowed := action != ManualStorageIntakeScript.WOOD or bool(colony.call("wood_intake_allows", building_id, item))
-	if not ManualStorageIntakeScript.policy_allows(action, type_id, item, intake_paused, wood_allowed):
+	if not ManualStorageIntakeScript.policy_allows(kind, item, intake_paused, wood_allowed, MANUAL_INTAKE_IDENTIFIERS):
 		return {}
 	var gate: Dictionary = colony.call("can_accept_storage", building_id, item, int(cargo.get("count", 0)))
 	var offer := ManualStorageIntakeScript.snapshot(action, building_id, actor_id, cargo, gate)
@@ -15404,7 +15417,7 @@ func _finish_priority_wood_haul(actor: Node) -> void:
 
 
 func _is_builtin_wood_storage(record: Dictionary) -> bool:
-	return ManualStorageIntakeScript.is_builtin_wood_storage(str(record.get("type", "")))
+	return ManualStorageIntakeScript.is_wood_storage(str(record.get("type", "")), MANUAL_INTAKE_IDENTIFIERS)
 
 
 ## A menu may outlive its original stock or the selected colonist. Its

@@ -2,8 +2,10 @@ extends SceneTree
 
 ## Pure rules only: no scene, user profile, scheduler or save mutation.
 const Intake := preload("res://scripts/world/manual_storage_intake.gd")
-const Buildings := preload("res://scripts/world/building_types.gd")
-const Items := preload("res://scripts/world/item_types.gd")
+# Synthetic identifiers deliberately differ from production data.
+const IDS := {"food_kind": "pantry", "wood_kinds": ["box", "barn"],
+	"mineral_kind": "depot", "reinforced_kind": "reinforced",
+	"food_cargo": ["berry", "meal", "meat"], "wood_cargo": ["log", "plank"], "iron_ingot": "iron"}
 
 var passed := 0
 var total := 0
@@ -17,24 +19,24 @@ func expect(value: bool, description: String) -> void:
 
 
 func _initialize() -> void:
-	var reinforced := Buildings.TYPE_REINFORCED_STOREHOUSE
-	var minerals := Buildings.TYPE_MINERAL_DEPOT
-	expect(Intake.action_for(reinforced, false) == Intake.ORE
-		and Intake.action_for(minerals, false) == Intake.ORE
-		and Intake.action_for(Buildings.TYPE_WOOD_STORAGE, false) == Intake.WOOD
-		and Intake.action_for(Buildings.TYPE_WOOD_FOOD_BIN, false) == Intake.FOOD
-		and Intake.action_for("test.cabinet", true) == Intake.AUTHORED
-		and Intake.action_for("test.unknown", false).is_empty(), "type facts select one action")
-	expect(Intake.policy_allows(Intake.ORE, reinforced, Items.ID_IRON_INGOT, false, true)
-		and not Intake.policy_allows(Intake.ORE, reinforced, "metal.copper", false, true)
-		and not Intake.policy_allows(Intake.ORE, reinforced, "ore.iron", false, true)
-		and Intake.policy_allows(Intake.ORE, minerals, "metal.copper", false, true),
+	var reinforced := Intake.kind_for("reinforced", false, IDS)
+	var minerals := Intake.kind_for("depot", false, IDS)
+	expect(Intake.action_for(reinforced) == Intake.ORE
+		and Intake.action_for(minerals) == Intake.ORE
+		and Intake.action_for(Intake.kind_for("box", false, IDS)) == Intake.WOOD
+		and Intake.action_for(Intake.kind_for("pantry", false, IDS)) == Intake.FOOD
+		and Intake.action_for(Intake.kind_for("test.cabinet", true, IDS)) == Intake.AUTHORED
+		and Intake.action_for(Intake.kind_for("test.unknown", false, IDS)).is_empty(), "type facts select one action")
+	expect(Intake.policy_allows(reinforced, "iron", false, true, IDS)
+		and not Intake.policy_allows(reinforced, "copper", false, true, IDS)
+		and not Intake.policy_allows(reinforced, "raw-ore", false, true, IDS)
+		and Intake.policy_allows(minerals, "copper", false, true, IDS),
 		"reinforced manual iron restriction does not become a mineral warehouse allowlist")
-	expect(Intake.policy_allows(Intake.WOOD, Buildings.TYPE_WOOD_STORAGE, Items.ID_WOOD_LOG, false, true)
-		and not Intake.policy_allows(Intake.WOOD, Buildings.TYPE_WOOD_STORAGE, Items.ID_WOOD_LOG, false, false)
-		and not Intake.policy_allows(Intake.FOOD, Buildings.TYPE_WOOD_FOOD_BIN, Items.ID_FOOD_MEAL, true, true),
+	expect(Intake.policy_allows(Intake.Kind.WOOD, "log", false, true, IDS)
+		and not Intake.policy_allows(Intake.Kind.WOOD, "log", false, false, IDS)
+		and not Intake.policy_allows(Intake.Kind.FOOD, "meal", true, true, IDS),
 		"wood toggle and food pause are caller facts")
-	var cargo := {"cargo_id": "load-a", "item_type_id": Items.ID_IRON_INGOT, "count": 2}
+	var cargo := {"cargo_id": "load-a", "item_type_id": "metal.iron", "count": 2}
 	var ok := {"ok": true, "accepted": 2}
 	var order := Intake.snapshot(Intake.ORE, "warehouse", "worker", cargo, ok)
 	expect(Intake.matches_click(order, order) and Intake.arrival_count(order, order) == 2
@@ -58,7 +60,7 @@ func _initialize() -> void:
 	expect(not Intake.matches_click(order, less_room) and Intake.arrival_count(order, less_room) == 1
 		and Intake.arrival_count(order, less_held) == 0,
 		"capacity shrink is rechecked at click and capped at arrival; changed ore load is rejected")
-	var food_cargo := {"cargo_id": "meal-a", "item_type_id": Items.ID_FOOD_MEAL, "count": 2}
+	var food_cargo := {"cargo_id": "meal-a", "item_type_id": "food.meal", "count": 2}
 	var food := Intake.snapshot(Intake.FOOD, "pantry", "worker", food_cargo, ok)
 	food_cargo["count"] = 1
 	var less_food := Intake.snapshot(Intake.FOOD, "pantry", "worker", food_cargo, smaller_gate)

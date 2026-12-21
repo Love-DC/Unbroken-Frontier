@@ -3,9 +3,7 @@ extends RefCounted
 ## Manual intake only. Building IDs, actor/cargo identities, and facts from the
 ## storage ledger are supplied by the caller. No routing, selection, storage
 ## mutation or automatic intake policy belongs to this rule.
-const Buildings := preload("res://scripts/world/building_types.gd")
-const Items := preload("res://scripts/world/item_types.gd")
-const FoodConfig := preload("res://scripts/world/food_config.gd")
+enum Kind { UNKNOWN, FOOD, WOOD, MINERAL, REINFORCED, AUTHORED }
 
 const FOOD := "store_carried_food"
 const WOOD := "store_carried_wood"
@@ -14,34 +12,48 @@ const AUTHORED := "store_carried_authored"
 const ACTIONS := [FOOD, WOOD, ORE, AUTHORED]
 
 
-static func is_builtin_wood_storage(type_id: String) -> bool:
-	return type_id in [Buildings.TYPE_WOOD_STORAGE, Buildings.TYPE_WOOD_STOREHOUSE]
+static func is_wood_storage(type_id: String, identifiers: Dictionary) -> bool:
+	return type_id in identifiers.wood_kinds
 
 
-static func action_for(type_id: String, authored_storage: bool) -> String:
+static func kind_for(type_id: String, authored_storage: bool, identifiers: Dictionary) -> int:
 	if authored_storage:
-		return AUTHORED
-	if is_builtin_wood_storage(type_id):
-		return WOOD
-	match type_id:
-		Buildings.TYPE_MINERAL_DEPOT, Buildings.TYPE_REINFORCED_STOREHOUSE:
-			return ORE
-		Buildings.TYPE_WOOD_FOOD_BIN:
+		return Kind.AUTHORED
+	if is_wood_storage(type_id, identifiers):
+		return Kind.WOOD
+	if type_id == identifiers.food_kind:
+		return Kind.FOOD
+	if type_id == identifiers.mineral_kind:
+		return Kind.MINERAL
+	if type_id == identifiers.reinforced_kind:
+		return Kind.REINFORCED
+	return Kind.UNKNOWN
+
+
+static func action_for(kind: int) -> String:
+	match kind:
+		Kind.FOOD:
 			return FOOD
+		Kind.WOOD:
+			return WOOD
+		Kind.MINERAL, Kind.REINFORCED:
+			return ORE
+		Kind.AUTHORED:
+			return AUTHORED
 	return ""
 
 
-## This is not a second acceptance table. These are existing manual-only
-## restrictions; the caller must still obtain can_accept_storage from the ledger.
-static func policy_allows(action: String, type_id: String, item: String, intake_paused: bool, wood_allowed: bool) -> bool:
-	match action:
-		FOOD:
-			return not intake_paused and item in [FoodConfig.FOOD_ITEM_ID, FoodConfig.MEAL_ITEM_ID, Items.ID_FOOD_RAW_MEAT]
-		WOOD:
-			return wood_allowed and item in [Items.ID_WOOD_LOG, Items.ID_WOOD_PLANK]
-		ORE:
-			return type_id != Buildings.TYPE_REINFORCED_STOREHOUSE or item == Items.ID_IRON_INGOT
-		AUTHORED:
+## These are manual-only restrictions on normalized type and cargo facts.
+## The caller must still obtain can_accept_storage from the real ledger.
+static func policy_allows(kind: int, item: String, intake_paused: bool, wood_allowed: bool, identifiers: Dictionary) -> bool:
+	match kind:
+		Kind.FOOD:
+			return not intake_paused and item in identifiers.food_cargo
+		Kind.WOOD:
+			return wood_allowed and item in identifiers.wood_cargo
+		Kind.REINFORCED:
+			return item == identifiers.iron_ingot
+		Kind.MINERAL, Kind.AUTHORED:
 			return true
 	return false
 
