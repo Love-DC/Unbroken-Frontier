@@ -9399,7 +9399,9 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 						pantry_deposit.count, PlayerTextScript.item_name(pantry_deposit.item)]
 					actions.append(pantry_deposit)
 				elif deposit_type == BuildingTypesScript.TYPE_WOOD_FOOD_BIN:
-					notes.append(tr("There is no route to that target"))
+					var deposit_actor: Object = _colonist_by_id(actor_id)
+					if deposit_actor != null and not bool(deposit_actor.get("incapacitated")):
+						notes.append(tr("There is no route to that target"))
 			if actor_id == "":
 				notes.append("no colonist selected")
 			elif not is_building_complete(building_id):
