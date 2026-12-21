@@ -8,6 +8,7 @@ const World := preload("res://scripts/world/exploration_state.gd")
 const ACTION := "feed_bed_patient"
 var game: Node
 var passed := 0
+var bed_target_mode := false
 
 
 func _initialize() -> void:
@@ -15,8 +16,9 @@ func _initialize() -> void:
 
 
 func finish() -> void:
-	print("UF_BEDSIDE_FEEDING passed=%d total=4" % passed)
-	quit(0 if passed == 4 else 1)
+	var expected := 5 if bed_target_mode else 4
+	print("UF_BEDSIDE_FEEDING passed=%d total=%d" % [passed, expected])
+	quit(0 if passed == expected else 1)
 
 
 func nearest_building(colony: Object, type_id: String, here: Vector2i, aside: Vector2i) -> Dictionary:
@@ -53,6 +55,7 @@ func offers_feed(context: Dictionary) -> bool:
 
 
 func run() -> void:
+	bed_target_mode = "--uf-feed-from-bed" in OS.get_cmdline_user_args()
 	var home := OS.get_environment("APPDATA").replace("\\", "/").trim_suffix("/")
 	if not home.is_absolute_path() or not home.get_file().begins_with("uf-bedside-feeding-") \
 			or not ProjectSettings.globalize_path("user://").replace("\\", "/").to_lower().begins_with(home.to_lower() + "/") \
@@ -84,7 +87,7 @@ func run() -> void:
 	var site := str(bed.id)
 	var tile: Vector2i = bed.tile
 	game.call("teleport_colonist", 0, World.tile_center_world(tile))
-	game.call("teleport_colonist", 1, World.tile_center_world(tile + Vector2i.DOWN))
+	game.call("teleport_colonist", 1, World.tile_center_world(tile + (Vector2i.RIGHT if bed_target_mode else Vector2i.DOWN)))
 	game.get("fog").call("refresh_visible")
 	game.call("select_colonist", 0)
 	var injured: float = game.call("apply_colonist_damage", patient, 40.0)
@@ -121,7 +124,17 @@ func run() -> void:
 	if not stale.get("ok", false) and colony.call("cargo_of", helper_id) == new_bag \
 			and float(colony.call("food_value", patient)) == before_food:
 		passed += 1
-	if not offers_feed(menu(recipient)):
+	if bed_target_mode:
+		# The bed foot remains a building hit even when the resting sprite
+		# covers the head; the existing command must still feed that patient.
+		var point := root.get_canvas_transform() * World.tile_center_world(tile + Vector2i.DOWN)
+		var hit: Dictionary = game.call("world_hit_at_screen", point)
+		if str(hit.get("kind", "")) != "building" or str(hit.get("id", "")) != site \
+				or not offers_feed(game.call("context_actions_at_screen", point)):
+			finish()
+			return
+		passed += 1
+	elif not offers_feed(menu(recipient)):
 		finish()
 		return
 	var fed: Dictionary = game.call("execute_context_action", ACTION)
