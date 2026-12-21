@@ -2873,7 +2873,7 @@ func _can_work_berry_harvest(id: String, tile: Vector2i, manual: bool) -> bool:
 		or (manual and work_settings.farm_marks.has(tile))
 
 
-func _berry_harvest_offer(tile: Vector2i) -> Dictionary:
+func _berry_harvest_offer(tile: Vector2i, notes: Array = []) -> Dictionary:
 	var id := selected_colonist_id()
 	if _load_failed or id.is_empty() or selected_colonist_ids().size() != 1 or _selected == null \
 			or scheduler == null or colony == null or work_settings == null:
@@ -2882,14 +2882,18 @@ func _berry_harvest_offer(tile: Vector2i) -> Dictionary:
 	if not bool(info.get("mature", false)) or float(info.get("biomass", 0.0)) < 1.0 \
 			or bool(_selected.get("incapacitated")) or not bool(colony.call("is_alive", id)) \
 			or bool(colony.call("should_seek_food", id)) or _combat_orders.has(id) \
-			or str(_selected.get("work_kind")) in ["eat", "emergency_forage"] \
-			or not _can_work_berry_harvest(id, tile, true):
+			or str(_selected.get("work_kind")) in ["eat", "emergency_forage"]:
 		return {}
 	var key := _berry_key(tile)
 	if not str(scheduler.call("owner_of", key)).is_empty():
 		return {}
 	var plan := _plan_adjacent(_selected.call("world_tile"), tile, MANUAL_APPROACH_PROBES, MOVE_PATH_BUDGET)
-	return {"actor_id": id, "key": key, "plan": plan} if bool(plan.get("ok", false)) else {}
+	if not bool(plan.get("ok", false)):
+		return {}
+	if not _can_work_berry_harvest(id, tile, true):
+		notes.append(tr("Foraging is off for this resident. Open Work to enable it."))
+		return {}
+	return {"actor_id": id, "key": key, "plan": plan}
 
 
 func _can_carry_farm_harvest(id: String, tile: Vector2i) -> bool:
@@ -9883,7 +9887,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		if not cancel_harvest.is_empty() and cancel_harvest.tile == tile:
 			actions.append({"id": "cancel_personal_berry_harvest_at_crop", "label": tr("Cancel this harvest order"),
 				"order": cancel_harvest})
-		var harvest := _berry_harvest_offer(tile)
+		var harvest := _berry_harvest_offer(tile, notes)
 		if not harvest.is_empty():
 			actions.append({"id": "priority_berry_harvest", "label": tr("Prioritize berry harvest"),
 				"actor_id": harvest.actor_id})

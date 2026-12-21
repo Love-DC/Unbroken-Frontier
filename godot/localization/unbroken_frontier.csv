@@ -847,6 +847,7 @@ Meat meal,Meat meal,肉料理,肉料理,Repas de viande
 "%s: %d × %s to %d × %s","%s: %d × %s to %d × %s","%s：%d × %s → %d × %s","%s：%d × %s → %d × %s","%s : %d × %s → %d × %s"
 "Hunt complete: %d × %s on the ground","Hunt complete: %d × %s on the ground","猎获完成：%d × %s 已落在地上","獵獲完成：%d × %s 已落在地上","Chasse terminée : %d × %s au sol"
 Hauling is off for %s. Open Work,Hauling is off for %s. Open Work,%s 的搬运已关闭。打开工作面板,%s 的搬運已關閉。開啟工作面板,Le transport est désactivé pour %s. Ouvrir les tâches
+Foraging is off for this resident. Open Work to enable it.,Foraging is off for this resident. Open Work to enable it.,此居民的采集工作已关闭。请在工作面板开启。,此居民的採集工作已關閉。請在工作面板開啟。,La cueillette est désactivée pour ce colon. Activez-la dans le panneau des tâches.
 Eat one %s from here,Eat one %s from here,从这里吃一份%s,從這裡吃一份%s,Manger une portion de %s d’ici
 Going to eat %s,Going to eat %s,正去吃%s,正去吃%s,Va manger : %s
 Eating %s,Eating %s,正在吃%s,正在吃%s,Mange : %s

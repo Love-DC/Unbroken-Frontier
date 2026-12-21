@@ -189,14 +189,18 @@ func run() -> void:
 	var key := str(game.call("_berry_key", crop))
 	game.call("_dispatch_pass")
 	await open_tile(wild)
+	var work_off_note := tr("Foraging is off for this resident. Open Work to enable it.")
 	var wild_order := hud.find_child("Action_priority_berry_harvest", true, false) as Button
-	if not check(wild_order == null and str(scheduler.call("owner_of", key)).is_empty()
+	if not check(wild_order == null and (hud.call("context_menu_notes") as Array).has(work_off_note)
+		and work_off_note == "此居民的采集工作已关闭。请在工作面板开启。"
+		and str(scheduler.call("owner_of", key)).is_empty()
 		and game.call("work_priority_of", id, Work.JOB_FORAGING) == 0,
 		"disabled work starts no automatic harvest and offers no override on unmarked wild berries"):
 		finish()
 		return
 	await open_tile(crop)
-	if not check(await click_option("priority_berry_harvest", "收")
+	if not check(not (hud.call("context_menu_notes") as Array).has(work_off_note)
+		and await click_option("priority_berry_harvest", "收")
 		and str(scheduler.call("owner_of", key)) == id and str(actor.get("work_source")) == "manual"
 		and game.call("work_priority_of", id, Work.JOB_FORAGING) == 0,
 		"player gives one named harvest on their ripe field without enabling foraging"):
