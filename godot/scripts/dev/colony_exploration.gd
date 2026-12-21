@@ -17812,7 +17812,7 @@ func _take_stock(colonist: Node, storage: String, item: String, need: int, purpo
 ## can see instead of an icon hidden under the worker. The interaction cell is
 ## only the fallback, because it is standable by construction.
 func _production_output_tile(workshop: String, fallback: Vector2i,
-		output_item: String = "", output_count: int = 0) -> Vector2i:
+		output_item: String = "", output_count: int = 0) -> Variant:
 	var interact: Vector2i = fallback
 	if colony != null and workshop != "":
 		interact = colony.call("building_interact_tile", workshop)
@@ -17821,9 +17821,7 @@ func _production_output_tile(workshop: String, fallback: Vector2i,
 	var first_legal: Variant = null
 	var empty_spot: Variant = null
 	for tile: Vector2i in _production_output_cells(interact):
-		if _stockpile_rejects_nonwood(tile, output_item) or not is_tile_walkable(tile):
-			continue
-		if not building_at(tile).is_empty():
+		if not _production_output_cell_eligible(tile, output_item, output_count):
 			continue
 		if _colonist_on_tile(tile) != null:
 			continue
@@ -17831,13 +17829,8 @@ func _production_output_tile(workshop: String, fallback: Vector2i,
 			return tile
 		if first_legal == null:
 			first_legal = tile
-		# Ranking may not query unseen contents or redirect output into a
-		# reserved pickup or a marked stockpile that cannot accept this load.
-		if tile_state(tile) != ExplorationScript.VISIBLE or (scheduler != null \
-				and str(scheduler.call("owner_of", _ground_pickup_key(tile))) != ""):
-			continue
-		if work_settings != null and work_settings.stockpile_tiles.has(tile) \
-				and _stockpile_room(tile, output_item) < output_count:
+		# Ranking may not inspect unseen contents.
+		if tile_state(tile) != ExplorationScript.VISIBLE:
 			continue
 		var ground := ground_items_at(tile)
 		if not bool(ground.get("available", false)):
@@ -17857,7 +17850,23 @@ func _production_output_tile(workshop: String, fallback: Vector2i,
 				empty_spot = tile
 	if empty_spot is Vector2i:
 		return empty_spot
-	return first_legal if first_legal is Vector2i else interact
+	if first_legal is Vector2i:
+		return first_legal
+	# Keep the old under-worker fallback only when the interaction cell is
+	# a legal landing spot even without an empty neighbor.
+	return interact if _production_output_cell_eligible(interact, output_item, output_count) else null
+
+
+func _production_output_cell_eligible(tile: Vector2i, item: String, count: int) -> bool:
+	if not is_tile_walkable(tile) or not building_at(tile).is_empty() \
+			or _stockpile_rejects_nonwood(tile, item):
+		return false
+	if scheduler != null and str(scheduler.call("owner_of", _ground_pickup_key(tile))) != "":
+		return false
+	if work_settings != null and work_settings.stockpile_tiles.has(tile):
+		return tile_state(tile) == ExplorationScript.VISIBLE and _stockpile_room(tile, item) >= count
+	return true
+
 
 func _production_output_cells(interact: Vector2i) -> Array[Vector2i]:
 	var result: Array[Vector2i] = [interact]
@@ -17979,10 +17988,12 @@ func _apply_production_cycle(colonist: Node, tile: Vector2i) -> void:
 			# Still working: keep the assignment, nothing is released, so the next
 			# cycle continues the same unit exactly where this one stopped.
 			return
-	var out_tile: Vector2i = _production_output_tile(workshop, interact, output_item, output_count)
-	if _stockpile_rejects_nonwood(out_tile, output_item):
-		_fail_work_target(colonist, "the workshop output could not be placed: stockpile reserved for wood", false)
+	var placement: Variant = _production_output_tile(workshop, interact, output_item, output_count)
+	if not placement is Vector2i:
+		# Keep the same completed cycle, carried input, and reservation.
+		# No output/debit or order counter changes until a legal cell opens.
 		return
+	var out_tile: Vector2i = placement
 	# The ground writer is all-or-nothing. Snapshot just its output item
 	# group so a refused cargo debit can undo that write in this same cycle.
 	# Writing first never risks retiring and reallocating the input's cargo ID.

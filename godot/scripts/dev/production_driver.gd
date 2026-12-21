@@ -136,6 +136,8 @@ func _dispatch() -> void:
 			await _run_workshop_staffing_hint()
 		"logistics_negative":
 			await _run_logistics_negative()
+		"stockpile_output":
+			await _run_stockpile_output_capacity()
 		"multi_storage":
 			await _run_multi_storage()
 		"storage_scan":
@@ -668,6 +670,74 @@ func _run_pause_checks() -> void:
 		and bool(colony.call("production_enabled", workshop))
 		and int(colony.call("production_remaining", workshop)) == 1, str(result))
 	_controller.call("command_set_production", workshop, false)
+
+
+## Controlled warehouse/bench: ordinary production, with only zone membership
+## staged so the same finite unit can be retried without resetting its order.
+func _run_stockpile_output_capacity() -> void:
+	var profile := OS.get_environment("XDG_DATA_HOME").get_file()
+	if not _check_stockpile_output_profile(profile):
+		return
+	var slot := "uf_stockpile_output_capacity"
+	_check("capacity_fresh", await _prepare_world(slot))
+	var workshop := _place_finished(BuildingTypesScript.TYPE_WOOD_WORKSHOP, WORKSHOP_ORIGINS)
+	var storage := _place_finished(BuildingTypesScript.TYPE_WOOD_STORAGE, STORAGE_ORIGINS)
+	_check("capacity_workshop_and_storage", workshop != "" and storage != "")
+	if workshop == "" or storage == "":
+		return
+	var colony: Object = _controller.call("colony_object")
+	var work: Object = _controller.get("work_settings")
+	var scheduler: Object = _controller.get("scheduler")
+	var interact := _interact_tile(workshop)
+	var cells: Array = _controller.call("_production_output_cells", interact)
+	var marks: Dictionary = work.get("stockpile_tiles")
+	for tile: Vector2i in cells:
+		marks[tile] = true
+	work.call("refresh_stockpile_tile_order")
+	var full: Vector2i = interact
+	var seeded := await _seed(full, ItemTypesScript.MAX_STACK_COUNT)
+	var storage_fill: Dictionary = colony.call("add_storage", storage, ItemTypesScript.ID_WOOD_LOG, 1)
+	_check("capacity_real_inputs", bool(seeded.get("ok", false)) and bool(storage_fill.get("ok", false)))
+	if not bool(seeded.get("ok", false)) or not bool(storage_fill.get("ok", false)):
+		return
+	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
+	var order: Dictionary = _controller.call("command_set_production", workshop, true, 1)
+	_check("capacity_single_order", bool(order.get("ok", false)))
+	var at_end: bool = await _wait_until(func() -> bool:
+		return is_equal_approx(float(colony.call("production_progress", workshop)),
+			RecipeTypesScript.seconds_of(RECIPE)), 3600)
+	var key := "produce:" + workshop
+	var cargo: Dictionary = colony.call("cargo_of", CARRIER)
+	await _wait_frames(24)
+	_check("capacity_holding_ready_order", at_end and int(_plank_total()) == 0
+		and int(cargo.get("count", 0)) == 1 and cargo == colony.call("cargo_of", CARRIER)
+		and bool(colony.call("production_enabled", workshop))
+		and int(colony.call("production_remaining", workshop)) == 1
+		and str(scheduler.call("owner_of", key)) == CARRIER
+		and int(_controller.call("ground_item_count", full, ItemTypesScript.ID_WOOD_LOG))
+			== ItemTypesScript.MAX_STACK_COUNT)
+	if not at_end:
+		return
+	# Existing post-production placement of prepared meals uses the same gate.
+	var meal_blocked: Variant = _controller.call("_production_output_tile", workshop, interact, "food.meal", 1)
+	_check("capacity_food_gate", meal_blocked == null)
+	marks.erase(full)
+	work.call("refresh_stockpile_tile_order")
+	var completed: bool = await _wait_until(func() -> bool: return int(_plank_total()) == 1, 600)
+	await _wait_frames(24)
+	_check("capacity_retry_exactly_once", completed and int(_plank_total()) == 1
+		and int(_controller.call("ground_item_count", full, ItemTypesScript.ID_WOOD_LOG))
+			== ItemTypesScript.MAX_STACK_COUNT
+		and (colony.call("cargo_of", CARRIER) as Dictionary).is_empty()
+		and int(colony.call("production_remaining", workshop)) == 0
+		and not bool(colony.call("production_enabled", workshop)))
+
+
+func _check_stockpile_output_profile(profile: String) -> bool:
+	var ok := profile.begins_with("uf-stockpile-output-") and not DirAccess.dir_exists_absolute(
+		"user://saves/uf_stockpile_output_capacity")
+	_check("capacity_isolated_profile", ok)
+	return ok
 
 
 ## Both commit halves, with the same fault-injection contract the storage slice
