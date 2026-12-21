@@ -45,7 +45,7 @@ var _world_bounds: BoundsScript.Finite = null
 var _chunks: Dictionary = {}
 ## Outside the replay window, only sampled tiles need a t=0 baseline.
 var _baseline_cache: Dictionary[Vector2i, Dictionary] = {}
-var _tree_noise: FastNoiseLite
+var _tree_noise: ChunkGeneratorScript.TreeBorderNoise
 
 var _clock: float = 0.0
 var _advancing: bool = false
@@ -225,7 +225,7 @@ func _dispersal_cell_at(world_tile: Vector2i, at_time: float) -> Dictionary:
 func _baseline_cell_at(world_tile: Vector2i, at_time: float) -> Dictionary:
 	if not _baseline_cache.has(world_tile):
 		if _tree_noise == null:
-			_tree_noise = TreeEcologyScript.distribution_noise(_seed)
+			_tree_noise = ChunkGeneratorScript.TreeBorderNoise.new(_seed)
 		# The one-tile rim around a 3x3 view fits within this bound.
 		if _baseline_cache.size() >= TreeEcologyScript.CELL_COUNT:
 			_baseline_cache.clear()

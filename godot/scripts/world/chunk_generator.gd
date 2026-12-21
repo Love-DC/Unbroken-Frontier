@@ -99,14 +99,25 @@ static func plant_at_world(world_tile: Vector2i, world_seed: int, generate_corru
 	}
 
 
+class TreeBorderNoise:
+	var terrain: FastNoiseLite
+	var distribution: FastNoiseLite
+	var corruption: FastNoiseLite
+
+	func _init(seed: int) -> void:
+		terrain = ChunkGenerator._new_noise(seed)
+		distribution = TreeEcologyScript.distribution_noise(seed)
+		corruption = PlantEcologyScript._new_noise(seed + PlantEcologyScript.SEED_CORRUPTION, PlantEcologyScript.CORRUPTION_FREQUENCY)
+
+
 ## Both live and historical border reads use the same distribution as fill_chunk.
 ## The caller owns the noise instance for this world seed.
 static func tree_at_world(tile: Vector2i, seed: int, generate_corruption: bool,
-		noise: FastNoiseLite) -> Dictionary:
-	var corrupted := generate_corruption and PlantEcologyScript.corruption_at(tile.x, tile.y, seed)
+		fields: TreeBorderNoise) -> Dictionary:
+	var corrupted := generate_corruption and PlantEcologyScript.corruption_at(tile.x, tile.y, seed, fields.corruption)
 	var growth := 0
-	if not corrupted and tile_id_at_world(tile.x, tile.y, seed) == TERRAIN_FOREST:
-		growth = TreeEcologyScript.baseline_growth(tile.x, tile.y, seed, noise)
+	if not corrupted and terrain_id_for_noise(fields.terrain.get_noise_2d(tile.x, tile.y)) == TERRAIN_FOREST:
+		growth = TreeEcologyScript.baseline_growth(tile.x, tile.y, seed, fields.distribution)
 	return {
 		"available": true,
 		"tree_id": TreeTypesScript.stable_id(seed, tile.x, tile.y) if growth > 0 else TreeTypesScript.TREE_NONE,

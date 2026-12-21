@@ -145,19 +145,19 @@ func refresh_visible() -> Array:
 				# A radius crossing unloaded space must not create empty open-world memories.
 				if not state.can_observe(tile):
 					continue
-				var was_explored: bool = state.has_observation(tile)
+				var revealed: bool
 				# Read live data only after the observation/visibility gate, and
 				# leave prior memories intact where the active chunk is absent.
 				if _reads_fog_cell:
 					var sample: Array = _terrain_provider.call("read_visible_fog_cell", tile, herds)
 					if sample.is_empty():
-						state.mark_visible(tile, -1)
+						revealed = state.mark_visible(tile, -1)
 					else:
-						state.mark_visible(tile, sample[0], sample[1], sample[2], sample[3])
+						revealed = state.mark_visible(tile, sample[0], sample[1], sample[2], sample[3])
 				else:
-					state.mark_visible(tile, _terrain_at(tile), _ore_at(tile), _plant_code_at(tile),
+					revealed = state.mark_visible(tile, _terrain_at(tile), _ore_at(tile), _plant_code_at(tile),
 						_fauna_code_at(tile))
-				if not was_explored:
+				if revealed:
 					_revealed_tiles += 1
 				now[tile] = true
 

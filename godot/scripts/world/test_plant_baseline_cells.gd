@@ -19,15 +19,18 @@ func _initialize() -> void:
 			Content.plants = [{"id": 7, "name": "test", "color": "#889944", "weight": 2.0, "max_biomass": 17.3}]
 		for enabled in [false, true]:
 			var view := History.new(seed, enabled)
+			var origins := {}
+			var cached := History.new(seed, enabled, null, origins)
 			for coord in [Vector2i.ZERO, Vector2i(-1, -2), Vector2i(27, -33), Vector2i(-48, 41)]:
 				var chunk: Object = Generator.generate(coord, seed, {}, enabled)
 				var origin := Coords.chunk_to_world_origin(coord)
+				origins[Coords.chunk_key(coord)] = Generator.generate_ecology_baseline(coord, seed, {}, enabled)
 				for i in Ecology.CELL_COUNT:
 					var tile := origin + Vector2i(i % Coords.CHUNK_SIZE, i / Coords.CHUNK_SIZE)
 					var observed := view.cell_at(tile, 20.0)
 					var expected := {"species": int(chunk.plant_type[i]), "biomass": float(chunk.plant_biomass[i]),
 						"corrupted": int(chunk.corruption[i]) != 0}
-					if observed != expected:
+					if observed != expected or cached._spread_cell(tile, 20.0) != expected:
 						printerr("Origin mismatch ", seed, " ", tile, " ", observed, " ", expected)
 						quit(1)
 						return

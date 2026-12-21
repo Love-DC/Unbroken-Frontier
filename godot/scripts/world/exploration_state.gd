@@ -246,10 +246,12 @@ static func decode_fauna(code: int) -> Dictionary:
 ## `fauna_code` is the live animal observation (see encode_fauna()); -1 keeps the
 ## previous memory for exactly the same reason. FogController never passes a
 ## live code for a tile outside the vision radius.
+## Return true only on the first observation, using the same memory
+## lookup that records it. Callers need not format a second tile key.
 func mark_visible(tile: Vector2i, terrain: int, ore: Variant = null, plant_code: int = -1,
-		fauna_code: int = -1) -> void:
+		fauna_code: int = -1) -> bool:
 	if not _allows_observation(tile):
-		return
+		return false
 	var k: String = key(tile)
 	_visible[k] = true
 	var previous: Variant = _cells.get(k)
@@ -278,6 +280,7 @@ func mark_visible(tile: Vector2i, terrain: int, ore: Variant = null, plant_code:
 			_ore_tiles[k] = true
 		else:
 			_ore_tiles.erase(k)
+	return previous == null
 
 
 func is_visible(tile: Vector2i) -> bool:
