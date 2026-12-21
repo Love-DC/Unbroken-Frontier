@@ -290,10 +290,14 @@ func run() -> void:
 		"mouse restores shared chopping without keyboard shortcut")
 	TranslationServer.set_locale("zh_CN")
 	await frames(18)
+	var off := visible_button("WorkPriority0")
+	var highest := visible_button("WorkPriority1")
 	var personal := visible_button("WorkPersonalCopy")
-	check(personal != null and personal.text.contains("复制并分配身份")
+	check(off != null and off.text == "0 关闭" and root.get_visible_rect().encloses(off.get_global_rect())
+		and highest != null and highest.text == "1 最高" and root.get_visible_rect().encloses(highest.get_global_rect())
+		and personal != null and personal.text.contains("复制并分配身份")
 		and root.get_visible_rect().encloses(personal.get_global_rect())
-		and scope.text.contains("影响2人"), "actual Chinese scope and action are visible in 900×600")
+		and scope.text.contains("影响2人"), "actual Chinese priority labels, scope and action are visible in 900×600")
 	if not await click_named("WorkPersonalCopy"):
 		finish()
 		return
