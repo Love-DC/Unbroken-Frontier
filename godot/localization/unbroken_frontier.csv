@@ -1010,3 +1010,4 @@ That destination is already queued,That destination is already queued,该目的�
 Default colony,Default colony,默认殖民地,預設殖民地,Colonie par défaut
 Colony %s,Colony %s,殖民地 %s,殖民地 %s,Colonie %s
 Saved: %s,Saved: %s,已保存：%s,已儲存：%s,Sauvegarde : %s
+"The blueprint is finished. Open the menu again to demolish it.","The blueprint is finished. Open the menu again to demolish it.","蓝图已完工。若要拆除，请重新打开菜单。","藍圖已完工。若要拆除，請重新開啟選單。","Le plan est terminé. Rouvrez le menu pour le démolir."
