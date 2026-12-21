@@ -64,3 +64,10 @@
 - `godot/scripts/dev/production_driver.gd:971–1004` 的 `storehouse` 模式已编写“原仓供料→工坊产出→搬回原仓”的断言（夹具注入原料，不验证右键、不验证独立冷读）。入口：`godot --path godot res://scenes/dev/production_test.tscn -- --uf-production-mode=storehouse`，使用隔离的新 `user://`。
 - `test_wood_storage_intake.gd:167–183` 已有原生界面和账本序列化断言；`test_single_named_plank_window.gd:209–271` 已有真正右键、缺料、扣料和产出断言。本轮仅核对用例，未运行 Godot。
 - 实施时只缺一个同新档串联用例：以数据定义的新兼容料完成真实右键入仓，从该唯一原料仓扣料，产出搬回同仓，退出进程后重读同槽并比对数量。不能把几个不同夹具拼起来当通过。
+
+## 白名单复核：补齐两条边界
+
+独立复核读取了同一 main SHA 的 79 个非测试 world/ui/rules 脚本和完整控制器，未扫描全部 dev 脚本，也不是动态调用图。控制器直接调用入库资格 4 处、入库 7 处、出库 5 处；这些是线索，不意味着 7 处都属于本批手动/自动搬运路径。
+
+1. **新兼容原料用隔离测试夹具。** 验收作者只写现有测试夹具目录和验收脚本，不改生产注册表。借现有装配入口装载测试数据；实际文件路径随实现 PR 明示。若现有入口做不到，先停并协调，不把 `active_content.gd`、`official_mods.gd` 或 `world_save.gd` 默许进写集。实际 `active_content.gd:42–56` 有全局可写注册，后两处已有临时装配和恢复的调用，不能当成纯读取。
+2. **产出落地仍走原区块接口。** 控制器 17989/17996/18005 已有地面产物交接；所有权最终在 `chunk_streamer.gd` / `chunk_data.gd`。这一批复用原入口，不改区块和货物存档，不由工坊写区块内表。
