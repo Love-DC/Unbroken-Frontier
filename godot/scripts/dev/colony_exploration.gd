@@ -13208,7 +13208,8 @@ func _commit_session(session: Object, exploration: Dictionary, colony_data: Vari
 func player_save(notify_failure: bool = true) -> Dictionary:
 	var slot: String = _session_slot
 	if save_slot(slot):
-		show_toast(tr("Saved"))
+		var saved_slot_name := WorldLaunchScript.display_slot_name(_session_slot)
+		show_toast(tr("Saved") if saved_slot_name.is_empty() else tr("Saved: %s") % saved_slot_name)
 		return {"ok": true, "slot": slot, "error": ""}
 	var error: String = last_save_error()
 	if notify_failure:

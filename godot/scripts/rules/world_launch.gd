@@ -20,6 +20,15 @@ static func _known_slot(slot: String) -> bool:
 		and suffix == str(suffix.to_int())
 
 
+## Shared player-facing name; non-menu/internal slots are never shown raw.
+static func display_slot_name(slot: String) -> String:
+	if not _known_slot(slot):
+		return ""
+	if slot == DEFAULT:
+		return str(TranslationServer.translate(&"Default colony"))
+	return str(TranslationServer.translate(&"Colony %s")) % slot.trim_prefix(PREFIX)
+
+
 static func _error(reason: String) -> Dictionary:
 	return {"ok": false, "error": reason}
 
