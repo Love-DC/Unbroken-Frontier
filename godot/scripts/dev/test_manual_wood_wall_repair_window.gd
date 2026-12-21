@@ -31,6 +31,10 @@ func ck(value: bool, label: String) -> bool:
 
 
 func finish() -> void:
+	if ROUTE_MODE in OS.get_cmdline_user_args():
+		print("UF_WALL_REPAIR_ROUTE_FEEDBACK passed=%d total=%d" % [passed, total])
+		quit(0 if passed == total and total == 7 else 1)
+		return
 	print("UF_WALL_REPAIR passed=%d total=%d" % [passed, total])
 	quit(0 if passed == total and total == 5 else 1)
 
@@ -146,6 +150,7 @@ func build_fixture(origin: Vector2i, colony: Object, offsets: Array, type_id: St
 
 const WOOD := "wood.log"
 const REPAIR := "repair_wood_wall"
+const ROUTE_MODE := "--uf-wall-repair-route-feedback"
 
 func run() -> void:
 	if not exact_window() or DirAccess.dir_exists_absolute("user://saves"):
@@ -215,6 +220,15 @@ func run() -> void:
 		return
 	var scheduler: Object = game.get("scheduler")
 	var key := "repair:" + wall_id
+	if ROUTE_MODE in OS.get_cmdline_user_args():
+		if not await check_repair_route_feedback(wall.tile, actor, colony, scheduler, id, wall_id, initial):
+			finish()
+			return
+		rows = await open_site(wall.tile)
+		row = row_index(rows, REPAIR)
+		if row < 0:
+			finish()
+			return
 	await click_row(row)
 	if not ck(str(actor.get("work_kind")) == "repair_wall" and str(scheduler.call("owner_of", key)) == id
 		and int(colony.call("building_health", wall_id)) == initial and int(colony.call("cargo_total", WOOD)) == 2,
@@ -261,3 +275,41 @@ func run() -> void:
 		and int(colony.call("building_health", wall_id)) == repaired and int(colony.call("cargo_total", WOOD)) == 1,
 		"moving away cancels the second repair with no free HP and no wood loss")
 	finish()
+
+
+## Exercise the real menu and shared navigator. Block the repair approaches
+## without changing the damage, material, selected resident or claim.
+func check_repair_route_feedback(tile: Vector2i, actor: Node2D, colony: Object,
+		scheduler: Object, id: String, wall: String, initial: int) -> bool:
+	hud.call("close_context_menu")
+	TranslationServer.set_locale("zh_CN")
+	var blocked: Array[Vector2i] = []
+	for y in range(-1, 2):
+		for x in range(-1, 2):
+			if x != 0 or y != 0:
+				var approach := tile + Vector2i(x, y)
+				if bool(game.call("is_tile_walkable", approach)) and bool(game.call("debug_block_tile", approach)):
+					blocked.append(approach)
+	var row := row_index(await open_site(tile), REPAIR)
+	if row >= 0:
+		await click_row(row)
+	var not_started := not bool(actor.get("has_work_target")) and str(scheduler.call("owner_of", "repair:" + wall)).is_empty()
+	var temporary := str(game.call("toast_text")) == "暂未找到可达的维修位置。请重试。"
+	for approach: Vector2i in blocked:
+		game.call("debug_unblock_tile", approach)
+	if not ck(not blocked.is_empty() and row >= 0 and temporary and not_started
+		and int(colony.call("cargo_total", WOOD)) == 2 and int(colony.call("building_health", wall)) == initial,
+		"real failed repair click reports a temporary route problem without spending or claiming"):
+		return false
+	TranslationServer.set_locale("en")
+	hud.call("close_context_menu")
+	row = row_index(await open_site(tile), REPAIR)
+	if row < 0:
+		return false
+	game.call("set_work_priority", id, Settings.JOB_CONSTRUCTION, 0)
+	await click_row(row)
+	game.call("set_work_priority", id, Settings.JOB_CONSTRUCTION, 1)
+	return ck(str(game.call("toast_text")) == "Wall repair is no longer available"
+		and not bool(actor.get("has_work_target")) and str(scheduler.call("owner_of", "repair:" + wall)).is_empty()
+		and int(colony.call("cargo_total", WOOD)) == 2 and int(colony.call("building_health", wall)) == initial,
+		"an expired offer still reports the normal stale repair error without spending or claiming")
