@@ -2,6 +2,7 @@ extends SceneTree
 
 ## Native resident selection, bed preference, cold Continue and auto-bed travel.
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
+const Text := preload("res://scripts/ui/player_text.gd")
 const World := preload("res://scripts/world/exploration_state.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 var game: Node
@@ -30,7 +31,7 @@ func ck(value: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_BED_PREFERENCE phase=%s passed=%d total=%d" % ["cold" if cold else "new", passed, total])
-	quit(0 if passed == total and total == 2 else 1)
+	quit(0 if passed == total and total == (3 if cold else 2) else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -165,6 +166,21 @@ func run() -> void:
 		var own_tile: Vector2i = colony.call("building_origin", assigned)
 		var other_tile: Vector2i = colony.call("building_origin", open)
 		var available := here.distance_squared_to(other_tile) < here.distance_squared_to(own_tile)
+		await mouse(await screen_site(own_tile))
+		var own_inspect: Dictionary = game.call("inspect_target")
+		await mouse(await screen_site(other_tile))
+		var other_inspect: Dictionary = game.call("inspect_target")
+		var assigned_name := str(own_inspect.get("bed_preference_name", ""))
+		var assigned_label := TranslationServer.translate("Preferred bed: %s") % assigned_name
+		var open_label := TranslationServer.translate("Preferred bed: unassigned")
+		if not ck(own_inspect.get("tile") == own_tile and other_inspect.get("tile") == other_tile \
+				and not assigned_name.is_empty() and other_inspect.has("bed_preference_name") \
+				and str(other_inspect.get("bed_preference_name")).is_empty() \
+				and Text.inspection_lines(own_inspect).contains(assigned_label) \
+				and Text.inspection_lines(other_inspect).contains(open_label),
+				"cold Continue lets the player inspect the restored owner and the unassigned bed in Chinese"):
+			finish()
+			return
 		game.call("_release_auto", actor)
 		actor.call("stop")
 		game.call("debug_set_food", id, 90.0)
