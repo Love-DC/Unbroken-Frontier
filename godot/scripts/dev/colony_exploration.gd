@@ -7104,8 +7104,14 @@ func _walk_waypoint_actor_ok(actor: Object, id: String) -> bool:
 func _enqueue_walk_waypoint(tile: Vector2i) -> void:
 	var ids := selected_colonist_ids()
 	if ids.size() > 1:
-		var added := _enqueue_group_walk_waypoint(ids, tile)
-		show_toast(tr("Queued move for %d of %d colonists") % [added, ids.size()])
+		var skipped: Dictionary = {}
+		var added := _enqueue_group_walk_waypoint(ids, tile, skipped)
+		var message := tr("Queued move for %d of %d colonists") % [added, ids.size()]
+		for id in ids:
+			if skipped.has(id):
+				message += " · %s: %s" % [_resident_display_name(id), tr(str(skipped[id]))]
+				break
+		show_toast(message)
 		return
 	if ids.is_empty():
 		show_toast(tr("Select one colonist to queue movement"))
@@ -7131,8 +7137,10 @@ func _enqueue_walk_waypoint(tile: Vector2i) -> void:
 
 ## Allocate only visible open destinations; the usual per-resident scheduler
 ## owns all path requests and the current moves and jobs are not replaced.
-func _enqueue_group_walk_waypoint(ids: Array[String], anchor: Vector2i) -> int:
+func _enqueue_group_walk_waypoint(ids: Array[String], anchor: Vector2i, skipped: Dictionary = {}) -> int:
 	if colony == null or not _walk_waypoint_ground_ok(anchor):
+		for id in ids:
+			skipped[id] = "No open spot near that destination"
 		return 0
 	var occupied: Dictionary = {}
 	for actor in _colonists:
@@ -7162,16 +7170,23 @@ func _enqueue_group_walk_waypoint(ids: Array[String], anchor: Vector2i) -> int:
 	var added := 0
 	# Reserve positions in selection order even if one member is busy or full.
 	# A second click must not shift another resident into that member's slot.
-	for index in range(slots.size()):
+	for index in range(ids.size()):
 		var id := ids[index]
+		if index >= slots.size():
+			skipped[id] = "No open spot near that destination"
+			continue
 		var actor := _colonist_by_id(id)
 		if not _walk_waypoint_actor_ok(actor, id):
+			skipped[id] = "Cannot queue this move now"
 			continue
 		var pending: Array = _walk_waypoints.get(id, [])
 		var cell := slots[index]
-		if pending.size() >= MAX_PENDING_WALK_WAYPOINTS \
-				or (not pending.is_empty() and pending.back() == cell) \
+		if pending.size() >= MAX_PENDING_WALK_WAYPOINTS:
+			skipped[id] = "Movement queue is full"
+			continue
+		if (not pending.is_empty() and pending.back() == cell) \
 				or (pending.is_empty() and bool(actor.get("has_move_target")) and actor.get("path_goal_tile") == cell):
+			skipped[id] = "That destination is already queued"
 			continue
 		pending.append(cell)
 		_walk_waypoints[id] = pending
