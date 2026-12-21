@@ -13028,22 +13028,13 @@ func _commit_session(session: Object, exploration: Dictionary, colony_data: Vari
 					locations[id] = actor.call("world_tile")
 		session.call("set_actor_locations", locations)
 	var time_to_write: float = simulation_time() if world_time_value < 0.0 else world_time_value
-	if _session_extent(session) != null:
-		# Let the finite writer validate the whole collection atomically,
-		# rather than ignoring individual declined staging records.
-		var finite_chunks: Array = []
-		if _streamer != null and _streamer.has_method("collect_modified_chunks"):
-			finite_chunks = _streamer.call("collect_modified_chunks")
-		return bool(session.call("save_world", _camera_chunk(), time_to_write, {},
-			finite_chunks, exploration, colony_to_write, work_to_write))
-	if _streamer != null and _streamer.has_method("stage_modified_chunks"):
-		_streamer.call("stage_modified_chunks")
+	# Collect once. The target writer validates this whole batch before
+	# staging any of it, including in unbounded worlds.
 	var collected: Array = []
 	if _streamer != null and _streamer.has_method("collect_modified_chunks"):
 		collected = _streamer.call("collect_modified_chunks")
-	if not collected.is_empty():
-		session.call("stage_chunks", collected)
-	return bool(session.call("save_world", _camera_chunk(), time_to_write, {}, [], exploration, colony_to_write, work_to_write))
+	return bool(session.call("save_world", _camera_chunk(), time_to_write, {},
+		collected, exploration, colony_to_write, work_to_write))
 
 
 ## Save into `slot` using that slot's own persistent session.

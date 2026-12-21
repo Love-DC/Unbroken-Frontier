@@ -642,7 +642,24 @@ func _run_farming() -> void:
 	_check("farming_chunk_replaced", world.chunk_data(Vector2i.ZERO) != data)
 	_check("seedling_survives_reload", world.plant_info(plot).get("species", 0) == PlantTypesScript.BERRY_BUSH)
 	_check("harvest_order_survives_reload", world.work_settings.berry_marks.has(plot))
-	_check("resave_archived_seedling", world.save_slot("farming"))
+	# This fixture turns off _process to control the simulation. A resident
+	# chunk does not mean that the loaded residents have been placed yet.
+	var reader := WorldSaveScript.new("farming")
+	var digest := FileAccess.get_sha256(reader.save_path())
+	_check("pending_save_refused", world.actor_location_restore_pending() and not world.save_slot("farming")
+		and not digest.is_empty() and FileAccess.get_sha256(reader.save_path()) == digest, world.last_switch_error())
+	world.set_process(true)
+	for frame in 300:
+		if not world.actor_location_restore_pending():
+			break
+		await get_tree().process_frame
+	world.set_process(false)
+	_check("locations_restored", not world.save_blocked() and worker.world_tile() == home)
+	var resaved: bool = world.save_slot("farming")
+	_check("resave_archived_seedling", resaved, world.last_switch_error() + world.last_save_error())
+	var persisted: Object = reader.load_modified_chunk("0,0") if resaved and reader.load_world().ok else null
+	_check("resaved_seedling_on_disk", persisted != null
+		and persisted.get_plant_type(CoordsScript.world_to_local_tile(plot)) == PlantTypesScript.BERRY_BUSH)
 	_finish("user://farming_report.json", "FARMING_RESULT")
 
 
