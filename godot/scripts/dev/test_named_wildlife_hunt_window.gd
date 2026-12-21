@@ -40,11 +40,15 @@ func cancel_at_prey_only() -> bool:
 	return OS.get_cmdline_user_args() == PackedStringArray(["--uf-cancel-hunt-from-prey"])
 
 
+func named_hunter_only() -> bool:
+	return "--uf-hunt-named-resident-label" in OS.get_cmdline_user_args()
+
+
 func finish() -> void:
 	print("UF_HUNT_STAGE %d" % stage)
 	print("UF_HUNT_FIXTURE positioned=%d prepared=%d count=%d adult=%d visible=%d natural_first=%d natural_through=%d" % [int(positioned), int(prepared), population_count, adult_count, visible_count, natural_first, natural_through])
 	print("UF_HUNT_WINDOW phase=new passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == (5 if cancel_at_prey_only() else 6) else 1)
+	quit(0 if passed == total and total == (4 if named_hunter_only() else (5 if cancel_at_prey_only() else 6)) else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -296,13 +300,19 @@ func run() -> void:
 	stage = 5
 	await mouse(await screen_site(tile), MOUSE_BUTTON_RIGHT)
 	var row := row_index(hud.call("context_menu_actions"), "hunt_wildlife")
-	if not ck(row >= 0, "actual right click exposes hunting"):
+	var hunt_button := hud.find_child("Action_hunt_wildlife", true, false) as Button
+	var expected_label := tr("Assign %s to hunt this animal") % str(game.call("_resident_display_name", resident))
+	if not ck(row >= 0 and hunt_button != null and hunt_button.is_visible_in_tree() \
+			and hunt_button.text == expected_label, "actual right click names the exact selected resident"):
 		finish()
 		return
 	await click_row(row)
 	var scheduler: Object = game.get("scheduler")
 	if not ck(str(scheduler.call("owner_of", "hunt:" + animal)) == resident \
 			and str(actor.get("work_kind")) == "hunt" and bool(actor.get("has_move_target")), "chosen resident holds exact wildlife reservation and walks"):
+		finish()
+		return
+	if named_hunter_only():
 		finish()
 		return
 	if cancel_at_prey_only():
