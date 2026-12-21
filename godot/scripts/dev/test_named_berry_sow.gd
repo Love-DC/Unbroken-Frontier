@@ -226,14 +226,17 @@ func run() -> void:
 	if matrix:
 		game.call("debug_move_camera", World.tile_center_world(target))
 		await frames(8)
-		var saved_visible: Array = fog.state.visible_keys()
-		fog.state.clear_visible()
+		# The real scene refreshes fog every frame, even paused. Remove only the
+		# fixture vision sources so the normal refresh preserves explored darkness.
+		var vision_actors: Array = (fog.get("_colonists") as Array).duplicate()
+		fog.call("set_colonists", [])
+		await frames(2)
 		await mouse(point(target), MOUSE_BUTTON_RIGHT)
 		var dark_rows: Array = hud.call("context_menu_actions")
 		var dark_hit: Dictionary = game.call("world_hit_at_screen", point(target))
 		var genuinely_dark: bool = game.call("tile_state", target) == World.EXPLORED and not dark_hit.get("visible", true)
-		for remembered in saved_visible:
-			fog.state.mark_visible(World.tile_from_key(remembered), -1)
+		fog.call("set_colonists", vision_actors)
+		fog.call("refresh_visible")
 		if bool(hud.call("context_menu_open")):
 			await key(KEY_ESCAPE)
 		if not ck(genuinely_dark and row_index(dark_rows, "sow_berry") < 0
