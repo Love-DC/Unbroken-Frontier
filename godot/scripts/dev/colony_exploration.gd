@@ -14904,7 +14904,7 @@ func _pantry_deposit_offer(building_id: String, actor_id: String, wood: bool = f
 	var allowed_items := [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK] if wood \
 		else [FoodConfigScript.FOOD_ITEM_ID, FoodConfigScript.MEAL_ITEM_ID, ItemTypesScript.ID_FOOD_RAW_MEAT]
 	if ore:
-		allowed_items = [ItemTypesScript.ID_IRON_INGOT]
+		allowed_items = [ItemTypesScript.ID_IRON_INGOT, ItemTypesScript.ID_COPPER_INGOT]
 		if type_id == BuildingTypesScript.TYPE_MINERAL_DEPOT:
 			allowed_items.append_array([ItemTypesScript.ID_IRON_ORE, ItemTypesScript.ID_COPPER_ORE])
 	# The authored cabinet's accepted-item list is already checked by the ledger.
