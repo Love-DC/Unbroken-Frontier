@@ -13695,6 +13695,42 @@ func focus_first_visible_blueprint() -> bool:
 	return true
 
 
+## A deliberate camera action; never discloses remembered or invisible food bins.
+func _visible_food_bin_origin() -> Variant:
+	if colony == null or _load_failed or _actor_location_plan != null or _actor_location_restore_failed:
+		return null
+	var fallback: Variant = null
+	for value in (colony.call("storage_ids") as Array):
+		var id := str(value)
+		var row: Dictionary = colony.call("get_building", id)
+		if str(row.get("type", "")) != BuildingTypesScript.TYPE_WOOD_FOOD_BIN or not is_building_complete(id):
+			continue
+		var tile: Vector2i = colony.call("building_origin", id)
+		if tile_state(tile) != ExplorationScript.VISIBLE:
+			continue
+		if int(colony.call("storage_total", id, FoodConfigScript.FOOD_ITEM_ID)) > 0 \
+				or int(colony.call("storage_total", id, FoodConfigScript.MEAL_ITEM_ID)) > 0:
+			return tile
+		if fallback == null:
+			fallback = tile
+	return fallback
+
+
+func focus_visible_food_bin() -> bool:
+	if _camera == null or _world_map_open() or (architect != null and bool(architect.call("active"))):
+		return false
+	var tile: Variant = _visible_food_bin_origin()
+	if tile == null:
+		return false
+	_set_camera_center(ExplorationScript.tile_center_world(tile))
+	disable_camera_follow()
+	return true
+
+
+func has_visible_food_bin_to_focus() -> bool:
+	return _visible_food_bin_origin() != null
+
+
 func focus_selected() -> bool:
 	if _camera == null:
 		return false
