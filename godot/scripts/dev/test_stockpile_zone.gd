@@ -16,6 +16,7 @@ var capacity_race_probe := false
 var priority_probe := false
 var priority_edges_probe := false
 var farm_overlap_probe := false
+var legal_drag_only := false
 var building_overlap_probe := false
 var occupied_rejection_probe := false
 
@@ -77,6 +78,9 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_STOCKPILE_ZONE passed=%d total=%d" % [passed, total])
+	if legal_drag_only:
+		quit(0 if passed == total and total == 6 else 1)
+		return
 	if occupied_rejection_probe:
 		quit(0 if passed == total and total == 16 else 1)
 		return
@@ -108,6 +112,7 @@ func ground_wood(tile: Vector2i) -> int:
 	return qty
 
 func run() -> void:
+	legal_drag_only = OS.get_cmdline_user_args() == PackedStringArray(["--uf-stockpile-legal-drag"])
 	blocked_route_probe = "--blocked-route" in OS.get_cmdline_user_args()
 	dispatch_rules_probe = "--dispatch-rules" in OS.get_cmdline_user_args()
 	capacity_race_probe = "--capacity-race" in OS.get_cmdline_user_args()
@@ -117,14 +122,16 @@ func run() -> void:
 	occupied_rejection_probe = "--occupied-rejection" in OS.get_cmdline_user_args()
 	building_overlap_probe = occupied_rejection_probe or "--building-overlap" in OS.get_cmdline_user_args()
 	read_only = blocked_route_probe or dispatch_rules_probe or capacity_race_probe or "--read" in OS.get_cmdline_user_args()
-	if DisplayServer.get_name() != "X11" or Guard.exact_home("uf-stockpile-zone.") == "" \
+	var native_ok := Guard.exact_native_window("uf-stockpile-zone") if legal_drag_only \
+		else DisplayServer.get_name() == "X11" and Guard.exact_home("uf-stockpile-zone.") != ""
+	if not native_ok \
 			or DirAccess.dir_exists_absolute("user://saves") != read_only:
 		quit(2)
 		return
 	if change_scene_to_file(MENU) != OK:
 		finish()
 		return
-	await frames(20)
+	await frames(30 if legal_drag_only else 20)
 	if read_only:
 		if not await menu_button("NewGameButton"):
 			finish()
@@ -156,6 +163,10 @@ func run() -> void:
 	hud.call("dismiss_guide")
 	var settings: Object = game.get("work_settings")
 	var colony: Object = game.call("colony_object")
+	if legal_drag_only:
+		await test_legal_drag_only(settings)
+		finish()
+		return
 	if read_only:
 		var f := FileAccess.open("user://stockpile-test-witness.json", FileAccess.READ)
 		var witness: Dictionary = JSON.parse_string(f.get_as_text()) if f != null else {}
@@ -363,7 +374,7 @@ func run() -> void:
 				finish()
 				return
 			await drag_tile(zone)
-			var cleared := not settings.stockpile_tiles.has(zone)
+			var cleared: bool = not settings.stockpile_tiles.has(zone)
 			if not await choose_tool("MarkStockpile"):
 				finish()
 				return
@@ -533,6 +544,88 @@ func choose_tool(name: String) -> bool:
 			return true
 		await process_frame
 	return false
+
+# Formal-menu-only regression for the actual valid-ground drag, independent of
+# farming, buildings, bootstrap supplies, and the original report's reasons.
+func legal_drag_cell(tile: Vector2i, settings: Object) -> bool:
+	return bool(game.call("_stockpile_ground", tile)) and not settings.stockpile_tiles.has(tile) \
+		and (game.call("ground_items_at", tile) as Dictionary).get("items", []).is_empty()
+
+
+func test_legal_drag_only(settings: Object) -> void:
+	var fog: Object = game.get("fog")
+	var candidates: Array[Vector2i] = []
+	for key in fog.state.visible_keys():
+		var left := World.tile_from_key(key)
+		var right := left + Vector2i.RIGHT
+		if legal_drag_cell(left, settings) and legal_drag_cell(right, settings):
+			if not candidates.has(left) and not candidates.has(right):
+				candidates.append(left)
+				candidates.append(right)
+				if candidates.size() == 4:
+					break
+	if not check(candidates.size() == 4 and settings.stockpile_tiles.is_empty(),
+			"fresh colony offers two disjoint visible, walkable, unmarked empty pairs"):
+		return
+	var overlay: Node = game.get("_berry_overlay")
+	var a := candidates[0]
+	var b := candidates[1]
+	game.call("debug_move_camera", (World.tile_center_world(a) + World.tile_center_world(b)) * 0.5)
+	await frames(8)
+	var start := point(World.tile_center_world(a))
+	var stop := point(World.tile_center_world(b))
+	if not check(await choose_tool("MarkStockpile") and bool(overlay.get("active"))
+			and bool(overlay.get("stockpiling")) and not bool(overlay.get("dragging"))
+			and root.get_visible_rect().has_point(start) and root.get_visible_rect().has_point(stop)
+			and World.world_pos_to_tile(game.call("screen_to_world", start)) == a
+			and World.world_pos_to_tile(game.call("screen_to_world", stop)) == b,
+			"real menu activates stockpile and both screen coordinates map back to confirmed world cells"):
+		return
+	await motion(start, start)
+	var down := InputEventMouseButton.new()
+	down.position = start
+	down.global_position = start
+	down.button_index = MOUSE_BUTTON_LEFT
+	down.button_mask = MOUSE_BUTTON_MASK_LEFT
+	down.pressed = true
+	Input.parse_input_event(down)
+	Input.flush_buffered_events()
+	root.push_input(down, true)
+	await frames(3)
+	if not check(bool(overlay.get("dragging")) and overlay.get("origin") == a
+			and settings.stockpile_tiles.is_empty(), "pointer press starts the world drag but commits nothing"):
+		var abort := down.duplicate() as InputEventMouseButton
+		abort.pressed = false
+		abort.button_mask = 0
+		Input.parse_input_event(abort)
+		Input.flush_buffered_events()
+		return
+	await motion(stop, start, true)
+	var up := down.duplicate() as InputEventMouseButton
+	up.position = stop
+	up.global_position = stop
+	up.pressed = false
+	up.button_mask = 0
+	root.push_input(up, true)
+	Input.parse_input_event(up)
+	Input.flush_buffered_events()
+	await frames(3)
+	if not check(not bool(overlay.get("active")) and not bool(overlay.get("dragging"))
+			and overlay.get("cursor") == b and settings.stockpile_tiles.size() == 2
+			and settings.stockpile_tiles.has(a) and settings.stockpile_tiles.has(b),
+			"release on the adjacent world cell marks exactly two cells and closes one-shot mode"):
+		return
+	var c := candidates[2]
+	var d := candidates[3]
+	game.call("debug_move_camera", (World.tile_center_world(c) + World.tile_center_world(d)) * 0.5)
+	await frames(8)
+	if not await choose_tool("MarkStockpile"):
+		return
+	await drag_tile(c, d)
+	check(settings.stockpile_tiles.size() == 4 and settings.stockpile_tiles.has(a)
+		and settings.stockpile_tiles.has(b) and settings.stockpile_tiles.has(c) and settings.stockpile_tiles.has(d)
+		and not bool(overlay.get("active")), "re-entering the same tool can mark a second legal pair")
+
 
 func drag_tile(tile: Vector2i, other: Vector2i = Vector2i(32767, 32767)) -> void:
 	var at := point(World.tile_center_world(tile))
