@@ -2906,6 +2906,7 @@ func _fill_roster() -> void:
 		if label.text_overrun_behavior != overrun:
 			label.text_overrun_behavior = overrun
 		label.set_meta("tag", tag)
+		label.tooltip_text = tr("Right-click to center on this resident") if tag.begins_with("colonist:") else ""
 		label.mouse_filter = Control.MOUSE_FILTER_STOP if identity or tag.begins_with("colonist:") else Control.MOUSE_FILTER_IGNORE
 	_refresh_work_mouse_controls(resident_names)
 	_reveal_roster_row(rows)
@@ -3151,9 +3152,15 @@ func _move_work_profile_cursor(profile: String) -> void:
 
 func _on_work_roster_row_input(event: InputEvent, row: Label) -> void:
 	if not _roster_open or _renaming or not event is InputEventMouseButton \
-			or event.button_index != MOUSE_BUTTON_LEFT or not event.pressed:
+			or not event.pressed:
 		return
 	var tag := str(row.get_meta("tag", ""))
+	if event.button_index == MOUSE_BUTTON_RIGHT and tag.begins_with("colonist:"):
+		_focus_work_roster_row(int(tag.trim_prefix("colonist:")))
+		row.accept_event()
+		return
+	if event.button_index != MOUSE_BUTTON_LEFT:
+		return
 	if tag.begins_with("colonist:"):
 		var index := int(tag.trim_prefix("colonist:"))
 		var ids: Array = _controller.call("colonist_ids")
@@ -3172,6 +3179,15 @@ func _on_work_roster_row_input(event: InputEvent, row: Label) -> void:
 		return
 	row.accept_event()
 
+
+
+func _focus_work_roster_row(index: int) -> bool:
+	if _controller == null or not _controller.has_method("focus_work_roster_resident"):
+		return false
+	var ids: Array = _controller.call("colonist_ids")
+	if index < 0 or index >= ids.size():
+		return false
+	return bool(_controller.call("focus_work_roster_resident", str(ids[index])))
 
 func _personal_work_source() -> String:
 	if not _roster_open or _renaming or _roster_selection.size() != 1:

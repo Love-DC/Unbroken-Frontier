@@ -13695,6 +13695,17 @@ func focus_first_visible_blueprint() -> bool:
 	return true
 
 
+func focus_work_roster_resident(id: String) -> bool:
+	if _camera == null or id.is_empty():
+		return false
+	var actor: Node2D = _colonist_by_id(id) as Node2D
+	if actor == null or not _can_world_select(actor):
+		return false
+	_set_camera_center(actor.global_position)
+	disable_camera_follow()
+	return true
+
+
 func focus_selected() -> bool:
 	if _camera == null:
 		return false
