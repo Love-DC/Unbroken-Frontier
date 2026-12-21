@@ -16,6 +16,7 @@ var capacity_race_probe := false
 var priority_probe := false
 var priority_edges_probe := false
 var farm_overlap_probe := false
+var native_farm_overlap_zh := false
 var building_overlap_probe := false
 var occupied_rejection_probe := false
 
@@ -82,6 +83,18 @@ func finish() -> void:
 		return
 	quit(0 if passed == total and total == (9 if capacity_race_probe else (10 if blocked_route_probe or dispatch_rules_probe else (4 if read_only else (18 if priority_edges_probe else (15 if priority_probe else (18 if farm_overlap_probe else (17 if building_overlap_probe else 14))))))) else 1)
 
+func native_toast_fits(message: String) -> bool:
+	var hint := hud.find_child("HintLine", true, false) as Label
+	if hint == null or not hint.is_visible_in_tree() or hint.text != message:
+		return false
+	var viewport := root.get_visible_rect()
+	var area := hint.get_global_rect()
+	var font := hint.get_theme_font("font")
+	var font_size := hint.get_theme_font_size("font_size")
+	return viewport.encloses(area) and font != null \
+		and font.get_string_size(message, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x <= area.size.x \
+		and font.get_height(font_size) <= area.size.y
+
 func point(world: Vector2) -> Vector2:
 	return root.get_canvas_transform() * world
 
@@ -113,11 +126,17 @@ func run() -> void:
 	capacity_race_probe = "--capacity-race" in OS.get_cmdline_user_args()
 	priority_probe = "--priority" in OS.get_cmdline_user_args()
 	priority_edges_probe = "--priority-edges" in OS.get_cmdline_user_args()
-	farm_overlap_probe = "--farm-overlap" in OS.get_cmdline_user_args()
+	native_farm_overlap_zh = "--farm-overlap-zh-windows" in OS.get_cmdline_user_args()
+	if native_farm_overlap_zh and (OS.get_name() != "Windows" or OS.get_cmdline_user_args().size() != 1):
+		quit(2)
+		return
+	farm_overlap_probe = native_farm_overlap_zh or "--farm-overlap" in OS.get_cmdline_user_args()
 	occupied_rejection_probe = "--occupied-rejection" in OS.get_cmdline_user_args()
 	building_overlap_probe = occupied_rejection_probe or "--building-overlap" in OS.get_cmdline_user_args()
 	read_only = blocked_route_probe or dispatch_rules_probe or capacity_race_probe or "--read" in OS.get_cmdline_user_args()
-	if DisplayServer.get_name() != "X11" or Guard.exact_home("uf-stockpile-zone.") == "" \
+	var isolated_window: bool = Guard.exact_native_window("uf-stockpile-zone") if native_farm_overlap_zh \
+		else DisplayServer.get_name() == "X11" and Guard.exact_home("uf-stockpile-zone.") != ""
+	if not isolated_window \
 			or DirAccess.dir_exists_absolute("user://saves") != read_only:
 		quit(2)
 		return
@@ -150,7 +169,7 @@ func run() -> void:
 		finish()
 		return
 	hud = game.get_node("HUD")
-	TranslationServer.set_locale("en")
+	TranslationServer.set_locale("zh_CN" if native_farm_overlap_zh else "en")
 	game.call("set_simulation_paused", true)
 	await frames(115)
 	hud.call("dismiss_guide")
@@ -352,8 +371,13 @@ func run() -> void:
 			finish()
 			return
 		await drag_tile(zone)
+		var expected_toast: String = tr("This tile is a growing zone. Mark empty ground outside it.")
+		var visible_toast := true
+		if native_farm_overlap_zh:
+			await frames(2)
+			visible_toast = expected_toast == "这格是种植区。请在区外划选空地。" and native_toast_fits(expected_toast)
 		check(settings.farm_marks.has(zone) and not settings.stockpile_tiles.has(zone)
-			and game.call("toast_text") == tr("This tile is a growing zone. Mark empty ground outside it."),
+			and game.call("toast_text") == expected_toast and visible_toast,
 			"adding storage onto a visible designated field gives a specific refusal")
 		game.call("begin_farm_order", true)
 		await drag_tile(zone)
