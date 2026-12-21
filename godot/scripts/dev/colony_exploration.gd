@@ -45,6 +45,9 @@ const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 const ProductionInput := preload("res://scripts/world/production_input.gd")
 const RecipeTypesScript = preload("res://scripts/world/recipe_types.gd")
 const FoodConfigScript = preload("res://scripts/world/food_config.gd")
+## Direct ingot retrieval retains cargo; the reinforced warehouse can take that same cargo back.
+const DIRECT_INGOT_CARGO_ITEMS := [ItemTypesScript.ID_IRON_INGOT, ItemTypesScript.ID_COPPER_INGOT]
+
 ## Pass canonical identifiers into the manual rule without loading live
 ## authored content or the item registry from inside the rule.
 const MANUAL_INTAKE_IDENTIFIERS := {
@@ -53,7 +56,7 @@ const MANUAL_INTAKE_IDENTIFIERS := {
 	"mineral_kind": BuildingTypesScript.TYPE_MINERAL_DEPOT,
 	"reinforced_kind": BuildingTypesScript.TYPE_REINFORCED_STOREHOUSE,
 	"food_cargo": [FoodConfigScript.FOOD_ITEM_ID, FoodConfigScript.MEAL_ITEM_ID, ItemTypesScript.ID_FOOD_RAW_MEAT],
-	"iron_ingot": ItemTypesScript.ID_IRON_INGOT,
+	"direct_ingots": DIRECT_INGOT_CARGO_ITEMS,
 }
 
 const RestConfigScript = preload("res://scripts/world/rest_config.gd")
@@ -9546,7 +9549,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					var meal_pick := _pantry_meal_retrieval_offer(building_id, actor_id)
 					if not meal_pick.is_empty():
 						actions.append(meal_pick)
-				for ingot: String in [ItemTypesScript.ID_IRON_INGOT, ItemTypesScript.ID_COPPER_INGOT]:
+				for ingot: String in DIRECT_INGOT_CARGO_ITEMS:
 					var ingot_pick := _ingot_cargo_retrieval_offer(building_id, actor_id, ingot)
 					if not ingot_pick.is_empty():
 						actions.append(ingot_pick)
@@ -15684,7 +15687,7 @@ func _ingot_cargo_source(record: Dictionary, building_id: String) -> bool:
 
 func _ingot_cargo_retrieval_offer(building_id: String, actor_id: String, ingot: String) -> Dictionary:
 	if colony == null or actor_id.is_empty() or selected_colonist_ids() != [actor_id] \
-			or ingot not in [ItemTypesScript.ID_IRON_INGOT, ItemTypesScript.ID_COPPER_INGOT] \
+			or ingot not in DIRECT_INGOT_CARGO_ITEMS \
 			or not bool(colony.call("is_alive", actor_id)) \
 			or not (colony.call("cargo_of", actor_id) as Dictionary).is_empty():
 		return {}

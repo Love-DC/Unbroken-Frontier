@@ -5,7 +5,7 @@ const Intake := preload("res://scripts/world/manual_storage_intake.gd")
 # Synthetic identifiers deliberately differ from production data.
 const IDS := {"food_kind": "pantry", "wood_kinds": ["box", "barn"],
 	"mineral_kind": "depot", "reinforced_kind": "reinforced",
-	"food_cargo": ["berry", "meal", "meat"], "iron_ingot": "iron"}
+	"food_cargo": ["berry", "meal", "meat"], "direct_ingots": ["iron", "copper"]}
 
 var passed := 0
 var total := 0
@@ -28,10 +28,10 @@ func _initialize() -> void:
 		and Intake.action_for(Intake.kind_for("test.cabinet", true, IDS)) == Intake.AUTHORED
 		and Intake.action_for(Intake.kind_for("test.unknown", false, IDS)).is_empty(), "type facts select one action")
 	expect(Intake.policy_allows(reinforced, "iron", false, true, IDS)
-		and not Intake.policy_allows(reinforced, "copper", false, true, IDS)
+		and Intake.policy_allows(reinforced, "copper", false, true, IDS)
 		and not Intake.policy_allows(reinforced, "raw-ore", false, true, IDS)
 		and Intake.policy_allows(minerals, "copper", false, true, IDS),
-		"reinforced manual iron restriction does not become a mineral warehouse allowlist")
+		"reinforced direct ingot returns do not change raw ore or ordinary mineral warehouse policy")
 	expect(Intake.policy_allows(Intake.Kind.WOOD, "log", false, true, IDS)
 		and not Intake.policy_allows(Intake.Kind.WOOD, "log", false, false, IDS)
 		and not Intake.policy_allows(Intake.Kind.FOOD, "meal", true, true, IDS),
