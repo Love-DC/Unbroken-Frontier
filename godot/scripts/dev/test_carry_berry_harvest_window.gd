@@ -31,7 +31,7 @@ func ck(value: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_CARRY_BERRY_HARVEST passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 5 else 1)
+	quit(0 if passed == total and total == 6 else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -210,6 +210,17 @@ func run() -> void:
 		return
 	var first := plots[0]
 	var second := plots[1]
+	# The same ripe bush explains the missing carry row before it is zoned.
+	game.call("mark_farm_rect", second, second, true)
+	var wild_rows := await open_site(second)
+	var wild: Dictionary = game.call("context_actions_at_screen", point(second))
+	if not ck(row_index(wild_rows, CARRY_ACTION) < 0
+			and row_index(wild_rows, "mark_existing_berry_farm") >= 0
+			and "To harvest and carry, first create a growing zone on this bush." in (wild.get("notes", []) as Array)
+			and int(game.call("mark_farm_rect", second, second, false)) == 1,
+			"visible ripe wild bush explains the prerequisite without offering carry"):
+		finish()
+		return
 	var streamer: Object = game.get("_streamer")
 	var captured: Dictionary = streamer.call("capture_ground_items_at", first, BERRY)
 	var original: Array = captured.get("stacks", [])
