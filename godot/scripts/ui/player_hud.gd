@@ -43,6 +43,7 @@ var _colony_label: Label = null
 var _colonist_label: Label = null
 var _sites_label: Label = null
 var _focus_blueprint_button: Button = null
+var _focus_food_bin_button: Button = null
 var _hint_label: Label = null
 var _ground_label: Label = null
 ## Issue #70: visible entry points to the existing Architect and Colonists/Work
@@ -196,6 +197,14 @@ func _ready() -> void:
 	_focus_blueprint_button.offset_bottom = 44
 	_focus_blueprint_button.hide()
 	_focus_blueprint_button.pressed.connect(_on_focus_blueprint_pressed)
+	_focus_food_bin_button = _management_button("FocusVisibleFoodBin", "Locate food bin", Vector2(130, 28))
+	add_child(_focus_food_bin_button)
+	_focus_food_bin_button.anchor_left = 1.0
+	_focus_food_bin_button.anchor_right = 1.0
+	_focus_food_bin_button.offset_left = -190
+	_focus_food_bin_button.offset_right = -16
+	_focus_food_bin_button.hide()
+	_focus_food_bin_button.pressed.connect(_on_focus_food_bin_pressed)
 	_hint_label = _make_label(Vector2(0, 0), 13, DIM_COLOR)
 	_hint_label.name = "HintLine"
 	_hint_label.anchor_top = 1.0
@@ -760,6 +769,13 @@ func _on_focus_blueprint_pressed() -> void:
 			or _help_open or _renaming or _roster_open or world_map_open():
 		return
 	_controller.call("focus_first_visible_blueprint")
+
+
+func _on_focus_food_bin_pressed() -> void:
+	if not _focus_food_bin_button.is_visible_in_tree() or _context_menu_open or _guide_open \
+			or _help_open or _renaming or _roster_open or world_map_open():
+		return
+	_controller.call("focus_visible_food_bin")
 
 
 func _on_center_view_pressed() -> void:
@@ -1498,7 +1514,16 @@ func _refresh() -> void:
 			or _help_open or _renaming or _roster_open or world_map_open()) \
 			and _controller.has_method("has_visible_blueprint_to_focus") \
 			and bool(_controller.call("has_visible_blueprint_to_focus"))
-	_sites_label.offset_top = 48 if _focus_blueprint_button.visible else 12
+	_focus_food_bin_button.text = tr("Locate food bin")
+	_focus_food_bin_button.visible = _sites_label.visible and not (_context_menu_open or _guide_open \
+			or _help_open or _renaming or _roster_open or world_map_open()) \
+			and not bool((_controller.call("architect_status") as Dictionary).get("active", false)) \
+			and _controller.has_method("has_visible_food_bin_to_focus") \
+			and bool(_controller.call("has_visible_food_bin_to_focus"))
+	var locator_top := 48 if _focus_blueprint_button.visible else 12
+	_focus_food_bin_button.offset_top = locator_top
+	_focus_food_bin_button.offset_bottom = locator_top + 32
+	_sites_label.offset_top = locator_top + 36 if _focus_food_bin_button.visible else locator_top
 	_hint_label.text = _toast_or_hint()
 	var arch_text: String = _architect_text()
 	(_architect_panel.get_node("Body") as Label).text = arch_text
