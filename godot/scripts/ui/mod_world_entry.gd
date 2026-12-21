@@ -161,8 +161,7 @@ func _open_colonies(source: Button = null) -> void:
 	scroll.add_child(rows)
 	var initial_focus := create
 	for slot in listing.slots:
-		var label := _t("Default colony", "默认殖民地") if slot == Launch.DEFAULT \
-			else _t("Colony %s", "殖民地 %s") % slot.trim_prefix(Launch.PREFIX)
+		var label := Launch.display_slot_name(slot)
 		var load_button := _button(rows, "Load_" + slot, _t("Load: %s", "载入：%s") % label, _launch.bind(slot, false))
 		var show_summary := func() -> void:
 			_request_fog_summary(summary, slot, label)
@@ -389,8 +388,7 @@ func _choose_other_save(failed_slot: String) -> void:
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroller.add_child(rows)
 	for slot in slots:
-		var label := _t("Default colony", "默认殖民地") if slot == Launch.DEFAULT \
-			else _t("Colony %s", "殖民地 %s") % slot.trim_prefix(Launch.PREFIX)
+		var label := Launch.display_slot_name(slot)
 		_button(rows, "Load_" + slot, _t("Load: %s", "载入：%s") % label, _launch.bind(slot, false))
 	_button(content, "Back", _t("Back", "返回"), _close_picker).grab_focus()
 

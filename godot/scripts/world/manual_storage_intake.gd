@@ -50,7 +50,9 @@ static func policy_allows(kind: int, item: String, intake_paused: bool, wood_all
 		Kind.FOOD:
 			return not intake_paused and item in identifiers.food_cargo
 		Kind.WOOD:
-			return wood_allowed and item in identifiers.wood_cargo
+			# This is the player-selected intake mode, not item compatibility.
+			# Only the existing storage ledger decides which items this crate accepts.
+			return wood_allowed
 		Kind.REINFORCED:
 			return item == identifiers.iron_ingot
 		Kind.MINERAL, Kind.AUTHORED:

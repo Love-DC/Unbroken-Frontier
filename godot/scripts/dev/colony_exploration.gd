@@ -53,7 +53,6 @@ const MANUAL_INTAKE_IDENTIFIERS := {
 	"mineral_kind": BuildingTypesScript.TYPE_MINERAL_DEPOT,
 	"reinforced_kind": BuildingTypesScript.TYPE_REINFORCED_STOREHOUSE,
 	"food_cargo": [FoodConfigScript.FOOD_ITEM_ID, FoodConfigScript.MEAL_ITEM_ID, ItemTypesScript.ID_FOOD_RAW_MEAT],
-	"wood_cargo": [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK],
 	"iron_ingot": ItemTypesScript.ID_IRON_INGOT,
 }
 
@@ -1833,6 +1832,7 @@ func _selected_bed_plan(building_id: String, recovery: bool = false, rejection: 
 		return {}
 	if well_rested:
 		rejection["message"] = tr("This resident is well rested and does not need to rest yet")
+		rejection["only_ordinary_rest"] = true
 		return {}
 	if recovery and _visible_threat_near_rest(goal):
 		return {}
@@ -9098,8 +9098,9 @@ func _farm_target_from_hit(hit: Dictionary, tile: Vector2i) -> Dictionary:
 		"colonist":
 			# Do not expose an adjacent square through the sprite's forgiving apron.
 			var point: Variant = hit.get("world_pos")
-			return {"sow": marked and bool(hit.get("visible", false)) and point is Vector2
-				and ExplorationScript.world_pos_to_tile(point) == tile}
+			var exact_marked_tile := marked and bool(hit.get("visible", false)) and point is Vector2 \
+				and ExplorationScript.world_pos_to_tile(point) == tile
+			return {"seed_trip": exact_marked_tile, "sow": exact_marked_tile}
 		_:
 			return {}
 
@@ -9387,6 +9388,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					var transfer_label := tr("Reassign preferred bed from %s to %s") % [
 						_bed_preference_name(str(reassignment.former)), _bed_preference_name(str(reassignment.resident))]
 					actions.append({"id": "bed_reassign_preference", "label": transfer_label, "offer": reassignment})
+			var recovery_available := not actor_id.is_empty() and not _selected_bed_plan(building_id, true).is_empty()
 			if selected_colonist_ids().size() != 1 and is_building_complete(building_id) and _building_visible(building):
 				notes.append(tr("Select one colonist to choose a bed"))
 			else:
@@ -9395,10 +9397,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					actions.append({"id": "rest_at_bed", "label": "Rest in this bed",
 						"building_id": building_id, "actor_id": actor_id})
 				elif rest_rejection.has("message"):
-					notes.append(str(rest_rejection.message))
+					if not recovery_available or not bool(rest_rejection.get("only_ordinary_rest", false)):
+						notes.append(str(rest_rejection.message))
 				elif _selected_resident_outside_doorless_bed(building_id):
 					notes.append(tr("This resident is outside a room with no completed door"))
-			if not actor_id.is_empty() and not _selected_bed_plan(building_id, true).is_empty():
+			if recovery_available:
 				actions.append({"id": "recover_at_bed", "label": tr("Rest in this bed until healed"),
 					"building_id": building_id, "actor_id": actor_id})
 		if building_id != "" and BuildingTypesScript.is_power_isolator(str(building.get("type", ""))) \
@@ -13222,7 +13225,8 @@ func _commit_session(session: Object, exploration: Dictionary, colony_data: Vari
 func player_save(notify_failure: bool = true) -> Dictionary:
 	var slot: String = _session_slot
 	if save_slot(slot):
-		show_toast(tr("Saved"))
+		var saved_slot_name := WorldLaunchScript.display_slot_name(_session_slot)
+		show_toast(tr("Saved") if saved_slot_name.is_empty() else tr("Saved: %s") % saved_slot_name)
 		return {"ok": true, "slot": slot, "error": ""}
 	var error: String = last_save_error()
 	if notify_failure:
@@ -14501,7 +14505,13 @@ func _apply_manual_farm_seed_fetch(actor: Node, tile: Vector2i) -> void:
 		return
 	fog.refresh_visible()
 	var item := FoodConfigScript.FOOD_ITEM_ID
-	if not work_settings.farm_marks.has(trip.plot) or not _plantable_farm_tile(trip.plot) \
+	# The plot was visible when this exact order was accepted. On the pickup leg
+	# it can lose vision as the worker moves away; validate its live soil when
+	# the worker is back in reach, without reading the hidden tile here.
+	var plot_state: int = tile_state(trip.plot)
+	var plot_ok := plot_state == ExplorationScript.EXPLORED \
+			or (plot_state == ExplorationScript.VISIBLE and _plantable_farm_tile(trip.plot))
+	if not work_settings.farm_marks.has(trip.plot) or not plot_ok \
 			or not (colony.call("cargo_of", id) as Dictionary).is_empty():
 		_stop_manual_farm_seed_fetch(actor, id)
 		return

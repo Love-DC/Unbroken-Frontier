@@ -5,7 +5,7 @@ const Intake := preload("res://scripts/world/manual_storage_intake.gd")
 # Synthetic identifiers deliberately differ from production data.
 const IDS := {"food_kind": "pantry", "wood_kinds": ["box", "barn"],
 	"mineral_kind": "depot", "reinforced_kind": "reinforced",
-	"food_cargo": ["berry", "meal", "meat"], "wood_cargo": ["log", "plank"], "iron_ingot": "iron"}
+	"food_cargo": ["berry", "meal", "meat"], "iron_ingot": "iron"}
 
 var passed := 0
 var total := 0
@@ -36,6 +36,14 @@ func _initialize() -> void:
 		and not Intake.policy_allows(Intake.Kind.WOOD, "log", false, false, IDS)
 		and not Intake.policy_allows(Intake.Kind.FOOD, "meal", true, true, IDS),
 		"wood toggle and food pause are caller facts")
+	var fibre := {"cargo_id": "fibre-load", "item_type_id": "plant.material", "count": 2}
+	var accepts_fibre := {"ok": true, "accepted": 2}
+	var rejects_fibre := {"ok": false, "accepted": 0}
+	expect(Intake.policy_allows(Intake.Kind.WOOD, "plant.material", false, true, IDS)
+		and not Intake.policy_allows(Intake.Kind.WOOD, "plant.material", false, false, IDS)
+		and not Intake.snapshot(Intake.WOOD, "wood-storehouse", "worker", fibre, accepts_fibre).is_empty()
+		and Intake.snapshot(Intake.WOOD, "wood-storehouse", "worker", fibre, rejects_fibre).is_empty(),
+		"the existing ledger decides compatible cargo; wood mode remains independent")
 	var cargo := {"cargo_id": "load-a", "item_type_id": "metal.iron", "count": 2}
 	var ok := {"ok": true, "accepted": 2}
 	var order := Intake.snapshot(Intake.ORE, "warehouse", "worker", cargo, ok)
@@ -67,4 +75,4 @@ func _initialize() -> void:
 	expect(not Intake.matches_click(food, less_food) and Intake.arrival_count(food, less_food) == 1,
 		"same remaining food load retains the established arrival exception")
 	print("UF_MANUAL_STORAGE_INTAKE passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 7 else 1)
+	quit(0 if passed == total and total == 8 else 1)
