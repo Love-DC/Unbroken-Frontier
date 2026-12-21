@@ -9253,6 +9253,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			and colony != null and bool(colony.call("is_alive", actor_id)) and is_tile_walkable(tile):
 		actions.append({"id": "move_to_tile", "label": "Move", "tile": tile})
 	if kind == "item" and not actor_id.is_empty():
+		var cancel_from_source := _cancel_priority_wood_haul_at_source_offer(tile, actor_id)
+		if not cancel_from_source.is_empty():
+			actions.append({"id": "cancel_priority_wood_haul", "label": tr("Cancel this priority wood haul"),
+				"order": cancel_from_source})
 		var is_plank_pile := painted_types.size() == 1 and painted_types.has(ItemTypesScript.ID_WOOD_PLANK)
 		var haul_item := ItemTypesScript.ID_WOOD_PLANK if is_plank_pile else ItemTypesScript.ID_WOOD_LOG
 		var wood_haul := _priority_wood_haul_offer(tile, actor_id, notes, haul_item)
@@ -15258,11 +15262,24 @@ func _cancel_priority_wood_haul_offer(resident: String) -> Dictionary:
 	return {"actor": resident, "key": key, "ticket": ticket}
 
 
+func _cancel_priority_wood_haul_at_source_offer(tile: Vector2i, resident: String) -> Dictionary:
+	if tile_state(tile) != ExplorationScript.VISIBLE or not has_ground_items(tile):
+		return {}
+	var offer := _cancel_priority_wood_haul_offer(resident)
+	if offer.is_empty() or str(offer.key) != _ground_pickup_key(tile):
+		return {}
+	offer["source_tile"] = tile
+	return offer
+
+
 func _execute_cancel_priority_wood_haul() -> Dictionary:
 	var expected: Dictionary = _context_target.get("offered_cancel_priority_wood_haul", {})
 	var resident := str(_context_target.get("id", ""))
+	var live := _cancel_priority_wood_haul_offer(resident)
+	if expected.has("source_tile"):
+		live = _cancel_priority_wood_haul_at_source_offer(expected.source_tile, str(expected.get("actor", "")))
 	_context_target = {}
-	if expected.is_empty() or expected != _cancel_priority_wood_haul_offer(resident):
+	if expected.is_empty() or expected != live:
 		var error := tr("Priority haul changed. Open the menu again.")
 		show_toast(error)
 		return {"ok": false, "error": error}
