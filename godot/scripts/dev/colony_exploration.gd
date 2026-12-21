@@ -7707,7 +7707,10 @@ func inspect_target() -> Dictionary:
 				target["animal_name"] = tr("wild herbivore") if int(animal.species) == FaunaTypesScript.HERBIVORE else animal.name
 				target["animal_mature"] = bool(animal.get("mature", false))
 				var species := int(animal.species)
-				target["animal_observation_only"] = FaunaTypesScript.hunt_drop(species).is_empty()
+				var hunt_drop := FaunaTypesScript.hunt_drop(species)
+				target["animal_observation_only"] = hunt_drop.is_empty()
+				if bool(target.animal_mature) and not hunt_drop.is_empty():
+					target["animal_hunt_drop"] = hunt_drop
 				var hunger := float(animal.get("hunger", 0.0))
 				target["animal_hunger"] = floori(hunger)
 				target["animal_starving"] = hunger >= FaunaTypesScript.starve_hunger(species)
