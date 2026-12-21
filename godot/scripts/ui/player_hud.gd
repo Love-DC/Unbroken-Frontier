@@ -1566,6 +1566,8 @@ func _refresh() -> void:
 ## The hint line doubles as a toast: one line of feedback, no separate widget to
 ## keep in sync with the panel it belongs to.
 func _toast_or_hint() -> String:
+	if _controller.has_method("load_failed") and bool(_controller.call("load_failed")):
+		return tr("Colony not loaded. Return to the main menu.")
 	var toast: String = str(_controller.call("toast_text")) \
 		if _controller.has_method("toast_text") else ""
 	if toast != "":
