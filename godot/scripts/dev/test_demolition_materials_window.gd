@@ -10,6 +10,7 @@ var total := 0
 var passed := 0
 var stocked_mode := false
 var inbound_mode := false
+var finished_while_open_mode := false
 
 
 func _initialize() -> void:
@@ -33,8 +34,10 @@ func finish() -> void:
 	var marker := "UF_STOCKED_DEMOLITION_MENU" if stocked_mode else "UF_DEMOLITION_MATERIALS"
 	if inbound_mode:
 		marker = "UF_DEMOLISH_BOUND_DEPOSIT"
+	if finished_while_open_mode:
+		marker = "UF_CANCEL_BLUEPRINT_FINISHED_WHILE_OPEN"
 	print("%s passed=%d total=%d" % [marker, passed, total])
-	quit(0 if passed == total and total == 5 else 1)
+	quit(0 if passed == total and total == (3 if finished_while_open_mode else 5) else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -149,6 +152,7 @@ func nearby_logs(tile: Vector2i) -> int:
 func run() -> void:
 	stocked_mode = OS.get_cmdline_user_args().has("--uf-stocked-demolition-menu")
 	inbound_mode = OS.get_cmdline_user_args().has("--uf-demolish-bound-deposit")
+	finished_while_open_mode = OS.get_cmdline_user_args() == PackedStringArray(["--uf-cancel-blueprint-finished-while-open"])
 	if not exact_window() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
@@ -183,6 +187,9 @@ func run() -> void:
 		return
 	var actor: Node = game.call("_colonist_by_id", str(ids[0]))
 	var here: Vector2i = actor.call("world_tile")
+	if finished_while_open_mode:
+		await finish_while_open(colony, here)
+		return
 	if inbound_mode:
 		await inbound_menu(colony, ids, here)
 		return
@@ -240,6 +247,42 @@ func run() -> void:
 	ck(not bool(colony.call("has_building", finished_id)) and nearby_logs(finished_tile) == pre,
 		"real finished-wall demolition does not create any new ground materials")
 	finish()
+
+func finish_while_open(colony: Object, here: Vector2i) -> void:
+	var built := site(colony, here)
+	if built.is_empty():
+		finish()
+		return
+	var id := str(built.id)
+	var tile: Vector2i = built.tile
+	var paid := int((colony.call("build_materials", id) as Dictionary).get(LOG, 0))
+	if paid != 2 or int((colony.call("deliver_material", id, LOG, paid) as Dictionary).get("accepted", 0)) != paid:
+		finish()
+		return
+	var rows := await open_site(tile)
+	var cancel := row_index(rows, "demolish")
+	if not ck(cancel >= 0 and str(rows[cancel].get("label", "")).begins_with("取消蓝图（退回 2 × ")
+			and bool((colony.call("advance_construction", id, 60.0) as Dictionary).get("completed", false)),
+			"open real cancel row first, then complete the already paid wall with the actual construction transaction"):
+		finish()
+		return
+	var before := nearby_logs(tile)
+	await click_row(cancel)
+	if not ck(bool(colony.call("is_complete", id)) and nearby_logs(tile) == before,
+			"the old Cancel blueprint click neither demolishes the finished wall nor refunds material"):
+		finish()
+		return
+	if bool(hud.call("context_menu_open")):
+		await key(KEY_ESCAPE)
+	rows = await open_site(tile)
+	var demolish := row_index(rows, "demolish")
+	var intentional := demolish >= 0 and str(rows[demolish].get("label", "")) == "拆除成品（不返料）"
+	if intentional:
+		await click_row(demolish)
+	ck(intentional and not bool(colony.call("has_building", id)) and nearby_logs(tile) == before,
+		"reopening shows finished demolition and a deliberate click still removes without a refund")
+	finish()
+
 
 ## Controlled real storage pair and genuine right buttons. No world or item rule is modified.
 func stocked_menu(colony: Object, here: Vector2i) -> void:
