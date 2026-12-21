@@ -136,6 +136,13 @@ func menu_at(tile: Vector2i) -> Array:
 	return await open_site(tile)
 
 
+func recovery_card_line() -> String:
+	# Refresh the real HUD on the current simulation state without waiting for its timer.
+	hud.call("_refresh")
+	var card := hud.get_node_or_null("ColonistCard") as Label
+	return card.text.get_slice("\n", 0) if card != null else ""
+
+
 func choose_recovery(tile: Vector2i) -> bool:
 	var row := row_index(await menu_at(tile), "recover_at_bed")
 	if row < 0:
@@ -217,8 +224,9 @@ func run() -> void:
 	await click_row(index)
 	if not ck(str(actor.get("work_source")) == "chosen_recovery_bed_travel" and bool(actor.get("has_move_target")) \
 			and actor.get("path_goal_tile") == goal and not bool(actor.get("is_resting")) \
-			and is_equal_approx(float(colony.call("health_value", id)), injured),
-			"real menu walks the chosen resident to the actual bed without healing before arrival"):
+			and is_equal_approx(float(colony.call("health_value", id)), injured) \
+			and game.tr("Going to bed to recover") in recovery_card_line(),
+			"real menu starts a travel-to-recover order and the resident card distinguishes it"):
 		finish()
 		return
 	game.call("set_simulation_paused", false)
@@ -232,8 +240,9 @@ func run() -> void:
 	game.call("set_simulation_paused", true)
 	if not ck(recovered_in_bed and str(actor.get("work_source")) == "chosen_recovery_bed_rest" \
 			and float(colony.call("energy_value", id)) >= Rest.REST_END_THRESHOLD \
-			and float(colony.call("health_value", id)) < Health.MAX_HEALTH,
-			"real healing starts on the exact bed and continues above the ordinary energy stop"):
+			and float(colony.call("health_value", id)) < Health.MAX_HEALTH \
+			and game.tr("Recovering in bed") in recovery_card_line(),
+			"real healing starts on the exact bed and the resident card reports recovery"):
 		finish()
 		return
 	game.set("simulation_scale", 4.0)
@@ -245,8 +254,9 @@ func run() -> void:
 	game.call("set_simulation_paused", true)
 	game.set("simulation_scale", 1.0)
 	if not ck(not bool(actor.get("is_resting")) \
-			and is_equal_approx(float(colony.call("health_value", id)), Health.MAX_HEALTH),
-			"the existing fed recovery rate fills real health and the explicit bed order then ends"):
+			and is_equal_approx(float(colony.call("health_value", id)), Health.MAX_HEALTH) \
+			and game.tr("Recovering in bed") not in recovery_card_line(),
+			"full health ends the order and removes the recovery status from the resident card"):
 		finish()
 		return
 	# The resident is awake and still physically covers the bed's pointer
