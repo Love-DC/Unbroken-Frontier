@@ -231,6 +231,7 @@ func run() -> void:
 		var vision_actors: Array = (fog.get("_colonists") as Array).duplicate()
 		fog.call("set_colonists", [])
 		await frames(2)
+		var dark_before: bool = game.call("tile_state", target) == World.EXPLORED
 		await mouse(point(target), MOUSE_BUTTON_RIGHT)
 		var dark_rows: Array = hud.call("context_menu_actions")
 		var dark_hit: Dictionary = game.call("world_hit_at_screen", point(target))
@@ -239,7 +240,8 @@ func run() -> void:
 		fog.call("refresh_visible")
 		if bool(hud.call("context_menu_open")):
 			await key(KEY_ESCAPE)
-		if not ck(genuinely_dark and row_index(dark_rows, "sow_berry") < 0
+		var sight_restored: bool = game.call("tile_state", target) == World.VISIBLE
+		if not ck(dark_before and genuinely_dark and sight_restored and row_index(dark_rows, "sow_berry") < 0
 				and row_index(dark_rows, "fetch_seed_and_sow") < 0 and row_index(dark_rows, "farm_pause_tile") < 0,
 				"actual right click on an explored dark square cannot expose farm commands"):
 			finish()
