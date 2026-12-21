@@ -12621,6 +12621,14 @@ func demolish_building(building_id: String) -> bool:
 			_stop_priority_wood_haul(c)
 			continue
 		if str(c.get("work_building_id")) == building_id:
+			var deposit: Dictionary = _manual_pantry_deposits.get(id, {})
+			var deposit_key := "pantry:store:%s" % id
+			if str(c.get("work_kind")) == "store_carried_food" and str(c.get("work_source")) == "manual" \
+					and str(deposit.get("building_id", "")) == building_id \
+					and str(_manual_claims.get(id, "")) == deposit_key:
+				c.call("stop")
+				_release_manual(id)
+				continue
 			if str(record.get("state", "")) == "blueprint":
 				var manual_key := str(_manual_claims.get(id, ""))
 				var manual_site_job := str(c.get("work_source")) == "manual" and manual_key in [
