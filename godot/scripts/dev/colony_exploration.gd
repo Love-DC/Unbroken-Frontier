@@ -2835,8 +2835,9 @@ func _named_berry_meal_offer(tile: Vector2i, include_plan := false) -> Dictionar
 
 func _execute_named_berry_meal() -> Dictionary:
 	var offered: Dictionary = _context_target.get("offered_named_berry_meal", {})
+	var through_pile := str(_context_target.get("kind", "")) == "item"
 	_context_target = {}
-	if not offered.is_empty():
+	if not offered.is_empty() and (not through_pile or ground_item_count(offered.tile, FoodConfigScript.FOOD_ITEM_ID) == 0):
 		var live := _named_berry_meal_offer(offered.tile, true)
 		var plan: Dictionary = live.get("plan", {})
 		live.erase("plan")
@@ -9871,16 +9872,20 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		if nearby.size() >= 2:
 			actions.append({"id": "mark_nearby_ripe_berries",
 				"label": tr("Mark %d nearby ripe berry bushes") % nearby.size(), "tiles": nearby})
+	# Offer bush forage through a non-berry pile without changing its hit kind.
+	# A loose berry stack has its own eating order; the normal forage pickup
+	# cannot distinguish those berries from the new harvest on the same tile.
+	if kind == "plant" or (kind == "item" and ground_item_count(tile, FoodConfigScript.FOOD_ITEM_ID) == 0):
+		var named_meal := _named_berry_meal_offer(tile)
+		if not named_meal.is_empty():
+			actions.append({"id": "pick_one_berry_meal", "offer": named_meal,
+				"label": tr("Pick one berry and eat it")})
 	if kind == "plant":
 		# A ground plant is a legitimate scouting waypoint even when harvestable.
 		if actor_id != "" and colony != null and bool(colony.call("is_alive", actor_id)) and is_tile_walkable(tile):
 			actions.append({"id": "move_to_tile", "label": "Move", "tile": tile})
 		var berry := _forage_info(tile)
 		if not berry.is_empty():
-			var named_meal := _named_berry_meal_offer(tile)
-			if not named_meal.is_empty():
-				actions.append({"id": "pick_one_berry_meal", "offer": named_meal,
-					"label": tr("Pick one berry and eat it")})
 			if _can_mark_existing_berry_farm(tile):
 				actions.append({"id": "mark_existing_berry_farm", "label": tr("Create growing zone"), "tile": tile})
 				if bool(berry.get("mature", false)) and selected_colonist_ids().size() == 1:
