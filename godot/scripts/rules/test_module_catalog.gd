@@ -38,6 +38,11 @@ func _definitions() -> Dictionary:
 
 
 func _initialize() -> void:
+	var base_ids := Items.all_ids()
+	var builtin_ids := Items.Builtin.definitions().keys()
+	builtin_ids.sort()
+	_check(base_ids == builtin_ids and Items.is_valid_id("metal.iron") \
+		and Items.is_valid_id("metal.copper") and not Items.is_valid_id("crop.reed"), "isolated bundled catalog")
 	var definitions := _definitions()
 	var plan := Mods._resolve(definitions, CHOICES)
 	if not plan.ok:
@@ -59,17 +64,20 @@ func _initialize() -> void:
 	_check(not Items.is_valid_id("crop.reed"), "resolution alone does not activate")
 	var vanilla := Active.swap(plan.content)
 	_check(Items.is_valid_id("crop.reed") and Items.harvest_item_id(12) == "crop.reed", "dedicated crop")
-	_check(Text.item_name("crop.reed") == "Reed" and Items.all_ids().size() == 9, "display name")
+	var with_reed := base_ids.duplicate()
+	with_reed.append("crop.reed")
+	with_reed.sort()
+	_check(Text.item_name("crop.reed") == "Reed" and Items.all_ids() == with_reed, "only the explicit crop ID joins bundled items")
 	_check("crop.reed" in Buildings.storage_accepted_items("wood_storage"), "new material accepted")
 	var separate := _definitions()
 	separate[MILL].erase("requires")
 	_check(not Mods._resolve(separate, {MILL: true}).ok, "previous world cannot satisfy a missing input")
 	Active.swap(vanilla)
-	_check(Items.all_ids().size() == 8 and not Items.is_valid_id("crop.reed")
+	_check(Items.all_ids() == base_ids and not Items.is_valid_id("crop.reed")
 		and not "crop.reed" in Buildings.storage_accepted_items("wood_storage"), "clear catalog")
 	var ids := Items.all_ids()
 	ids.clear()
-	_check(Items.all_ids().size() == 8 and Items.is_valid_id("metal.iron") and not Items.is_valid_id(1), "base catalog")
+	_check(Items.all_ids() == base_ids and Items.is_valid_id("metal.iron") and not Items.is_valid_id(1), "base catalog")
 	_check(not Mods._resolve(definitions, {SIGHT: true}).ok, "two visibility providers")
 	_check(not Mods._resolve(definitions, {MILL: true}).ok, "missing dependency")
 	for patch in [{"requires": {MILL: 1}}, {"version": 2}, {"default_enabled": true},
