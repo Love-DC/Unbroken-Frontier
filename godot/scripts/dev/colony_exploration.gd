@@ -8460,15 +8460,8 @@ func _execute_cancel_chop(from_tree: bool = false) -> Dictionary:
 	var tile: Vector2i = _context_target.get("tile", Vector2i.ZERO)
 	_context_target = {}
 	var live := _cancel_chop_at_tree_offer(tile) if from_tree else _cancel_chop_offer(target_id)
-	if expected.is_empty() or expected != live:
-		var error := tr("Chop order changed. Open the menu again.")
-		show_toast(error)
-		return {"ok": false, "error": error}
-	_release_manual(target_id)
-	_selected.call("stop")
-	_note(target_id, "")
-	show_toast(tr("Priority chop canceled."))
-	return {"ok": true, "error": ""}
+	return _commit_manual_field_cancel(target_id, expected, live,
+		tr("Chop order changed. Open the menu again."), tr("Priority chop canceled."))
 
 
 ## Cancel a single player-issued harvest, never a shared mark or survival action.
@@ -8532,14 +8525,21 @@ func _execute_cancel_mine() -> Dictionary:
 	var resident := str(_context_target.get("id", ""))
 	_context_target = {}
 	var live := _cancel_mine_offer(resident)
-	if expected.is_empty() or expected != live:
-		var error := tr("Mining order changed. Open the menu again.")
-		show_toast(error)
-		return {"ok": false, "error": error}
+	return _commit_manual_field_cancel(resident, expected, live,
+		tr("Mining order changed. Open the menu again."), tr("Mining order canceled. Mined ore kept."))
+
+
+## Callers keep their action-specific selection, target, ticket and owner checks
+## in the live offer. Commit only when it is still exactly what the player saw.
+func _commit_manual_field_cancel(resident: String, offered: Dictionary, live: Dictionary,
+		changed_message: String, canceled_message: String) -> Dictionary:
+	if offered.is_empty() or offered != live:
+		show_toast(changed_message)
+		return {"ok": false, "error": changed_message}
 	_release_manual(resident)
 	_selected.call("stop")
 	_note(resident, "")
-	show_toast(tr("Mining order canceled. Mined ore kept."))
+	show_toast(canceled_message)
 	return {"ok": true, "error": ""}
 
 
