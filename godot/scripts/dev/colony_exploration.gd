@@ -9709,8 +9709,12 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					var material_id := str(refund.keys()[0])
 					demolition_label = tr("Cancel blueprint (return %d × %s)") % [
 						int(refund[material_id]), PlayerTextScript.item_name(material_id)]
-			actions.append({"id": "demolish", "label": demolition_label,
-				"building_id": building_id})
+			# Stock is authoritative; an empty storage can still be demolished.
+			if int(colony.call("storage_total", building_id)) > 0:
+				notes.append(PlayerTextScript.feedback("Empty this storage before demolishing it"))
+			else:
+				actions.append({"id": "demolish", "label": demolition_label,
+					"building_id": building_id})
 			# A furniture hit keeps its anchor in target.tile. The floor action
 			# deliberately uses the actual pointer coordinate, not that anchor.
 			if kind == "building" and target.get("world_pos") is Vector2:
