@@ -23,7 +23,7 @@ func _initialize() -> void:
 		return
 	_run()
 	print("UF_NEW_MOD_CONFIRMATION passed=%d total=%d" % [_passed, _total])
-	quit(0 if _passed == 9 and _total == 9 else 1)
+	quit(0 if _passed == 12 and _total == 12 else 1)
 
 
 func _run() -> void:
@@ -57,6 +57,31 @@ func _run() -> void:
 	_check(bound.ok and session.get_bound_rules().payload == accepted.snapshot
 		and session.get_bound_rules().content.work_time_factor == 0.75 and not session.has_save_file(),
 		"original content binds successfully into the same unused session without writing a world")
+	if not _check(session.save_world(Vector2i.ZERO, 12.5, {}) and session.has_save_file(),
+			"valid confirmation permits a real world commit"):
+		return
+	var live := Save.new(accepted.slot).load_world()
+	if not _check(live.ok and float(live.get("world_time", -1.0)) == 12.5
+			and live.official_mod_rules.payload == accepted.snapshot,
+			"real cold load preserves the exact confirmed snapshot"):
+		return
+	var heap := _commit_default_world()
+	_check(heap.ok and not heap.official_mod_rules.payload.enabled.has(MOD)
+		and float(heap.get("world_time", -1.0)) == 3.0,
+		"ordinary default new world still commits and reopens without opting in to the fixture MOD")
+
+
+func _commit_default_world() -> Dictionary:
+	if not Launch.stage_new(root, {}).ok:
+		return {"ok": false}
+	var default_launch := Launch.take(root)
+	if not default_launch.ok or default_launch.snapshot.enabled.has(MOD):
+		return {"ok": false}
+	var session := Save.new(default_launch.slot)
+	if not session.configure_new_world_mods(default_launch.enabled, default_launch.snapshot).ok \
+			or not session.save_world(Vector2i.ZERO, 3.0, {}):
+		return {"ok": false}
+	return Save.new(default_launch.slot).load_world()
 
 
 func _manifest(factor: float) -> bool:
