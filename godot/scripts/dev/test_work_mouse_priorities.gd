@@ -195,8 +195,8 @@ func exact_assign_home() -> bool:
 func run() -> void:
 	var assign_probe := "--uf-work-mouse-assign" in OS.get_cmdline_user_args()
 	var focus_probe := "--uf-roster-focus" in OS.get_cmdline_user_args()
-	var safe_home := exact_assign_home() if assign_probe or focus_probe else (DisplayServer.get_name() == "X11"
-		and Guard.exact_home("uf-work-first-mouse.") != "")
+	var safe_home := exact_assign_home() if assign_probe or focus_probe else (Guard.exact_native_window("uf-work-first-mouse")
+		and DisplayServer.window_get_size() == Vector2i(900, 600))
 	if not safe_home \
 			or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
@@ -284,10 +284,6 @@ func run() -> void:
 			"shared scope explicitly names A and B before a priority click"):
 		finish()
 		return
-	check(await click_named("WorkPriority0") and priority_pair(JOB, ids) == [0, 0],
-		"choosing zero on that explicitly shared identity disables both")
-	check(await click_named("WorkPriority1") and priority_pair(JOB, ids) == [1, 1],
-		"mouse restores shared chopping without keyboard shortcut")
 	TranslationServer.set_locale("zh_CN")
 	await frames(18)
 	var off := visible_button("WorkPriority0")
@@ -298,6 +294,10 @@ func run() -> void:
 		and personal != null and personal.text.contains("复制并分配身份")
 		and root.get_visible_rect().encloses(personal.get_global_rect())
 		and scope.text.contains("影响2人"), "actual Chinese priority labels, scope and action are visible in 900×600")
+	check(await click_named("WorkPriority0") and priority_pair(JOB, ids) == [0, 0],
+		"clicking visible Chinese zero disables both rather than assigning highest")
+	check(await click_named("WorkPriority1") and priority_pair(JOB, ids) == [1, 1],
+		"clicking visible Chinese one restores shared chopping")
 	if not await click_named("WorkPersonalCopy"):
 		finish()
 		return
