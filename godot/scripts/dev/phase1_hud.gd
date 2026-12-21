@@ -30,9 +30,9 @@ func _process(_delta: float) -> void:
 		+ "Seed: %s   Camera chunk: %s\n" % [str(stats.get("seed", "?")), str(stats.get("camera_chunk", "?"))]
 		+ "Active: %s   Cached: %s   Pending: %s\n" % [str(stats.get("active_chunks", 0)), str(stats.get("cached_chunks", 0)), str(stats.get("pending_chunks", 0))]
 		+ "Backend: %s\n" % str(ProjectSettings.get_setting("uf/ecs/backend", "vecs"))
-		+ "FPS: %d   Frame: %.2f ms\n" % [fps, 1000.0 / maxf(fps, 1.0)]
+		+ "FPS: %d   Est. frame: %.2f ms\n" % [fps, 1000.0 / maxf(fps, 1.0)]
 		+ "Gen: %d   Load: %d   Unload: %d\n" % [int(stats.get("generated", 0)), int(stats.get("loaded", 0)), int(stats.get("unloaded", 0))]
-		+ "Last gen: %.2f ms   Tile ops: %d\n" % [float(stats.get("last_gen_ms", 0.0)), int(stats.get("tile_ops_last_frame", 0))]
+		+ "Last gen: %.2f ms   Budgeted terrain ops: %d\n" % [float(stats.get("last_gen_ms", 0.0)), int(stats.get("tile_ops_last_frame", 0))]
 	)
 
 func set_panel_visible(value: bool) -> void:
