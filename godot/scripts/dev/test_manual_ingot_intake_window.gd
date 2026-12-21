@@ -15,6 +15,7 @@ var menu_ok := false
 var world_ok := false
 var eligible := false
 var witness_step := 0
+var reinforced := false
 
 func announce(step: int) -> void:
 	witness_step = step
@@ -73,12 +74,13 @@ func check(ok: bool, label: String) -> bool:
 func finish() -> void:
 	print("MANUAL_INGOT_INTAKE_SETUP menu=%d world=%d eligible=%d" % [int(menu_ok), int(world_ok), int(eligible)])
 	print("MANUAL_INGOT_INTAKE_PREFLIGHT step=%d" % witness_step)
-	print("UF_MANUAL_INGOT_INTAKE passed=%d total=%d" % [passed, total])
-	quit(0 if total == 5 and passed == total else 1)
+	var marker := "UF_REINFORCED_MANUAL_INTAKE" if reinforced else "UF_MANUAL_INGOT_INTAKE"
+	print("%s passed=%d total=%d" % [marker, passed, total])
+	quit(0 if total == (7 if reinforced else 5) and passed == total else 1)
 
 
 func exact_home() -> bool:
-	return Guard.exact_native_window("uf-manual-ingot-intake")
+	return Guard.exact_native_window("uf-reinforced-manual-intake" if reinforced else "uf-manual-ingot-intake")
 
 
 func screen(world: Vector2) -> Vector2:
@@ -119,6 +121,7 @@ func click_option(action: String, title_prefix: String) -> bool:
 
 
 func run() -> void:
+	reinforced = "--uf-reinforced-manual-intake" in OS.get_cmdline_user_args()
 	announce(0)
 	if not exact_home() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
@@ -165,12 +168,13 @@ func run() -> void:
 		var worker: Node2D = game.call("_colonist_by_id", str(resident))
 		game.call("_release_auto", worker)
 		worker.call("stop")
-	var tile := depot_site(colony)
+	var depot_type := Buildings.TYPE_REINFORCED_STOREHOUSE if reinforced else Buildings.TYPE_MINERAL_DEPOT
+	var tile := depot_site(colony, depot_type)
 	if tile.x == 32767:
 		finish()
 		return
 	# Controlled finished destination and a small synthetic furnace-output pile.
-	var placed: Dictionary = colony.call("place_building", Buildings.TYPE_MINERAL_DEPOT, tile)
+	var placed: Dictionary = colony.call("place_building", depot_type, tile)
 	var depot := str(placed.get("id", ""))
 	if depot.is_empty() or not bool(colony.call("is_complete", depot)):
 		finish()
@@ -224,13 +228,51 @@ func run() -> void:
 			break
 		await process_frame
 	game.call("set_simulation_paused", true)
-	check(int(colony.call("storage_total", depot, INGOT)) == 2
+	var deposited := check(int(colony.call("storage_total", depot, INGOT)) == 2
 		and (colony.call("cargo_of", founder) as Dictionary).is_empty()
 		and int(colony.call("storage_total", depot, IRON)) == 0, "manual intake conserves the ingots without substituting raw ore")
+	if deposited and reinforced:
+		if not await verify_reinforced_refusal(colony, actor, founder, depot, tile, "metal.copper", INGOT):
+			finish()
+			return
+		await verify_reinforced_refusal(colony, actor, founder, depot, tile, IRON, INGOT)
 	finish()
 
 
-func depot_site(colony: Object) -> Vector2i:
+# Synthetic held stacks may enter the physical ledger but are intentionally
+# excluded from the actual RMB menu at this particular mixed store.
+func verify_reinforced_refusal(colony: Object, actor: Node2D, founder: String,
+		depot: String, tile: Vector2i, rejected_item: String, ingot: String) -> bool:
+	var gate: Dictionary = colony.call("can_accept_storage", depot, rejected_item, 1)
+	if not bool(gate.get("ok", false)) or not bool(colony.call("add_cargo", founder, rejected_item, 1).get("ok", false)):
+		return check(false, "the physically admissible test cargo could not be staged")
+	var carried: Dictionary = colony.call("cargo_of", founder)
+	if not (game.call("context_target") as Dictionary).is_empty():
+		await press_key(KEY_ESCAPE)
+	if not (game.call("context_target") as Dictionary).is_empty():
+		return check(false, "the previous menu did not close")
+	await open_tile(tile)
+	var shown: Dictionary = game.call("context_target")
+	var aimed: Dictionary = game.call("building_at", shown.get("tile", Vector2i(-32768, -32768)))
+	var contains_deposit := false
+	for option: Dictionary in (hud.call("context_menu_actions") as Array):
+		if str(option.get("id", "")) in ["store_carried_ore", "store_carried_wood",
+				"store_carried_food", "store_carried_authored"]:
+			contains_deposit = true
+	var ok := check(str(shown.get("kind", "")) == "building" and bool(shown.get("visible", false)) \
+		and str(aimed.get("id", "")) == depot and str(game.call("selected_colonist_id")) == founder \
+		and not contains_deposit and not bool(actor.get("has_work_target")) \
+		and (colony.call("cargo_of", founder) as Dictionary) == carried \
+		and int(colony.call("storage_total", depot, rejected_item)) == 0 \
+		and int(colony.call("storage_total", depot, ingot)) == 2,
+		"visible reinforced store does not offer manual intake for " + rejected_item)
+	await press_key(KEY_ESCAPE)
+	if ok:
+		colony.call("remove_cargo", founder, 1)
+	return ok
+
+
+func depot_site(colony: Object, depot_type: String) -> Vector2i:
 	for d in range(2, 6):
 		for y in range(-d, d + 1):
 			for x in range(-d, d + 1):
@@ -243,7 +285,7 @@ func depot_site(colony: Object) -> Vector2i:
 					continue
 				if game.call("_colonist_on_tile", at) != null or game.call("_colonist_on_tile", at + Vector2i.RIGHT) != null:
 					continue
-				if bool((colony.call("can_place", Buildings.TYPE_MINERAL_DEPOT, at) as Dictionary).get("ok", false)):
+				if bool((colony.call("can_place", depot_type, at) as Dictionary).get("ok", false)):
 					return at
 	return Vector2i(32767, 32767)
 
