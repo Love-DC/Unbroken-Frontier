@@ -27,3 +27,59 @@ static func choose_carrier(colony: Object, settings: Jobs, residents: Array,
 			carrier = id
 			missing = required - held
 	return {"carrier": carrier, "missing": missing}
+
+
+## Keys are stable crate IDs in dispatch order. Prefer completing the trip
+## in one leg. A split is useful only when the entire remainder is available.
+static func stock_offer(available: Dictionary, missing: int, pass_index: int) -> Dictionary:
+	if missing <= 0:
+		return {}
+	var full := []
+	var fragments := []
+	var fragment_total := 0
+	for storage: String in available:
+		var free := int(available[storage])
+		if free >= missing:
+			full.append(storage)
+		elif free > 0:
+			fragments.append(storage)
+			fragment_total += free
+	if full.is_empty() and fragment_total < missing:
+		return {}
+	# Rotate the head without allocating a rotated copy of the full list.
+	var pool := fragments if full.is_empty() else full
+	var storage: String = pool[pass_index % pool.size()]
+	var offer := {"storage": storage, "count": mini(missing, available[storage])}
+	if not full.is_empty() and fragment_total >= missing:
+		var alternate: String = fragments[pass_index % fragments.size()]
+		offer["fallback"] = {"storage": alternate, "count": available[alternate]}
+	return offer
+
+
+static func fetch_candidate(colony: Object, workshop: String, key: String, input_item: String,
+		input_count: int, storage: String, carrier: String = "") -> Dictionary:
+	return {
+		"key": key,
+		"job": Jobs.JOB_PRODUCTION,
+		"work_kind": "produce_fetch",
+		"count": input_count,
+		"tile": colony.call("building_interact_tile", storage),
+		"destination": colony.call("building_interact_tile", workshop),
+		"building": workshop,
+		"item": input_item,
+		"storage": storage,
+		"carrier": carrier,
+		"needs_empty_cargo": carrier.is_empty(),
+	}
+
+
+## Check the original claim against the recipe and cargo at arrival.
+## A zero result cannot authorize a transfer or a second dispatch.
+static func confirmed_pickup(trip: Dictionary, workshop: String, storage: String,
+		item: String, need: int, held: int) -> int:
+	var pickup := int(trip.get("reserved", 0))
+	if str(trip.get("key", "")) != "produce:%s" % workshop \
+			or trip.get("storage") != storage or trip.get("item") != item \
+			or pickup <= 0 or pickup > need - held:
+		return 0
+	return pickup

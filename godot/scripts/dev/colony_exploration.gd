@@ -42,6 +42,7 @@ const WorkSchedulerScript = preload("res://scripts/world/work_scheduler.gd")
 const ArchitectModeScript = preload("res://scripts/world/architect_mode.gd")
 const BlueprintPreviewScript = preload("res://scripts/world/blueprint_preview.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
+const StockWithdrawal := preload("res://scripts/world/stock_withdrawal.gd")
 const ProductionInput := preload("res://scripts/world/production_input.gd")
 const RecipeTypesScript = preload("res://scripts/world/recipe_types.gd")
 const FoodConfigScript = preload("res://scripts/world/food_config.gd")
@@ -5240,9 +5241,9 @@ func _production_candidates(ids: Array, only_dormant: String = "", visible_sourc
 							offer["fallback"] = top_up
 							shared_pool_offered[input_item] = true
 			if not offer.is_empty():
-				head = _fetch_candidate(workshop, key, input_item, offer.count, offer.storage, partial_carrier)
+				head = ProductionInput.fetch_candidate(colony, workshop, key, input_item, offer.count, offer.storage, partial_carrier)
 				if offer.has("fallback"):
-					head["alternate_fetch"] = _fetch_candidate(workshop, key, input_item,
+					head["alternate_fetch"] = ProductionInput.fetch_candidate(colony, workshop, key, input_item,
 						offer.fallback.count, offer.fallback.storage, partial_carrier)
 				if not partial_carrier.is_empty():
 					continuation_offered[partial_carrier] = true
@@ -5422,35 +5423,15 @@ func _produce_candidate(workshop: String, key: String, input_item: String,
 	}
 
 
-## Prefer a crate that can complete the carried input in one leg. Otherwise
-## divide it across crates only when the current unreserved total is sufficient.
+## Read the current ledger once per crate. ProductionInput owns selection.
 func _production_stock_offer(crates: Array, item: String, missing: int) -> Dictionary:
-	var stocked: Array = []
-	var full: Array = []
-	var fragments: Array = []
 	var available: Dictionary = {}
-	var total: int = 0
-	var fragment_total: int = 0
 	for storage: String in crates:
 		var free: int = _free_stock(storage, item)
 		if free <= 0:
 			continue
 		available[storage] = free
-		total += free
-		stocked.append(storage)
-		if free >= missing:
-			full.append(storage)
-		else:
-			fragments.append(storage)
-			fragment_total += free
-	if total < missing:
-		return {}
-	var storage: String = _storages_in_pass_order(full if not full.is_empty() else stocked)[0]
-	var offer := {"storage": storage, "count": mini(missing, available[storage])}
-	if not full.is_empty() and fragment_total >= missing:
-		var alternate: String = _storages_in_pass_order(fragments)[0]
-		offer["fallback"] = {"storage": alternate, "count": available[alternate]}
-	return offer
+	return ProductionInput.stock_offer(available, missing, _dispatch_passes)
 
 
 ## Full-quantity crate ownership is unchanged. Share only genuinely unowned
@@ -5465,23 +5446,6 @@ func _unassigned_production_stock(ownership: Dictionary, item: String) -> Array:
 		if str(owners.get(storage, "")).is_empty() and stock > 0 and _free_stock(storage, item) == stock:
 			out.append(storage)
 	return out
-
-
-func _fetch_candidate(workshop: String, key: String, input_item: String,
-		input_count: int, storage: String, carrier: String = "") -> Dictionary:
-	return {
-		"key": key,
-		"job": WorkSettings.JOB_PRODUCTION,
-		"work_kind": "produce_fetch",
-		"count": input_count,
-		"tile": colony.call("building_interact_tile", storage),
-		"destination": colony.call("building_interact_tile", workshop),
-		"building": workshop,
-		"item": input_item,
-		"storage": storage,
-		"carrier": carrier,
-		"needs_empty_cargo": carrier.is_empty(),
-	}
 
 
 ## Named cooking may only reveal supply from a visible pantry and entrance.
@@ -5601,29 +5565,6 @@ func _workshops_in_pass_order(workshops: Array, width: int) -> Array:
 	var out: Array = []
 	for index in mini(width, workshops.size()):
 		out.append(workshops[(start + index) % workshops.size()])
-	return out
-
-
-## The loaded crates in the order this dispatch pass should try them.
-##
-## MAX_PRODUCTION_CANDIDATES is smaller than the crate count a colony can grow,
-## so a plain stable-id list would always offer the same prefix. If that prefix
-## is walled off, every pass re-tests the same unreachable crates, never reaches
-## the crate the worker could walk to, and production stalls for good.
-##
-## Turning the list by one crate per dispatch pass fixes that without touching
-## anything else: the cap, the per-pass path budget and the single
-## `produce:<workshop>` claim all stay as they were, and no crate is excluded by
-## its id. A pass whose window was entirely unreachable hands the next pass a
-## window shifted by one, so the crates it has not checked keep moving into the
-## measurable head of the list; one full turn of the list visits every crate.
-func _storages_in_pass_order(storages: Array) -> Array:
-	if storages.size() <= 1:
-		return storages
-	var start: int = _dispatch_passes % storages.size()
-	var out: Array = []
-	for index in storages.size():
-		out.append(storages[(start + index) % storages.size()])
 	return out
 
 
@@ -17608,12 +17549,10 @@ func _apply_production_fetch_cycle(colonist: Node, tile: Vector2i) -> void:
 	if item == "" or need <= 0:
 		_fail_work_target(colonist, "the workshop has no usable recipe")
 		return
-	var pickup: int = int(trip.get("reserved", 0))
 	var held: Dictionary = colony.call("cargo_of", colonist_id)
 	var held_count: int = int(held.get("count", 0))
-	if str(trip.get("key", "")) != "produce:%s" % workshop \
-			or trip.get("storage") != storage or trip.get("item") != item \
-			or pickup <= 0 or pickup > need - held_count:
+	var pickup := ProductionInput.confirmed_pickup(trip, workshop, storage, item, need, held_count)
+	if pickup == 0:
 		_fail_work_target(colonist, "production reservation or input changed", false)
 		return
 	if not named_batch.is_empty() and (not named_batch.has("source") \
@@ -17770,33 +17709,13 @@ func _continue_production_trip(colonist: Node, workshop: String, here: Vector2i,
 func _take_stock(colonist: Node, storage: String, item: String, need: int, purpose: String,
 		merge_same_item: bool = false) -> bool:
 	var colonist_id: String = colonist.get("stable_id")
-	var held: Dictionary = colony.call("cargo_of", colonist_id)
-	if not held.is_empty() and (not merge_same_item or held.get("item_type_id") != item):
-		_fail_work_target(colonist, "colonist is already carrying items")
-		return false
-	if merge_same_item:
-		var capacity: Dictionary = colony.call("can_accept_cargo", colonist_id, item, need)
-		if int(capacity.get("accepted", 0)) != need:
-			_fail_work_target(colonist, "cargo cannot receive all reserved production input", false)
-			return false
-	var gate: Dictionary = colony.call("can_remove_storage", storage, item, need)
-	if int(gate.get("available", 0)) != need:
-		_fail_work_target(colonist, "storage refused: " + str(gate.get("error", "")), false)
-		return false
-	var removed: Dictionary = {"ok": false, "removed": 0, "error": "injected storage remove failure"}
-	if _inject_transfer_fault != purpose + "_storage":
-		removed = colony.call("remove_storage", storage, item, need)
-	if not bool(removed.get("ok", false)) or int(removed.get("removed", 0)) != need:
-		_fail_work_target(colonist, "storage could not release the input", false)
-		return false
-	var added: Dictionary = {"ok": false, "count": 0, "error": "injected cargo add failure"}
-	if _inject_transfer_fault != purpose + "_cargo":
-		added = colony.call("add_cargo", colonist_id, item, need)
-	if not bool(added.get("ok", false)) or int(added.get("count", 0)) != need:
-		var restored: Dictionary = colony.call("add_storage", storage, item, need)
-		if not bool(restored.get("ok", false)):
+	var result := StockWithdrawal.transfer(colony, colonist_id, storage, item, need,
+		merge_same_item, _inject_transfer_fault == purpose + "_storage",
+		_inject_transfer_fault == purpose + "_cargo")
+	if not result.ok:
+		if result.get("restore_failed", false):
 			_note(colonist_id, "cargo refused AND the storage could not be restored")
-		_fail_work_target(colonist, "cargo refused: " + str(added.get("error", "")), false)
+		_fail_work_target(colonist, result.error, result.get("charge", false))
 		return false
 	_sync_cargo_visuals()
 	if _auto_assignments.has(colonist_id):
