@@ -25,8 +25,17 @@ func _check(ok: bool, label: String) -> void:
 
 
 func _definitions() -> Dictionary:
-	return {
-		FOG: Mods.Catalog.read(FOG, true).data,
+	var definitions := {}
+	for id: String in Mods.INSTALLED:
+		var entry := Mods.Catalog.read(id, true)
+		if entry.has("error"):
+			push_error(str(entry.error))
+			return {}
+		var manifest: Dictionary = entry.data
+		# Preserve the fixture fog default; unrelated official modules are inactive.
+		manifest["default_enabled"] = id == FOG
+		definitions[id] = manifest
+	definitions.merge({
 		MILL: BASE.merged({"id": MILL, "requires": {REED: 1}, "work_time_factor": 0.5,
 			"recipes": [{"id": MILL, "name": "Press", "input": {"crop.reed": 3},
 				"output": {"wood.plank": 1}, "seconds": 8}]}),
@@ -34,7 +43,8 @@ func _definitions() -> Dictionary:
 			{"id": 12, "name": "Reed", "weight": 0.2, "color": "#815623", "harvest": "crop.reed"}]}),
 		SIGHT: BASE.merged({"provider": "visibility", "id": SIGHT,
 			"visibility": {"shape": "diamond", "radius": 3}}, true),
-	}
+	})
+	return definitions
 
 
 func _initialize() -> void:
