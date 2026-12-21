@@ -31,7 +31,8 @@ func ck(value: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_NAMED_SOW passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 6 else 1)
+	var expected := 9 if OS.get_cmdline_user_args().has("--uf-farm-pointer-matrix") else 6
+	quit(0 if passed == total and total == expected else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -220,13 +221,54 @@ func run() -> void:
 	if not await choose_actor(first, first_id):
 		finish()
 		return
-	var covered_mode := OS.get_cmdline_user_args().has("--uf-sow-under-visible-resident")
+	var matrix := OS.get_cmdline_user_args().has("--uf-farm-pointer-matrix")
+	var covered_mode := matrix or OS.get_cmdline_user_args().has("--uf-sow-under-visible-resident")
+	if matrix:
+		game.call("debug_move_camera", World.tile_center_world(target))
+		await frames(8)
+		# The real scene refreshes fog every frame, even paused. Remove only the
+		# fixture vision sources so the normal refresh preserves explored darkness.
+		var vision_actors: Array = (fog.get("_colonists") as Array).duplicate()
+		fog.call("set_colonists", [])
+		await frames(2)
+		var dark_before: bool = game.call("tile_state", target) == World.EXPLORED
+		await mouse(point(target), MOUSE_BUTTON_RIGHT)
+		var dark_rows: Array = hud.call("context_menu_actions")
+		var dark_hit: Dictionary = game.call("world_hit_at_screen", point(target))
+		var genuinely_dark: bool = game.call("tile_state", target) == World.EXPLORED and not dark_hit.get("visible", true)
+		fog.call("set_colonists", vision_actors)
+		fog.call("refresh_visible")
+		if bool(hud.call("context_menu_open")):
+			await key(KEY_ESCAPE)
+		var sight_restored: bool = game.call("tile_state", target) == World.VISIBLE
+		if not ck(dark_before and genuinely_dark and sight_restored and row_index(dark_rows, "sow_berry") < 0
+				and row_index(dark_rows, "fetch_seed_and_sow") < 0 and row_index(dark_rows, "farm_pause_tile") < 0,
+				"actual right click on an explored dark square cannot expose farm commands"):
+			finish()
+			return
 	if covered_mode:
 		# Controlled overlap only; the actual order and seed are both real mouse/simulation.
 		if int(game.call("mark_farm_rect", target, target, false)) != 1:
 			finish()
 			return
 		second.global_position = World.tile_center_world(target)
+	if matrix:
+		game.call("debug_move_camera", World.tile_center_world(target))
+		await frames(8)
+		# One world-pixel beyond the square, but still inside the sprite's hit apron.
+		var edge_world: Vector2 = World.tile_center_world(target) - Vector2(0, 9)
+		var edge := root.get_canvas_transform() * edge_world
+		await mouse(edge, MOUSE_BUTTON_RIGHT)
+		var edge_hit: Dictionary = game.call("world_hit_at_screen", edge)
+		var edge_rows: Array = hud.call("context_menu_actions")
+		if bool(hud.call("context_menu_open")):
+			await key(KEY_ESCAPE)
+		if not ck(edge_hit.get("kind") == "colonist" and edge_hit.get("id") == second_id
+				and edge_hit.get("tile") == target and World.world_pos_to_tile(edge_world) != target
+				and row_index(edge_rows, "sow_berry") < 0,
+				"clicking the sprite apron on the neighboring square does not plant the resident's square"):
+			finish()
+			return
 	rows = await open_bush(target)
 	row = row_index(rows, "sow_berry")
 	if covered_mode:
@@ -242,6 +284,20 @@ func run() -> void:
 		and carried_seed(colony, second_id) == 1, "actual valid click issues only one resident's path without spending a seed yet"):
 		finish()
 		return
+	if matrix:
+		if not await choose_actor(second, second_id):
+			finish()
+			return
+		var contested_rows := await open_bush(target)
+		var cannot_cancel := row_index(contested_rows, "cancel_named_sow") < 0
+		var contested_sow := row_index(contested_rows, "sow_berry")
+		if contested_sow >= 0:
+			await click_row(contested_sow)
+		if not ck(cannot_cancel and str(scheduler.call("owner_of", claim_key)) == first_id
+				and carried_seed(colony, first_id) == 1 and carried_seed(colony, second_id) == 1,
+				"other resident cannot cancel or steal the exact existing planting claim"):
+			finish()
+			return
 	game.call("set_simulation_paused", false)
 	for elapsed in range(480):
 		if carried_seed(colony, first_id) == 0:
