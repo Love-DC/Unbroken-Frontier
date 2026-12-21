@@ -1003,5 +1003,8 @@ Locate food bin,Locate food bin,定位食物仓,定位食物倉,Localiser le gar
 Right-click to center on this resident,Right-click to center on this resident,右键定位此居民,右鍵定位此居民,Clic droit pour centrer sur ce résident
 Hunt yield: %s × %d,Hunt yield: %s × %d,狩猎产出：%s × %d,狩獵產出：%s × %d,Butin de chasse : %s × %d
 To harvest and carry, first create a growing zone on this bush.,To harvest and carry, first create a growing zone on this bush.,要采收并携带浆果，请先将这株莓丛划为种植区。,要採收並攜帶漿果，請先將這株莓叢劃為種植區。,Pour récolter et emporter les baies – créez d’abord une zone de culture sur ce buisson.
+Remove this resident’s last queued move,Remove this resident’s last queued move,移除此居民最后一个排队路点,移除此居民最後一個排隊路點,Retirer le dernier déplacement en attente du résident
 Stop this recovery rest,Stop this recovery rest,停止本次卧床恢复,停止本次臥床恢復,Arrêter cette récupération au lit
+No open spot near that destination,No open spot near that destination,目标附近没有空位,目標附近沒有空位,Aucune place libre près de cette destination
+That destination is already queued,That destination is already queued,该目的地已在队列中,該目的地已在佇列中,Cette destination est déjà en attente
 Residents cannot walk here. Mark a nearby walkable tile for the stockpile.,Residents cannot walk here. Mark a nearby walkable tile for the stockpile.,居民不能走到这一格。请在附近可通行的地面划储存区。,居民不能走到這一格。請在附近可通行的地面劃儲存區。,Les résidents ne peuvent pas marcher ici. Marquez une case accessible à proximité.
