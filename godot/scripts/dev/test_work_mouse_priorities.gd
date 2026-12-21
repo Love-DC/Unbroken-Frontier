@@ -194,7 +194,8 @@ func exact_assign_home() -> bool:
 
 func run() -> void:
 	var assign_probe := "--uf-work-mouse-assign" in OS.get_cmdline_user_args()
-	var safe_home := exact_assign_home() if assign_probe else (DisplayServer.get_name() == "X11"
+	var focus_probe := "--uf-roster-focus" in OS.get_cmdline_user_args()
+	var safe_home := exact_assign_home() if assign_probe or focus_probe else (DisplayServer.get_name() == "X11"
 		and Guard.exact_home("uf-work-first-mouse.") != "")
 	if not safe_home \
 			or DirAccess.dir_exists_absolute("user://saves"):
@@ -233,10 +234,32 @@ func run() -> void:
 	var original_b := str(settings.call("profile_of", str(ids[1])))
 	const JOB := "chopping"
 	var before := priority_pair(JOB, ids)
-	if (assign_probe or "--uf-work-source-guard" in OS.get_cmdline_user_args()) and not bool(game.call("is_simulation_paused")):
+	if (assign_probe or focus_probe or "--uf-work-source-guard" in OS.get_cmdline_user_args()) and not bool(game.call("is_simulation_paused")):
 		await click_named("PauseButton")
 	if not check(await click_named("ColonistsWorkButton") and hud.call("roster_visible"), "real mouse finds Colonists / Work"):
 		finish()
+		return
+	if focus_probe:
+		var row_b: Rect2 = hud.call("roster_row_rect", 1)
+		await click(row_b.get_center())
+		var roster_before: Array = hud.call("roster_selection")
+		var world_before: Array = game.call("selected_colonist_ids")
+		var center := root.get_visible_rect().get_center()
+		game.call("debug_move_camera", a.global_position + Vector2(160, 0))
+		await frames(8)
+		var row: Rect2 = hud.call("roster_row_rect", 0)
+		var view: Rect2 = hud.call("roster_view_rect")
+		var distance := screen(a.global_position).distance_to(center)
+		check(distance > 30.0 and roster_before == [str(ids[1])] and view.has_point(row.get_center()),
+			"prepare camera offset with a different roster selection")
+		await click(row.get_center(), MOUSE_BUTTON_RIGHT)
+		await frames(10)
+		check(screen(a.global_position).distance_to(center) < 4.0 and hud.call("roster_visible"),
+			"right-click centers the actual camera without closing the roster")
+		check(hud.call("roster_selection") == roster_before and game.call("selected_colonist_ids") == world_before,
+			"right-click preserves both selections")
+		print("UF_WORK_ROSTER_FOCUS passed=%d total=4" % passed)
+		quit(0 if passed == 4 else 1)
 		return
 	if assign_probe:
 		await probe_assign(settings, ids, original_a, original_b)
