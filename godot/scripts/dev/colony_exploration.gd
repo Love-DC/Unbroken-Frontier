@@ -9099,6 +9099,12 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		if resident == actor_id and not occupied_bed.is_empty() and not _selected_bed_plan(occupied_bed, true).is_empty():
 			actions.append({"id": "recover_at_bed", "label": tr("Rest in this bed until healed"),
 				"building_id": occupied_bed, "actor_id": resident})
+		elif resident == actor_id and selected_colonist_ids() == [resident] and not occupied_bed.is_empty() \
+				and bool(colony.call("is_alive", resident)) and not bool(_selected.get("incapacitated")) \
+				and not _combat_orders.has(resident) \
+				and float(colony.call("health_value", resident)) < RecoveryHealthScript.MAX_HEALTH \
+				and float(colony.call("food_value", resident)) <= RecoveryHealthScript.RECOVERY_MIN_FOOD:
+			notes.append(tr("This resident needs to eat before resting"))
 		var group_rest := _group_rest_offer(resident)
 		if not group_rest.is_empty():
 			actions.append({"id": "group_rest_here", "label": tr("Rest here with selected residents (%d)") % group_rest.ready.size(),
