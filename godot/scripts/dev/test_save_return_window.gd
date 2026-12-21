@@ -113,7 +113,7 @@ func _verify_load_failure_return() -> void:
 	var launch := preload("res://scripts/rules/world_launch.gd")
 	var slot := "colony_1"
 	root.set_meta(launch.KEY, {"intent": "continue", "slot": slot})
-	if not _check(change_scene_to_file("res://scenes/dev/colony_exploration_test.tscn") == OK, "world entry"):
+	if not _check(change_scene_to_file("res://scenes/game/colony_world.tscn") == OK, "world entry"):
 		return
 	var failed := await _game()
 	if not _check(is_instance_valid(failed) and bool(failed.call("load_failed")), "missing slot refused"):
@@ -140,7 +140,7 @@ func _verify_load_failure_return() -> void:
 		click.pressed = down
 		Input.parse_input_event(click)
 		await _frames(1)
-	if not _check(await _main(), "main menu opens without saving"):
+	if not _check(await _main() and current_scene.scene_file_path == MENU, "main menu opens without saving"):
 		return
 	var profile := DirAccess.open("user://")
 	_step(profile != null and not profile.dir_exists("saves") and not profile.file_exists("saves")
@@ -151,7 +151,8 @@ func _run() -> void:
 	var failure_mode := OS.get_cmdline_user_args() == PackedStringArray(["--uf-load-failure-return"])
 	if failure_mode:
 		var clean := DirAccess.open("user://")
-		if (not Guard.exact_native_window("uf-load-failure-return") or clean == null
+		if (not Guard.exact_native_window("uf-load-failure-return")
+				or DisplayServer.window_get_size() != Vector2i(900, 600) or clean == null
 				or clean.dir_exists("saves") or clean.file_exists("saves") or clean.is_link("saves")):
 			quit(2)
 			return
