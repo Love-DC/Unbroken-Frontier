@@ -105,7 +105,8 @@ func run() -> void:
 	var app := ProjectSettings.globalize_path("user://").replace("\\", "/").trim_suffix("/")
 	var args := OS.get_cmdline_user_args()
 	var baseline := args == PackedStringArray([CLI, "--comparison-baseline"])
-	if (args != PackedStringArray([CLI]) and not baseline) or DirAccess.dir_exists_absolute("user://saves") \
+	var group_variant := args == PackedStringArray([CLI, "--group-portrait-stop"])
+	if (args != PackedStringArray([CLI]) and not baseline and not group_variant) or DirAccess.dir_exists_absolute("user://saves") \
 			or DisplayServer.get_name() != "Windows" or DisplayServer.window_get_size() != Vector2i(900, 600) \
 			or not home.is_absolute_path() or home != home.simplify_path() \
 			or home.to_lower() != expected.to_lower() or not home.get_file().begins_with("uf-portrait-walk-stop-") \
@@ -169,6 +170,21 @@ func run() -> void:
 	var group_stop := bool(hud.call("context_menu_open")) and world_stop != null \
 		and world_stop.is_visible_in_tree() and world_stop.text == tr("Stop selected walks (%d)") % 2
 	await key(KEY_ESCAPE)
+	if group_variant:
+		game.call("pan_camera", Vector2(960, 615))
+		await frames(8)
+		check(group_stop and not root.get_visible_rect().has_point(root.get_canvas_transform() * a.global_position))
+		await click(ap.get_center(), MOUSE_BUTTON_RIGHT)
+		var stop_group := hud.find_child("Action_portrait_stop_group_walk", true, false) as Button
+		var stop_one := hud.find_child("Action_stop_selected_walk", true, false) as Button
+		var visible := stop_group != null and stop_group.is_visible_in_tree()
+		check(visible and stop_one != null and stop_one.is_visible_in_tree())
+		if visible:
+			await click(stop_group.get_global_rect().get_center())
+		check(not bool(a.get("has_move_target")) and not bool(b.get("has_move_target")))
+		check(game.call("selected_colonist_ids") == before and (game.get("_combat_orders") as Dictionary).is_empty())
+		finish()
+		return
 	await click(ap.get_center())
 	await click(_screen(next), MOUSE_BUTTON_RIGHT, true)
 	await click(bp.get_center(), MOUSE_BUTTON_RIGHT)
