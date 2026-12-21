@@ -32,6 +32,7 @@ var _frontier_runtime = preload("res://scripts/world/frontier_threat_runtime.gd"
 var _frontier_view = preload("res://scripts/world/frontier_threat_view.gd").new()
 const PowerGridScript = IndustrialPowerScript
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
+const ManualStorageIntakeScript = preload("res://scripts/world/manual_storage_intake.gd")
 const ResearchTreeScript = preload("res://scripts/world/research_tree.gd")
 const SimulationClockScript = preload("res://scripts/world/simulation_clock.gd")
 const WalkabilityScript = preload("res://scripts/world/walkability.gd")
@@ -44,6 +45,18 @@ const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 const ProductionInput := preload("res://scripts/world/production_input.gd")
 const RecipeTypesScript = preload("res://scripts/world/recipe_types.gd")
 const FoodConfigScript = preload("res://scripts/world/food_config.gd")
+## Pass canonical identifiers into the manual rule without loading live
+## authored content or the item registry from inside the rule.
+const MANUAL_INTAKE_IDENTIFIERS := {
+	"food_kind": BuildingTypesScript.TYPE_WOOD_FOOD_BIN,
+	"wood_kinds": [BuildingTypesScript.TYPE_WOOD_STORAGE, BuildingTypesScript.TYPE_WOOD_STOREHOUSE],
+	"mineral_kind": BuildingTypesScript.TYPE_MINERAL_DEPOT,
+	"reinforced_kind": BuildingTypesScript.TYPE_REINFORCED_STOREHOUSE,
+	"food_cargo": [FoodConfigScript.FOOD_ITEM_ID, FoodConfigScript.MEAL_ITEM_ID, ItemTypesScript.ID_FOOD_RAW_MEAT],
+	"wood_cargo": [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK],
+	"iron_ingot": ItemTypesScript.ID_IRON_INGOT,
+}
+
 const RestConfigScript = preload("res://scripts/world/rest_config.gd")
 const RecoveryHealthScript = preload("res://scripts/world/health_config.gd")
 const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
@@ -268,8 +281,6 @@ const HAUL_SEARCH_CHUNK_RADIUS: int = 3
 ## MVP-05-A: a minimal retrieval request takes one accepted unit at a time.
 ## This is an interaction default, not an economic balance value.
 const RETRIEVE_UNITS: int = 1
-const MANUAL_STORAGE_ACTIONS := ["store_carried_food", "store_carried_wood", "store_carried_ore",
-	"store_carried_authored"]
 ## MVP-05-B: workshops are few by nature (one bench, one recipe), and the cap
 ## keeps a pathological colony from turning one dispatch pass into an unbounded
 ## scan. It matches the other job budgets on purpose.
@@ -10522,7 +10533,7 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			var choices: Dictionary = _context_target.get("offered_eat_from_pantry", {})
 			choices[str(action.get("id", ""))] = action.get("order", {}).duplicate()
 			_context_target["offered_eat_from_pantry"] = choices
-		elif str(action.get("id", "")) in MANUAL_STORAGE_ACTIONS:
+		elif str(action.get("id", "")) in ManualStorageIntakeScript.ACTIONS:
 			_context_target["offered_pantry_deposit"] = action.duplicate()
 		elif str(action.get("id", "")) == "toggle_blueprint_auto_dispatch":
 			_context_target["offered_blueprint_auto_dispatch"] = action.get("offer", {}).duplicate()
@@ -11060,7 +11071,7 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return result
 	if _is_personal_pantry_eat_action(action_id):
 		return _execute_personal_pantry_meal(action_id)
-	if action_id in MANUAL_STORAGE_ACTIONS:
+	if action_id in ManualStorageIntakeScript.ACTIONS:
 		var order: Dictionary = _context_target.get("offered_pantry_deposit", {})
 		_context_target = {}
 		if str(order.get("id", "")) != action_id:
@@ -14913,61 +14924,29 @@ func _command_blueprint_hand_delivery(order: Dictionary) -> Dictionary:
 	return {"ok": true, "error": ""}
 
 
-## Classify the interaction, not ledger compatibility. This action ID is the
-## sole discriminator shared by the menu, click recheck and arrival recheck.
-func _manual_deposit_action(record: Dictionary) -> String:
-	var type_id := str(record.get("type", ""))
-	if BuildingTypesScript.is_authored_storage_type(type_id):
-		return "store_carried_authored"
-	if _is_builtin_wood_storage(record):
-		return "store_carried_wood"
-	match type_id:
-		BuildingTypesScript.TYPE_MINERAL_DEPOT, BuildingTypesScript.TYPE_REINFORCED_STOREHOUSE:
-			return "store_carried_ore"
-		BuildingTypesScript.TYPE_WOOD_FOOD_BIN:
-			return "store_carried_food"
-	return ""
-
-
-## Explicit manual-only restrictions. can_accept_storage owns accepted
-## types and capacity; ordinary depots and authored cabinets have no extra
-## manual restriction. Inbound automation and outgoing ingredients differ.
-func _manual_deposit_policy_allows(action: String, type_id: String, building_id: String, item: String) -> bool:
-	match action:
-		"store_carried_food":
-			return not bool(colony.call("pantry_intake_paused", building_id)) \
-				and item in [FoodConfigScript.FOOD_ITEM_ID, FoodConfigScript.MEAL_ITEM_ID, ItemTypesScript.ID_FOOD_RAW_MEAT]
-		"store_carried_wood":
-			return item in [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK] \
-				and bool(colony.call("wood_intake_allows", building_id, item))
-		"store_carried_ore":
-			return type_id != BuildingTypesScript.TYPE_REINFORCED_STOREHOUSE or item == ItemTypesScript.ID_IRON_INGOT
-		"store_carried_authored":
-			return true
-	return false
-
-
 func _pantry_deposit_offer(building_id: String, actor_id: String, notes: Variant = null) -> Dictionary:
 	if colony == null or actor_id.is_empty() or not bool(colony.call("is_alive", actor_id)):
 		return {}
 	var record: Dictionary = colony.call("get_building", building_id)
-	var action := _manual_deposit_action(record)
+	var type_id := str(record.get("type", ""))
+	var kind := ManualStorageIntakeScript.kind_for(type_id, BuildingTypesScript.is_authored_storage_type(type_id), MANUAL_INTAKE_IDENTIFIERS)
+	var action := ManualStorageIntakeScript.action_for(kind)
 	if action.is_empty() or not is_building_complete(building_id) or not _building_visible(record):
 		return {}
 	var cargo: Dictionary = colony.call("cargo_of", actor_id)
 	var item := str(cargo.get("item_type_id", ""))
-	var cargo_id := str(cargo.get("cargo_id", ""))
-	var carried := int(cargo.get("count", 0))
-	if cargo_id.is_empty() or not _manual_deposit_policy_allows(action, str(record.get("type", "")), building_id, item):
+	if str(cargo.get("cargo_id", "")).is_empty():
 		return {}
-	var gate: Dictionary = colony.call("can_accept_storage", building_id, item, carried)
-	var count := int(gate.get("accepted", 0))
-	if not bool(gate.get("ok", false)) or count <= 0:
-		if notes is Array and action == "store_carried_food" and int(colony.call("storage_remaining", building_id)) == 0:
-			notes.append(tr("Food bin is full. Free space or choose another food bin."))
+	var intake_paused := action == ManualStorageIntakeScript.FOOD and bool(colony.call("pantry_intake_paused", building_id))
+	var wood_allowed := action != ManualStorageIntakeScript.WOOD or bool(colony.call("wood_intake_allows", building_id, item))
+	if not ManualStorageIntakeScript.policy_allows(kind, item, intake_paused, wood_allowed, MANUAL_INTAKE_IDENTIFIERS):
 		return {}
-	return {"id": action, "building_id": building_id, "actor_id": actor_id, "item": item,
-		"cargo_id": cargo_id, "carried": carried, "count": count}
+	var gate: Dictionary = colony.call("can_accept_storage", building_id, item, int(cargo.get("count", 0)))
+	var offer := ManualStorageIntakeScript.snapshot(action, building_id, actor_id, cargo, gate)
+	if offer.is_empty() and notes is Array and action == ManualStorageIntakeScript.FOOD \
+			and int(colony.call("storage_remaining", building_id)) == 0:
+		notes.append(tr("Food bin is full. Free space or choose another food bin."))
+	return offer
 
 func _pantry_deposit_path(offer: Dictionary) -> Dictionary:
 	var actor: Object = _colonist_by_id(str(offer.get("actor_id", "")))
@@ -14998,8 +14977,7 @@ func _command_pantry_deposit(order: Dictionary) -> Dictionary:
 	if scheduler == null or selected_colonist_ids().size() != 1 or id != str(order.get("actor_id", "")):
 		return refused
 	var live := _pantry_deposit_offer(building_id, id)
-	if live.is_empty() or live.id != action or live.cargo_id != order.get("cargo_id") or live.item != order.get("item") \
-			or live.carried != order.get("carried") or live.count != order.get("count"):
+	if not ManualStorageIntakeScript.matches_click(order, live):
 		return refused
 	var plan := _pantry_deposit_path(live)
 	if plan.is_empty():
@@ -15032,14 +15010,11 @@ func _apply_manual_pantry_deposit(actor: Node) -> void:
 	var building_id := str(actor.get("work_building_id"))
 	var action := str(order.get("id", ""))
 	var live := _pantry_deposit_offer(building_id, id)
-	if order.is_empty() or live.is_empty() or str(order.building_id) != building_id \
-			or live.id != action or live.cargo_id != order.cargo_id or live.item != order.item \
-			or (action != "store_carried_food" and live.carried != order.carried) \
-			or actor.call("world_tile") != colony.call("building_interact_tile", building_id):
+	var accepted := ManualStorageIntakeScript.arrival_count(order, live)
+	if accepted <= 0 or actor.call("world_tile") != colony.call("building_interact_tile", building_id):
 		_fail_work_target(actor, _manual_deposit_change_error(action), false)
 	else:
-		_apply_storage_deposit_cycle(actor, building_id, str(order.item),
-			mini(int(order.count), int(live.count)), id)
+		_apply_storage_deposit_cycle(actor, building_id, str(order.item), accepted, id)
 	_release_manual(id)
 
 
@@ -15457,7 +15432,7 @@ func _finish_priority_wood_haul(actor: Node) -> void:
 
 
 func _is_builtin_wood_storage(record: Dictionary) -> bool:
-	return record.get("type", "") in [BuildingTypesScript.TYPE_WOOD_STORAGE, BuildingTypesScript.TYPE_WOOD_STOREHOUSE]
+	return ManualStorageIntakeScript.is_wood_storage(str(record.get("type", "")), MANUAL_INTAKE_IDENTIFIERS)
 
 
 ## A menu may outlive its original stock or the selected colonist. Its
