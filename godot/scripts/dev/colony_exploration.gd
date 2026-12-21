@@ -1832,6 +1832,7 @@ func _selected_bed_plan(building_id: String, recovery: bool = false, rejection: 
 		return {}
 	if well_rested:
 		rejection["message"] = tr("This resident is well rested and does not need to rest yet")
+		rejection["only_ordinary_rest"] = true
 		return {}
 	if recovery and _visible_threat_near_rest(goal):
 		return {}
@@ -9380,6 +9381,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					var transfer_label := tr("Reassign preferred bed from %s to %s") % [
 						_bed_preference_name(str(reassignment.former)), _bed_preference_name(str(reassignment.resident))]
 					actions.append({"id": "bed_reassign_preference", "label": transfer_label, "offer": reassignment})
+			var recovery_available := not actor_id.is_empty() and not _selected_bed_plan(building_id, true).is_empty()
 			if selected_colonist_ids().size() != 1 and is_building_complete(building_id) and _building_visible(building):
 				notes.append(tr("Select one colonist to choose a bed"))
 			else:
@@ -9388,10 +9390,11 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					actions.append({"id": "rest_at_bed", "label": "Rest in this bed",
 						"building_id": building_id, "actor_id": actor_id})
 				elif rest_rejection.has("message"):
-					notes.append(str(rest_rejection.message))
+					if not recovery_available or not bool(rest_rejection.get("only_ordinary_rest", false)):
+						notes.append(str(rest_rejection.message))
 				elif _selected_resident_outside_doorless_bed(building_id):
 					notes.append(tr("This resident is outside a room with no completed door"))
-			if not actor_id.is_empty() and not _selected_bed_plan(building_id, true).is_empty():
+			if recovery_available:
 				actions.append({"id": "recover_at_bed", "label": tr("Rest in this bed until healed"),
 					"building_id": building_id, "actor_id": actor_id})
 		if building_id != "" and BuildingTypesScript.is_power_isolator(str(building.get("type", ""))) \
