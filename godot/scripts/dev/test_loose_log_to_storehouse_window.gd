@@ -77,10 +77,12 @@ func run() -> void:
 		finish()
 		return
 	var setting: Object = game.get("work_settings")
-	if not ck((colony.call("storage_ids") as Array).is_empty()
+	# A warehouse blueprint already has a ledger but cannot supply stock.
+	if not ck((colony.call("storage_ids") as Array) == [outbox] and not colony.call("is_complete", outbox)
+			and colony.call("storage_total", outbox, logs) == 0
 			and (setting.get("stockpile_tiles") as Dictionary).is_empty()
 			and int(game.call("ground_item_count", source, logs)) == 1,
-			"one real loose log lies at the workshop, with no warehouse or zone"):
+			"one real loose log lies at the workshop, with no completed warehouse or zone"):
 		finish()
 		return
 	var rows := await open_site(saw.tile)
