@@ -3142,6 +3142,15 @@ func _feed_bed_patient_offer(patient: String, tile: Vector2i) -> Dictionary:
 		"bed": bed, "item": item, "cargo": identity, "count": int(cargo.count)}
 
 
+func _feed_bed_patient_action(patient: String, tile: Vector2i) -> Dictionary:
+	var offer := _feed_bed_patient_offer(patient, tile)
+	if offer.is_empty():
+		return {}
+	return {"id": "feed_bed_patient", "offer": offer,
+		"label": tr("Feed %s one %s without waking them") % [_resident_display_name(patient),
+			PlayerTextScript.item_name(str(offer.item))]}
+
+
 func _execute_feed_bed_patient() -> Dictionary:
 	var shown: Dictionary = _context_target.get("offered_feed_bed_patient", {})
 	_context_target = {}
@@ -9088,11 +9097,9 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			if not one_drop.is_empty():
 				actions.append({"id": "drop_one_own_carried", "offer": one_drop,
 					"label": tr("Put down one %s and keep the rest") % PlayerTextScript.item_name(str(one_drop.item))})
-		var feed_patient := _feed_bed_patient_offer(resident, tile)
-		if not feed_patient.is_empty():
-			actions.append({"id": "feed_bed_patient", "offer": feed_patient,
-				"label": tr("Feed %s one %s without waking them") % [_resident_display_name(resident),
-					PlayerTextScript.item_name(str(feed_patient.item))]})
+		var feed_action := _feed_bed_patient_action(resident, tile)
+		if not feed_action.is_empty():
+			actions.append(feed_action)
 		var give_food := _give_food_offer(resident, tile)
 		if not give_food.is_empty():
 			actions.append({"id": "give_food", "offer": give_food,
@@ -9861,6 +9868,13 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 	if kind in ["tile", "item"] and _can_remove_empty_farm_square(tile):
 		actions.append({"id": "remove_empty_farm_square", "label": tr("Remove this empty farm square")})
 	if kind == "building" and str(target.get("type", "")) == BuildingTypesScript.TYPE_WOOD_BED:
+		var bed_id := str(target.get("id", ""))
+		if colony != null and not bed_id.is_empty():
+			var patient := str(_live_bed_recovery().get(bed_id, ""))
+			var bedside: Vector2i = colony.call("building_origin", bed_id)
+			var feed_action := _feed_bed_patient_action(patient, bedside)
+			if not feed_action.is_empty():
+				actions.append(feed_action)
 		var bedroom := _bedroom_last_roof(target)
 		if bedroom.get("pending", false):
 			notes.append(tr("The final bedroom roof square is already planned. Finish it to improve rest."))
