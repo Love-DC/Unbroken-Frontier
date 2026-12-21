@@ -1,4 +1,5 @@
 keys,en,zh_CN,zh_TW,fr
+Colony not loaded. Esc → Main Menu (without saving).,Colony not loaded. Esc → Main Menu (without saving).,殖民地未载入。Esc → 返回主菜单（不保存）。,殖民地未載入。Esc → 返回主選單（不儲存）。,Colonie non chargée. Échap → Menu (sans sauvegarder).
 Restoring colonist positions...,Restoring colonist positions...,正在恢复殖民者位置……,正在恢復殖民者位置……,Restauration de la position des colons…
 "Locations unavailable. Reload (%s) or return to the menu.","Locations unavailable. Reload (%s) or return to the menu.","暂时无法恢复殖民者位置。按 %s 重读或返回菜单。","暫時無法恢復殖民者位置。按 %s 重讀或返回選單。","Positions indisponibles. Rechargez (%s) ou revenez au menu."
 Resting here: %s,Resting here: %s,正在此床休息：%s,正在此床休息：%s,Se repose ici : %s
