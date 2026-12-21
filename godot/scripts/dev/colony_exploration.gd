@@ -53,7 +53,6 @@ const MANUAL_INTAKE_IDENTIFIERS := {
 	"mineral_kind": BuildingTypesScript.TYPE_MINERAL_DEPOT,
 	"reinforced_kind": BuildingTypesScript.TYPE_REINFORCED_STOREHOUSE,
 	"food_cargo": [FoodConfigScript.FOOD_ITEM_ID, FoodConfigScript.MEAL_ITEM_ID, ItemTypesScript.ID_FOOD_RAW_MEAT],
-	"wood_cargo": [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK],
 	"iron_ingot": ItemTypesScript.ID_IRON_INGOT,
 }
 
