@@ -13064,7 +13064,12 @@ func player_save() -> Dictionary:
 		return {"ok": true, "slot": slot, "error": ""}
 	var error: String = last_save_error()
 	show_toast(tr("Could not save: %s") % error)
-	return {"ok": false, "slot": slot, "error": error}
+	var player_reason := ""
+	if _actor_location_restore_failed:
+		player_reason = "resident_locations_unavailable"
+	elif _actor_location_plan != null:
+		player_reason = "resident_locations_pending"
+	return {"ok": false, "slot": slot, "error": error, "player_reason": player_reason}
 
 
 ## Player-facing reload of the current session slot.
