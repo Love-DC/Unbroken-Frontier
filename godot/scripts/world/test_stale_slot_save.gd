@@ -3,6 +3,8 @@ extends SceneTree
 ## Standalone red regression for #957. Never writes an existing profile.
 const Save := preload("res://scripts/world/world_save.gd")
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
+const Generator := preload("res://scripts/world/chunk_generator.gd")
+const Plants := preload("res://scripts/world/plant_ecology.gd")
 const SLOT := "colony_1"
 
 
@@ -44,11 +46,15 @@ func isolated_home() -> bool:
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var fault := args == PackedStringArray(["--uf-staged-save-interruption"])
-	if (not fault and args != PackedStringArray(["--uf-stale-slot"])) or not isolated_home():
+	var history := args == PackedStringArray(["--uf-stale-slot-history"])
+	if (not fault and not history and args != PackedStringArray(["--uf-stale-slot"])) or not isolated_home():
 		quit(2)
 		return
 	if fault:
 		check_pre_rename_interruption()
+		return
+	if history:
+		check_history_pages()
 		return
 	var seed := Save.new(SLOT)
 	if not seed.save_world(Vector2i.ZERO, 10.0, {}):
@@ -87,6 +93,64 @@ func _initialize() -> void:
 		finish("stale_write_rejected", 0)
 	else:
 		finish("unexpected_result", 2)
+
+
+func history_page_revisions(session: Save) -> Dictionary:
+	var root: Variant = JSON.parse_string(FileAccess.get_file_as_string(session.save_path()))
+	if not root is Dictionary:
+		return {}
+	var manifest: Dictionary = root.get("plant_history_archive_manifest", {})
+	var revisions := {}
+	for entry: Dictionary in (manifest.get("chunks", {}) as Dictionary).values():
+		for page: Dictionary in (entry.get("pages", []) as Array):
+			var name := str(page.get("file", ""))
+			if name.is_empty() or name.contains("/") or name.contains("\\") or revisions.has(name):
+				return {}
+			var hash := FileAccess.get_sha256(session.save_path().get_base_dir().path_join(name))
+			if hash.is_empty():
+				return {}
+			revisions[name] = hash
+	return revisions
+
+
+func check_history_pages() -> void:
+	var seed := Save.new(SLOT)
+	var chunk: Object = Generator.generate(Vector2i.ZERO)
+	if chunk == null:
+		finish("history_setup_failed", 2)
+		return
+	var event: Dictionary = chunk.call("record_plant_history_event", 2.0, 0, Plants.HISTORY_CLEAR, 0.0, false)
+	if not event.get("ok", false) or not seed.save_world(Vector2i.ZERO, 10.0, {}, [chunk]):
+		finish("history_setup_failed", 2)
+		return
+	var original_pages := history_page_revisions(seed)
+	var a := Save.new(SLOT)
+	var b := Save.new(SLOT)
+	var load_a := a.load_world()
+	var load_b := b.load_world()
+	if original_pages.is_empty() or not load_a.get("ok", false) or not load_b.get("ok", false) \
+			or not a.save_world(Vector2i.ONE, 20.0, {}):
+		finish("history_setup_failed", 2)
+		return
+	var newer_root := FileAccess.get_sha256(a.save_path())
+	var newer_pages := history_page_revisions(a)
+	if newer_root.is_empty() or newer_pages.is_empty() or newer_pages == original_pages:
+		finish("history_setup_failed", 2)
+		return
+	print("UF_STALE_SLOT_EXPECTED_FAILURE old_history_writer")
+	if b.save_world(Vector2i.ZERO, 11.0, {}) or not b.last_save_error().contains("changed on disk"):
+		finish("stale_history_write_not_rejected", 1)
+		return
+	for old_page in original_pages:
+		if FileAccess.get_sha256(a.save_path().get_base_dir().path_join(old_page)) != original_pages[old_page]:
+			finish("earlier_page_not_retained", 1)
+			return
+	var loaded := Save.new(SLOT).load_world()
+	if FileAccess.get_sha256(a.save_path()) != newer_root or history_page_revisions(a) != newer_pages \
+			or not loaded.get("ok", false) or float(loaded.get("world_time", -1.0)) != 20.0:
+		finish("latest_history_not_retained", 1)
+		return
+	finish("stale_history_write_rejected", 0)
 
 
 func check_pre_rename_interruption() -> void:
