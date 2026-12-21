@@ -54,7 +54,7 @@ static func policy_allows(kind: int, item: String, intake_paused: bool, wood_all
 			# Only the existing storage ledger decides which items this crate accepts.
 			return wood_allowed
 		Kind.REINFORCED:
-			return item == identifiers.iron_ingot
+			return item in identifiers.direct_ingots
 		Kind.MINERAL, Kind.AUTHORED:
 			return true
 	return false
