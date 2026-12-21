@@ -8979,15 +8979,8 @@ func _execute_cancel_hunt(from_prey: bool = false) -> Dictionary:
 	var resident: String = str(expected.get("actor", "")) if from_prey else str(_context_target.get("id", ""))
 	var latest := _cancel_hunt_at_prey_offer(_context_target.get("tile", Vector2i.ZERO)) if from_prey else _cancel_hunt_offer(resident)
 	_context_target = {}
-	if expected.is_empty() or expected != latest:
-		var error: String = tr("Hunt order changed. Open the menu again.")
-		show_toast(error)
-		return {"ok": false, "error": error}
-	_release_manual(resident)
-	_selected.call("stop")
-	_note(resident, "")
-	show_toast(tr("Hunt canceled."))
-	return {"ok": true, "error": ""}
+	return _commit_manual_field_cancel(resident, expected, latest,
+		tr("Hunt order changed. Open the menu again."), tr("Hunt canceled."))
 
 
 func _drive_wildlife_offer(tile: Vector2i) -> Dictionary:
