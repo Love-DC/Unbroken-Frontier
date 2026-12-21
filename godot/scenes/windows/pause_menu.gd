@@ -136,8 +136,18 @@ func _on_save_return_button_pressed() -> void:
 		return
 	_saving_to_menu = false
 	save_return_button.disabled = false
-	save_return_status.text = tr("Could not save. Your colony is still open.")
+	save_return_status.text = save_return_failure_message(str(result.get("player_reason", "")))
 	save_return_status.show()
+
+
+func save_return_failure_message(reason: String) -> String:
+	match reason:
+		"resident_locations_unavailable":
+			return tr("Could not restore resident locations. Your colony is still open. Reload before saving.")
+		"resident_locations_pending":
+			return tr("Resident locations are still loading. Resume, then try saving again.")
+		_:
+			return tr("Could not save. Your colony is still open.")
 
 func _on_exit_button_pressed() -> void:
 	_show_window(exit_confirmation)
