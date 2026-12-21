@@ -14930,7 +14930,7 @@ func _command_blueprint_hand_delivery(order: Dictionary) -> Dictionary:
 	return {"ok": true, "error": ""}
 
 
-func _pantry_deposit_offer(building_id: String, actor_id: String, notes: Variant = null) -> Dictionary:
+func _manual_storage_intake_context(building_id: String, actor_id: String) -> Dictionary:
 	if colony == null or actor_id.is_empty() or not bool(colony.call("is_alive", actor_id)):
 		return {}
 	var record: Dictionary = colony.call("get_building", building_id)
@@ -14947,6 +14947,16 @@ func _pantry_deposit_offer(building_id: String, actor_id: String, notes: Variant
 	var wood_allowed := action != ManualStorageIntakeScript.WOOD or bool(colony.call("wood_intake_allows", building_id, item))
 	if not ManualStorageIntakeScript.policy_allows(kind, item, intake_paused, wood_allowed, MANUAL_INTAKE_IDENTIFIERS):
 		return {}
+	return {"action": action, "cargo": cargo}
+
+
+func _pantry_deposit_offer(building_id: String, actor_id: String, notes: Variant = null) -> Dictionary:
+	var facts := _manual_storage_intake_context(building_id, actor_id)
+	if facts.is_empty():
+		return {}
+	var action: String = facts.action
+	var cargo: Dictionary = facts.cargo
+	var item := str(cargo.get("item_type_id", ""))
 	var gate: Dictionary = colony.call("can_accept_storage", building_id, item, int(cargo.get("count", 0)))
 	var offer := ManualStorageIntakeScript.snapshot(action, building_id, actor_id, cargo, gate)
 	if offer.is_empty() and notes is Array and gate.get("reason") == ColonyStateScript.STORAGE_REJECT_FULL:
@@ -15017,12 +15027,14 @@ func _apply_manual_pantry_deposit(actor: Node) -> void:
 	var order: Dictionary = _manual_pantry_deposits.get(id, {})
 	var building_id := str(actor.get("work_building_id"))
 	var action := str(order.get("id", ""))
-	var live := _pantry_deposit_offer(building_id, id)
-	var accepted := ManualStorageIntakeScript.arrival_count(order, live)
-	if accepted <= 0 or actor.call("world_tile") != colony.call("building_interact_tile", building_id):
-		_fail_work_target(actor, _manual_deposit_change_error(action), false)
+	var facts := _manual_storage_intake_context(building_id, id)
+	var requested := ManualStorageIntakeScript.arrival_request(order, str(facts.get("action", "")),
+		building_id, id, facts.get("cargo", {}))
+	var stale_message := _manual_deposit_change_error(action)
+	if requested <= 0 or actor.call("world_tile") != colony.call("building_interact_tile", building_id):
+		_fail_work_target(actor, stale_message, false)
 	else:
-		_apply_storage_deposit_cycle(actor, building_id, str(order.item), accepted, id)
+		_apply_storage_deposit_cycle(actor, building_id, str(order.item), requested, id, stale_message)
 	_release_manual(id)
 
 
@@ -17377,7 +17389,7 @@ func _apply_haul_cycle(colonist: Node, tile: Vector2i) -> void:
 ## passes; if storage then refuses, the exact amount is put back into cargo.
 ## A loser of a capacity race therefore keeps the load instead of losing it.
 func _apply_storage_deposit_cycle(colonist: Node, building_id: String,
-		item: String, carried: int, colonist_id: String) -> void:
+		item: String, carried: int, colonist_id: String, manual_refusal: String = "") -> void:
 	var site: Vector2i = colony.call("building_interact_tile", building_id)
 	var here: Vector2i = colonist.call("world_tile")
 	if here != site and not _is_adjacent_to(here, site):
@@ -17385,7 +17397,8 @@ func _apply_storage_deposit_cycle(colonist: Node, building_id: String,
 		return
 	if not bool(colony.call("is_complete", building_id)) \
 			or not bool(colony.call("is_storage_building", building_id)):
-		_fail_work_target(colonist, "storage is no longer usable")
+		_fail_work_target(colonist, manual_refusal if not manual_refusal.is_empty() else "storage is no longer usable",
+			manual_refusal.is_empty())
 		return
 	if not bool(colony.call("wood_intake_allows", building_id, item)):
 		_fail_work_target(colonist, tr("Wood intake changed. The load was kept."), false)
@@ -17396,13 +17409,14 @@ func _apply_storage_deposit_cycle(colonist: Node, building_id: String,
 	# Another worker can fill the destination after dispatch. Do not charge
 	# a permanent failed target while the cargo is still intact. The scheduler
 	# already excludes full destinations until storage_remaining becomes positive.
-	if carried > 0 and item in (colony.call("storage_accepted_items", building_id) as Array) \
-			and int(colony.call("storage_remaining", building_id)) <= 0:
-		_fail_work_target(colonist, "no storage capacity left", false)
-		return
 	var gate: Dictionary = colony.call("can_accept_storage", building_id, item, carried)
 	if not bool(gate.get("ok", false)):
-		_fail_work_target(colonist, "storage refused: " + str(gate.get("error", "")))
+		if not manual_refusal.is_empty():
+			_fail_work_target(colonist, manual_refusal, false)
+		elif gate.get("reason") == ColonyStateScript.STORAGE_REJECT_FULL:
+			_fail_work_target(colonist, "no storage capacity left", false)
+		else:
+			_fail_work_target(colonist, "storage refused: " + str(gate.get("error", "")))
 		return
 	var take: int = int(gate.get("accepted", 0))
 	if str(colonist.get("work_source")) == "auto" and item == FoodConfigScript.FOOD_ITEM_ID \

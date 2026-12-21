@@ -7,6 +7,7 @@ const Work := preload("res://scripts/world/work_settings.gd")
 const Buildings := preload("res://scripts/world/building_types.gd")
 const LOG := "wood.log"
 const FULL_MODE := "--uf-manual-ingot-full-feedback"
+const ARRIVAL_MODE := "--uf-manual-ingot-arrival-capacity"
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 var game: Node
 var hud: Node
@@ -74,6 +75,10 @@ func check(ok: bool, label: String) -> bool:
 func finish() -> void:
 	print("MANUAL_INGOT_INTAKE_SETUP menu=%d world=%d eligible=%d" % [int(menu_ok), int(world_ok), int(eligible)])
 	print("MANUAL_INGOT_INTAKE_PREFLIGHT step=%d" % witness_step)
+	if ARRIVAL_MODE in OS.get_cmdline_user_args():
+		print("UF_MANUAL_INGOT_ARRIVAL_CAPACITY passed=%d total=%d" % [passed, total])
+		quit(0 if total == 9 and passed == total else 1)
+		return
 	if FULL_MODE in OS.get_cmdline_user_args():
 		print("UF_MANUAL_INGOT_FULL_FEEDBACK passed=%d total=%d" % [passed, total])
 		quit(0 if total == 7 and passed == total else 1)
@@ -232,9 +237,61 @@ func run() -> void:
 	check(int(colony.call("storage_total", depot, INGOT)) == 2
 		and (colony.call("cargo_of", founder) as Dictionary).is_empty()
 		and int(colony.call("storage_total", depot, IRON)) == 0, "manual intake conserves the ingots without substituting raw ore")
-	if FULL_MODE in OS.get_cmdline_user_args():
+	if ARRIVAL_MODE in OS.get_cmdline_user_args():
+		await check_arrival_capacity(colony, depot, founder, tile, actor)
+	elif FULL_MODE in OS.get_cmdline_user_args():
 		await check_full_feedback(colony, depot, founder, tile)
 	finish()
+
+
+
+func check_arrival_capacity(colony: Object, depot: String, founder: String, tile: Vector2i, actor: Node2D) -> void:
+	const INGOT := "metal.iron"
+	var added: Dictionary = colony.call("add_cargo", founder, INGOT, 2)
+	var cargo: Dictionary = colony.call("cargo_of", founder)
+	await open_tile(tile)
+	if not check(bool(added.get("ok", false)) and await click_option("store_carried_ore", "Store 2 × ")
+			and str(actor.get("work_building_id")) == depot,
+			"the actual menu assigns two ingots while the depot has room"):
+		return
+	var failed_before: Dictionary = (game.get("_failed_targets") as Dictionary).duplicate()
+	var headroom: int = colony.call("storage_remaining", depot)
+	var loaded: Dictionary = colony.call("add_storage", depot, IRON, headroom)
+	var completed: bool = await wait_for_delivery_end(founder)
+	if not check(bool(loaded.get("ok", false)) and completed
+			and int(colony.call("storage_remaining", depot)) == 0
+			and int(colony.call("storage_total", depot, INGOT)) == 2
+			and (colony.call("cargo_of", founder) as Dictionary) == cargo
+			and (game.get("_failed_targets") as Dictionary) == failed_before,
+			"the in-flight delivery stops at a full depot, keeping both ingots and the failure count"):
+		return
+	var cleared: Dictionary = colony.call("remove_storage", depot, IRON, 2)
+	await open_tile(tile)
+	if not check(bool(cleared.get("ok", false)) and await click_option("store_carried_ore", "Store 2 × ")
+			and str(actor.get("work_building_id")) == depot,
+			"freeing two slots restores the same real delivery action"):
+		return
+	var took_last: Dictionary = colony.call("add_storage", depot, IRON, 1)
+	completed = await wait_for_delivery_end(founder)
+	var remainder: Dictionary = colony.call("cargo_of", founder)
+	check(bool(took_last.get("ok", false)) and completed
+		and int(colony.call("storage_remaining", depot)) == 0
+		and int(colony.call("storage_total", depot, INGOT)) == 3
+		and str(remainder.get("item_type_id", "")) == INGOT and int(remainder.get("count", 0)) == 1
+		and (game.get("_failed_targets") as Dictionary) == failed_before,
+		"one slot remaining at arrival stores exactly one ingot and leaves one in cargo")
+
+
+func wait_for_delivery_end(founder: String) -> bool:
+	game.call("set_simulation_paused", false)
+	var completed := false
+	for tick in 1100:
+		await process_frame
+		if not (game.get("_manual_pantry_deposits") as Dictionary).has(founder):
+			completed = true
+			break
+	game.call("set_simulation_paused", true)
+	return completed
 
 
 func check_full_feedback(colony: Object, depot: String, founder: String, tile: Vector2i) -> void:

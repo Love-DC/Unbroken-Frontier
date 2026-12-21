@@ -47,7 +47,7 @@ func _initialize() -> void:
 	var cargo := {"cargo_id": "load-a", "item_type_id": "metal.iron", "count": 2}
 	var ok := {"ok": true, "accepted": 2}
 	var order := Intake.snapshot(Intake.ORE, "warehouse", "worker", cargo, ok)
-	expect(Intake.matches_click(order, order) and Intake.arrival_count(order, order) == 2
+	expect(Intake.matches_click(order, order) and Intake.arrival_request(order, Intake.ORE, "warehouse", "worker", cargo) == 2
 		and Intake.snapshot(Intake.ORE, "warehouse", "worker", cargo, {"ok": false, "accepted": 2}).is_empty()
 		and Intake.snapshot(Intake.ORE, "warehouse", "worker", cargo, {"ok": true, "accepted": 0}).is_empty(),
 		"live compatible capacity comes only from supplied ledger gate")
@@ -55,24 +55,21 @@ func _initialize() -> void:
 	replacement["cargo_id"] = "load-b"
 	var stale := Intake.snapshot(Intake.ORE, "warehouse", "worker", replacement, ok)
 	var other_actor := Intake.snapshot(Intake.ORE, "warehouse", "other", cargo, ok)
-	var other_building := Intake.snapshot(Intake.ORE, "different", "worker", cargo, ok)
-	var other_action := Intake.snapshot(Intake.AUTHORED, "warehouse", "worker", cargo, ok)
-	expect(not Intake.matches_click(order, stale) and Intake.arrival_count(order, stale) == 0
-		and not Intake.matches_click(order, other_actor) and Intake.arrival_count(order, other_building) == 0
-		and Intake.arrival_count(order, other_action) == 0, "new load, recipient or action cannot use old intent")
+	expect(not Intake.matches_click(order, stale) and Intake.arrival_request(order, Intake.ORE, "warehouse", "worker", replacement) == 0
+		and not Intake.matches_click(order, other_actor) and Intake.arrival_request(order, Intake.ORE, "different", "worker", cargo) == 0
+		and Intake.arrival_request(order, Intake.AUTHORED, "warehouse", "worker", cargo) == 0, "new load, recipient or action cannot use old intent")
 	var smaller_gate := {"ok": true, "accepted": 1}
 	var less_room := Intake.snapshot(Intake.ORE, "warehouse", "worker", cargo, smaller_gate)
 	var reduced_cargo := cargo.duplicate()
 	reduced_cargo["count"] = 1
-	var less_held := Intake.snapshot(Intake.ORE, "warehouse", "worker", reduced_cargo, smaller_gate)
-	expect(not Intake.matches_click(order, less_room) and Intake.arrival_count(order, less_room) == 1
-		and Intake.arrival_count(order, less_held) == 0,
-		"capacity shrink is rechecked at click and capped at arrival; changed ore load is rejected")
+	expect(not Intake.matches_click(order, less_room) and Intake.arrival_request(order, Intake.ORE, "warehouse", "worker", cargo) == 2
+		and Intake.arrival_request(order, Intake.ORE, "warehouse", "worker", reduced_cargo) == 0,
+		"click checks capacity changes; arrival submits the original cap for the ledger and rejects a changed ore load")
 	var food_cargo := {"cargo_id": "meal-a", "item_type_id": "food.meal", "count": 2}
 	var food := Intake.snapshot(Intake.FOOD, "pantry", "worker", food_cargo, ok)
 	food_cargo["count"] = 1
 	var less_food := Intake.snapshot(Intake.FOOD, "pantry", "worker", food_cargo, smaller_gate)
-	expect(not Intake.matches_click(food, less_food) and Intake.arrival_count(food, less_food) == 1,
+	expect(not Intake.matches_click(food, less_food) and Intake.arrival_request(food, Intake.FOOD, "pantry", "worker", food_cargo) == 1,
 		"same remaining food load retains the established arrival exception")
 	print("UF_MANUAL_STORAGE_INTAKE passed=%d total=%d" % [passed, total])
 	quit(0 if passed == total and total == 8 else 1)
