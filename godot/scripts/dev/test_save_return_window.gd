@@ -89,6 +89,8 @@ func _verify() -> void:
 			and str(loaded.call("session_slot")) == slot and (loaded.call("blueprint_ids") as Array).has(fixture)):
 		return
 	loaded.set("_actor_location_restore_failed", true)
+	var prior_toast := "UF_TEST_PRIOR_TOAST"
+	loaded.set("_toast_text", prior_toast)
 	if not await _open_pause(loaded) or not await _click(ACTION):
 		return
 	await _frames(12)
@@ -100,6 +102,7 @@ func _verify() -> void:
 	_step(current_scene == loaded and paused and is_instance_valid(error) and error.is_visible_in_tree()
 		and error.text == "居民位置恢复失败，殖民地仍开着。请重新读档后再保存。"
 		and root.get_visible_rect().encloses(error.get_global_rect()) and fallback_ok
+		and str(loaded.get("_toast_text")) == prior_toast and not error.text.contains(prior_toast)
 		and is_instance_valid(button) and not button.disabled and FileAccess.get_sha256(path) == stored)
 
 
