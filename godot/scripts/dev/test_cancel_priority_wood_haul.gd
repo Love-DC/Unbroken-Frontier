@@ -2,6 +2,7 @@ extends SceneTree
 
 ## Priority wood haul before and after real pickup in an isolated native window.
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
+const World := preload("res://scripts/world/exploration_state.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 var game: Node
 var hud: Node
@@ -162,7 +163,15 @@ func run() -> void:
 			and str(scheduler.call("owner_of", key_id)) == id, "normal priority command holds its exact pickup claim"):
 		finish()
 		return
-	var first_rows: Array = await open_actor(first)
+	var first_rows: Array
+	if "--uf-cancel-haul-at-source" in OS.get_cmdline_user_args():
+		var source_pos: Vector2 = World.tile_center_world(source)
+		game.call("debug_move_camera", source_pos)
+		await frames(8)
+		await mouse(root.get_canvas_transform() * source_pos, MOUSE_BUTTON_RIGHT)
+		first_rows = hud.call("context_menu_actions")
+	else:
+		first_rows = await open_actor(first)
 	var first_row := row_index(first_rows, "cancel_priority_wood_haul")
 	if first_row < 0 or str(first_rows[first_row].get("label", "")) != "取消这条优先运木命令":
 		finish()
