@@ -17396,13 +17396,12 @@ func _apply_storage_deposit_cycle(colonist: Node, building_id: String,
 	# Another worker can fill the destination after dispatch. Do not charge
 	# a permanent failed target while the cargo is still intact. The scheduler
 	# already excludes full destinations until storage_remaining becomes positive.
-	if carried > 0 and item in (colony.call("storage_accepted_items", building_id) as Array) \
-			and int(colony.call("storage_remaining", building_id)) <= 0:
-		_fail_work_target(colonist, "no storage capacity left", false)
-		return
 	var gate: Dictionary = colony.call("can_accept_storage", building_id, item, carried)
 	if not bool(gate.get("ok", false)):
-		_fail_work_target(colonist, "storage refused: " + str(gate.get("error", "")))
+		if gate.get("reason") == ColonyStateScript.STORAGE_REJECT_FULL:
+			_fail_work_target(colonist, "no storage capacity left", false)
+		else:
+			_fail_work_target(colonist, "storage refused: " + str(gate.get("error", "")))
 		return
 	var take: int = int(gate.get("accepted", 0))
 	if str(colonist.get("work_source")) == "auto" and item == FoodConfigScript.FOOD_ITEM_ID \
