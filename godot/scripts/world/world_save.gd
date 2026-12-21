@@ -490,7 +490,9 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 		chunk.call("mark_persisted")
 	if colony_state != null:
 		colony_state.set("modified", false)
-	_prune_plant_history_archives(history_archive_files)
+	# Other sessions may have staged pages or still reference an earlier
+	# manifest. Keep prior generations until a mutually exclusive maintenance
+	# path can decide which files are safe to reclaim.
 
 	_format_bound = true
 	_disk_authorized = true
@@ -862,7 +864,7 @@ func _history_archive_manifests_match(stored_v: Variant, expected: Dictionary) -
 	return true
 
 func _write_plant_history_archive(archive: Dictionary) -> Dictionary:
-	var generation: int = Time.get_ticks_usec()
+	var generation := "%d_%d_%d" % [OS.get_process_id(), get_instance_id(), Time.get_ticks_usec()]
 	var manifest: Dictionary = {"version": PLANT_HISTORY_ARCHIVE_VERSION, "chunks": {}}
 	var chunk_manifest: Dictionary = {}
 	var written_files: Array = []
@@ -901,11 +903,11 @@ func _write_plant_history_archive(archive: Dictionary) -> Dictionary:
 				page.append(pending_event.duplicate(true))
 				pending_index += 1
 			if page.size() >= PLANT_HISTORY_PAGE_EVENTS:
-				var file_name: String = "%s%d_%d.bin" % [
+				var file_name: String = "%s%s_%d.bin" % [
 					PLANT_HISTORY_ARCHIVE_PREFIX, generation, page_ordinal]
 				while FileAccess.file_exists("%s/%s" % [slot_dir(), file_name]):
 					page_ordinal += 1
-					file_name = "%s%d_%d.bin" % [
+					file_name = "%s%s_%d.bin" % [
 						PLANT_HISTORY_ARCHIVE_PREFIX, generation, page_ordinal]
 				page_ordinal += 1
 				var written: Dictionary = _write_plant_history_page(file_name, page)
@@ -916,11 +918,11 @@ func _write_plant_history_archive(archive: Dictionary) -> Dictionary:
 				written_files.append(file_name)
 				page = []
 		if not page.is_empty():
-			var final_name: String = "%s%d_%d.bin" % [
+			var final_name: String = "%s%s_%d.bin" % [
 				PLANT_HISTORY_ARCHIVE_PREFIX, generation, page_ordinal]
 			while FileAccess.file_exists("%s/%s" % [slot_dir(), final_name]):
 				page_ordinal += 1
-				final_name = "%s%d_%d.bin" % [
+				final_name = "%s%s_%d.bin" % [
 					PLANT_HISTORY_ARCHIVE_PREFIX, generation, page_ordinal]
 			page_ordinal += 1
 			var final_write: Dictionary = _write_plant_history_page(final_name, page)
@@ -1174,25 +1176,6 @@ func _remove_plant_history_pages(file_names: Array) -> void:
 		var file_name: String = str(file_v)
 		if _valid_history_archive_filename(file_name):
 			DirAccess.remove_absolute("%s/%s" % [slot_dir(), file_name])
-
-
-## Called only after the new world.json and its complete sidecar manifest have
-## been verified. Old page files are retained on every failed save attempt.
-func _prune_plant_history_archives(keep_files: Array) -> void:
-	var keep: Dictionary = {}
-	for file_v in keep_files:
-		keep[str(file_v)] = true
-	var directory: DirAccess = DirAccess.open(slot_dir())
-	if directory == null:
-		return
-	directory.list_dir_begin()
-	var entry: String = directory.get_next()
-	while entry != "":
-		if not directory.current_is_dir() and entry.begins_with(PLANT_HISTORY_ARCHIVE_PREFIX) \
-				and entry.ends_with(".bin") and not keep.has(entry):
-			DirAccess.remove_absolute("%s/%s" % [slot_dir(), entry])
-		entry = directory.get_next()
-	directory.list_dir_end()
 
 
 ## --- Load -----------------------------------------------------------------
