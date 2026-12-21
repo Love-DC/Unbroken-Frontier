@@ -8447,11 +8447,13 @@ func _cancel_personal_berry_harvest_offer(resident: String) -> Dictionary:
 	return {"actor": resident, "tile": tile, "key": key, "ticket": ticket}
 
 
-func _execute_cancel_personal_berry_harvest() -> Dictionary:
+func _execute_cancel_personal_berry_harvest(from_crop: bool = false) -> Dictionary:
 	var expected: Dictionary = _context_target.get("offered_cancel_personal_berry_harvest", {})
-	var resident := str(_context_target.get("id", ""))
+	var tile: Vector2i = _context_target.get("tile", Vector2i.ZERO)
+	var resident := str(expected.get("actor", "")) if from_crop else str(_context_target.get("id", ""))
 	_context_target = {}
-	if expected.is_empty() or expected != _cancel_personal_berry_harvest_offer(resident):
+	if expected.is_empty() or expected != _cancel_personal_berry_harvest_offer(resident) \
+			or (from_crop and (expected.tile != tile or tile_state(tile) != ExplorationScript.VISIBLE)):
 		var error := tr("This harvest order changed. Open the menu again.")
 		show_toast(error)
 		return {"ok": false, "error": error}
@@ -9794,6 +9796,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 	var marked_berry_item_hit: bool = kind == "item" and work_settings != null \
 		and bool(work_settings.farm_marks.has(tile))
 	if kind == "plant" or marked_berry_item_hit:
+		var cancel_harvest := _cancel_personal_berry_harvest_offer(actor_id)
+		if not cancel_harvest.is_empty() and cancel_harvest.tile == tile:
+			actions.append({"id": "cancel_personal_berry_harvest_at_crop", "label": tr("Cancel this harvest order"),
+				"order": cancel_harvest})
 		var harvest := _berry_harvest_offer(tile)
 		if not harvest.is_empty():
 			actions.append({"id": "priority_berry_harvest", "label": tr("Prioritize berry harvest"),
@@ -10397,7 +10403,7 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_single_timber_priority"] = action.get("offer", {})
 		elif str(action.get("id", "")) == "cancel_chop":
 			_context_target["offered_cancel_chop"] = action.get("order", {})
-		elif str(action.get("id", "")) == "cancel_personal_berry_harvest":
+		elif str(action.get("id", "")) in ["cancel_personal_berry_harvest", "cancel_personal_berry_harvest_at_crop"]:
 			_context_target["offered_cancel_personal_berry_harvest"] = action.get("order", {})
 		elif str(action.get("id", "")) == "chop_tree":
 			_context_target["offered_chop_actor"] = str(action.get("actor_id", ""))
@@ -10822,8 +10828,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_cancel_hunt(action_id == "cancel_hunt_at_prey")
 	if action_id == "cancel_chop":
 		return _execute_cancel_chop()
-	if action_id == "cancel_personal_berry_harvest":
-		return _execute_cancel_personal_berry_harvest()
+	if action_id in ["cancel_personal_berry_harvest", "cancel_personal_berry_harvest_at_crop"]:
+		return _execute_cancel_personal_berry_harvest(action_id == "cancel_personal_berry_harvest_at_crop")
 	if action_id in ["farm_pause_tile", "farm_pause_harvest_tile"]:
 		return _execute_farm_pause_tile(action_id == "farm_pause_harvest_tile")
 	if action_id == "remove_empty_farm_square":
