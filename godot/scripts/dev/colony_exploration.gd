@@ -9834,11 +9834,16 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			var seed: Dictionary = colony.call("cargo_of", actor_id)
 			if str(seed.get("item_type_id", "")) != FoodConfigScript.FOOD_ITEM_ID or int(seed.get("count", 0)) <= 0:
 				notes.append(tr("For manual planting this resident must carry a berry"))
+	# A resident sprite can win the hit on an otherwise legal marked square.
+	# Only the pointer's actual map cell (not the sprite's adjacent apron) may inherit sowing.
+	var covered_farm_hit: bool = kind == "colonist" and bool(target.get("visible", false)) \
+		and work_settings != null and work_settings.farm_marks.has(tile) \
+		and target.get("world_pos") is Vector2 and ExplorationScript.world_pos_to_tile(target.world_pos) == tile
 	var cancel_sow := _cancel_named_sow_offer(tile) if kind in ["tile", "item", "plant"] else {}
 	if not cancel_sow.is_empty():
 		actions.append({"id": "cancel_named_sow", "label": tr("Cancel this planting order (keep seed)"),
 			"offer": cancel_sow})
-	elif (kind == "tile" or farm_item_hit) and actor_id != "" and _can_sow_berry(actor_id, tile):
+	elif (kind == "tile" or farm_item_hit or covered_farm_hit) and actor_id != "" and _can_sow_berry(actor_id, tile):
 		if selected_colonist_ids().size() == 1:
 			actions.append({"id": "sow_berry", "label": "Plant berry bush (1 berry)", "tile": tile, "actor_id": actor_id})
 		else:
