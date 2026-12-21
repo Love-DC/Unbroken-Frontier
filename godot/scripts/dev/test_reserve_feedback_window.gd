@@ -4,6 +4,8 @@ extends SceneTree
 ## Normal mouse/UI entry, physical deliveries, and real stove construction.
 const ArchitectInput = preload("res://scripts/dev/architect_input.gd")
 const Memory = preload("res://scripts/world/exploration_state.gd")
+const PlayerText = preload("res://scripts/ui/player_text.gd")
+const Recipes = preload("res://scripts/world/recipe_types.gd")
 const BuildingTypes = preload("res://scripts/world/building_types.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 const SAVE := "user://saves/default/world.json"
@@ -17,6 +19,23 @@ var failures := 0
 func _initialize() -> void:
 	_run.call_deferred()
 
+# Controlled text projection only; the existing real-menu flow below is unchanged.
+func _check_reserve_restock_hint() -> void:
+	var hint := tr("Mark berries for harvest and store them in a food bin.")
+	var reserve := {"target": 2, "count": 0, "met": false, "block": ""}
+	var order := {"status": "waiting for input", "enabled": true, "complete": true,
+		"recipe": Recipes.RECIPE_BERRY_MEAL, "input_item": BERRY, "input_stored": 0,
+		"input_count": 2, "reserve": reserve}
+	var target := {"kind": "building", "visible": true, "type": STOVE,
+		"state": "complete", "production": order}
+	_check(PlayerText.inspection_lines(target).contains(hint), "berry reserve waiting for input gives a restock action")
+	reserve["met"] = true
+	_check(not PlayerText.inspection_lines(target).contains(hint), "met reserve does not ask for berries")
+	reserve["met"] = false
+	order["enabled"] = false
+	_check(not PlayerText.inspection_lines(target).contains(hint), "paused reserve does not ask for berries")
+
+
 func _run() -> void:
 	var profile := OS.get_environment("UF_REAL_COOK_ROOT").replace("\\", "/").simplify_path()
 	var env := "APPDATA" if OS.get_name() == "Windows" else "XDG_DATA_HOME"
@@ -25,6 +44,7 @@ func _run() -> void:
 		printerr("UF_RESERVE_FEEDBACK requires a fresh isolated rendered profile")
 		quit(2)
 		return
+	_check_reserve_restock_hint()
 	if not _check(change_scene_to_file(MENU) == OK, "official menu entry"):
 		_finish()
 		return
