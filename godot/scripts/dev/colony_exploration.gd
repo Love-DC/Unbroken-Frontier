@@ -8902,11 +8902,23 @@ func _cancel_hunt_offer(resident: String) -> Dictionary:
 	return {"actor": resident, "key": key, "ticket": ticket}
 
 
-func _execute_cancel_hunt() -> Dictionary:
+func _cancel_hunt_at_prey_offer(tile: Vector2i) -> Dictionary:
+	if tile_state(tile) != ExplorationScript.VISIBLE:
+		return {}
+	var order := _cancel_hunt_offer(selected_colonist_id())
+	if order.is_empty():
+		return {}
+	var prey := fauna_info(tile)
+	var animal := str(prey.get("id", ""))
+	return order if not animal.is_empty() and order.key == "hunt:" + animal else {}
+
+
+func _execute_cancel_hunt(from_prey: bool = false) -> Dictionary:
 	var expected: Dictionary = _context_target.get("offered_cancel_hunt", {})
-	var resident: String = str(_context_target.get("id", ""))
+	var resident: String = str(expected.get("actor", "")) if from_prey else str(_context_target.get("id", ""))
+	var latest := _cancel_hunt_at_prey_offer(_context_target.get("tile", Vector2i.ZERO)) if from_prey else _cancel_hunt_offer(resident)
 	_context_target = {}
-	if expected.is_empty() or expected != _cancel_hunt_offer(resident):
+	if expected.is_empty() or expected != latest:
 		var error: String = tr("Hunt order changed. Open the menu again.")
 		show_toast(error)
 		return {"ok": false, "error": error}
@@ -9032,6 +9044,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		var hunt := _wild_hunt_offer(tile)
 		if not hunt.is_empty():
 			actions.append({"id": "hunt_wildlife", "offer": hunt, "label": tr("Hunt this wild animal")})
+		else:
+			var cancel_at_prey := _cancel_hunt_at_prey_offer(tile)
+			if not cancel_at_prey.is_empty():
+				actions.append({"id": "cancel_hunt_at_prey", "label": tr("Cancel this hunt"), "order": cancel_at_prey})
 		var observe: Dictionary = _wildlife_observation_offer(tile)
 		if not observe.is_empty():
 			var label: String = tr("Stop observing this animal") if bool(observe.stopping) else tr("Observe this animal")
@@ -10367,7 +10383,7 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_cancel_priority_wood_haul"] = action.get("order", {})
 		elif str(action.get("id", "")) == "cancel_mine":
 			_context_target["offered_cancel_mine"] = action.get("order", {})
-		elif str(action.get("id", "")) == "cancel_hunt":
+		elif str(action.get("id", "")) in ["cancel_hunt", "cancel_hunt_at_prey"]:
 			_context_target["offered_cancel_hunt"] = action.get("order", {})
 		elif str(action.get("id", "")) == "single_timber_priority":
 			_context_target["offered_single_timber_priority"] = action.get("offer", {})
@@ -10794,8 +10810,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return _execute_cancel_priority_wood_haul()
 	if action_id == "cancel_mine":
 		return _execute_cancel_mine()
-	if action_id == "cancel_hunt":
-		return _execute_cancel_hunt()
+	if action_id in ["cancel_hunt", "cancel_hunt_at_prey"]:
+		return _execute_cancel_hunt(action_id == "cancel_hunt_at_prey")
 	if action_id == "cancel_chop":
 		return _execute_cancel_chop()
 	if action_id == "cancel_personal_berry_harvest":
