@@ -16429,17 +16429,11 @@ func preview_selected_meal_trip(building_id: String, actor_id: String, shared_bi
 	var candidate: Dictionary = candidates[0]
 	var budget := {"calls": 0, "limit": WORK_MAX_PATH_ATTEMPTS}
 	var probe := _probe_candidate(actor, candidate, budget, WORK_MAX_PATH_ATTEMPTS, false)
-	var route_status := str(probe.get("reason", "")).get_slice(":", 0)
 	var remaining := WORK_MAX_PATH_ATTEMPTS - int(budget.calls)
 	# A named one-off berry meal may try the existing harvested-field source
 	# only after a confirmed refusal of its ordinary fetch. Keep both legs
 	# inside this entry's original path allowance and don't change auto jobs.
-	if not shared_bill and not probe.get("ok", false) \
-			and candidate.get("work_kind") == "produce_fetch" \
-			and candidate.get("item") == FoodConfigScript.FOOD_ITEM_ID \
-			and not bool(candidate.get("named_farm_berries", false)) \
-			and route_status in [NavigationServiceScript.STATUS_NO_PATH, NavigationServiceScript.STATUS_TARGET_BLOCKED] \
-			and remaining >= 2:
+	if not shared_bill and _may_probe_named_farm_berry_fallback(candidate, probe, cargo, remaining):
 		var farm := _named_farm_berry_fetch_candidate(building_id, str(candidate.key), int(candidate.count))
 		if not farm.is_empty():
 			candidate = farm
@@ -16453,6 +16447,20 @@ func preview_selected_meal_trip(building_id: String, actor_id: String, shared_bi
 		"work_kind": actual.work_kind,
 		"ground_pickup": str(actual.get("ground_pickup", "")), "storage": str(actual.get("storage", "")),
 		"tile": actual.tile, "plan": probe.plan}
+
+
+func _may_probe_named_farm_berry_fallback(candidate: Dictionary, probe: Dictionary,
+		cargo: Dictionary, remaining: int) -> bool:
+	var route_status := str(probe.get("reason", "")).get_slice(":", 0)
+	# _probe_candidate may keep the primary refusal after an unresolved
+	# alternate-fetch probe. Its reason is not proof that both sources failed.
+	return not probe.get("ok", false) and not bool(probe.get("exhausted", false)) \
+		and remaining >= 2 and cargo.is_empty() \
+		and candidate.get("work_kind") == "produce_fetch" \
+		and candidate.get("item") == FoodConfigScript.FOOD_ITEM_ID \
+		and int(candidate.get("count", 0)) == 1 \
+		and not candidate.has("alternate_fetch") and not bool(candidate.get("named_farm_berries", false)) \
+		and route_status in [NavigationServiceScript.STATUS_NO_PATH, NavigationServiceScript.STATUS_TARGET_BLOCKED]
 
 
 # Start an ordinary claimed trip for a finite shared bill, or a separate

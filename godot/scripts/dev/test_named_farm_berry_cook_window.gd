@@ -32,7 +32,7 @@ func ck(value: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_NAMED_FARM_BERRY_COOK passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == (9 if blocked_pantry_mode else 7) else 1)
+	quit(0 if passed == total and total == (10 if blocked_pantry_mode else 7) else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -316,9 +316,27 @@ func run() -> void:
 		var blocked: bool = bool(game.call("debug_block_tile", pantry_entry))
 		var refused: Dictionary = game.call("_plan_direct", actor.call("world_tile"), pantry_entry, 1024)
 		var after_block: Dictionary = game.call("preview_selected_meal_trip", stove_id, id)
-		if not ck(blocked and not bool(refused.get("ok", false)) and after_block.get("tile") == source
+		if not ck(blocked and not bool(refused.get("ok", false)) \
+				and str(refused.get("reason", "")).get_slice(":", 0) == "target_blocked" \
+				and after_block.get("tile") == source
 				and str(after_block.get("storage", "")).is_empty(),
 				"a confirmed blocked pantry allows the selected cook to use existing harvested field berries"):
+			finish()
+			return
+		var single := {"work_kind": "produce_fetch", "item": BERRY, "count": 1}
+		var ambiguous := single.duplicate()
+		ambiguous["alternate_fetch"] = {"storage": "not-measured"}
+		var primary_refusal := {"ok": false, "reason": "no_path: primary only"}
+		var budget_refusal := {"ok": false, "reason": "budget_exhausted: measurement incomplete"}
+		var data_refusal := {"ok": false, "reason": "data_unavailable: measurement incomplete"}
+		if not ck(bool(game.call("_may_probe_named_farm_berry_fallback", single, primary_refusal, {}, 2))
+				and not bool(game.call("_may_probe_named_farm_berry_fallback", ambiguous, primary_refusal, {}, 2))
+				and not bool(game.call("_may_probe_named_farm_berry_fallback", single, budget_refusal, {}, 2))
+				and not bool(game.call("_may_probe_named_farm_berry_fallback", single, data_refusal, {}, 2))
+				and not bool(game.call("_may_probe_named_farm_berry_fallback", single, primary_refusal, {}, 1))
+				and not bool(game.call("_may_probe_named_farm_berry_fallback", single, primary_refusal,
+					{"item_type_id": BERRY, "count": 1}, 2)),
+				"policy rejects ambiguous alternate, incomplete probes, spent call budget and occupied hands"):
 			finish()
 			return
 	rows = await open_site(stove.tile)
