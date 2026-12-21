@@ -29,6 +29,26 @@ class InterruptBeforeRename extends Save:
 		return {"ok": false, "error": "test interruption immediately before root replacement"}
 
 
+func windows_profile_has_no_links(home: String, user_path: String) -> bool:
+	if home.length() <= 3 or home.substr(1, 2) != ":/" \
+			or not "ABCDEFGHIJKLMNOPQRSTUVWXYZ".contains(home[0].to_upper()):
+		return false
+	var directory := DirAccess.open(home.left(3))
+	if directory == null:
+		return false
+	for part in home.substr(3).split("/", false):
+		if directory.is_link(part) or directory.change_dir(part) != OK:
+			return false
+	for part in user_path.substr(home.length() + 1).split("/", false):
+		if directory.is_link(part) or directory.file_exists(part):
+			return false
+		if not directory.dir_exists(part):
+			return true # Remaining components do not exist beneath this real parent.
+		if directory.change_dir(part) != OK:
+			return false
+	return true
+
+
 func isolated_home() -> bool:
 	if DirAccess.dir_exists_absolute("user://saves"):
 		return false
@@ -40,7 +60,7 @@ func isolated_home() -> bool:
 	return home.is_absolute_path() and home == home.simplify_path() \
 		and home.get_file().begins_with("uf-stale-slot-") and home.to_lower() == expected.to_lower() \
 		and user_path.to_lower() == home.path_join("Godot/app_userdata/Unbroken Frontier").to_lower() \
-		and Guard.no_links(home)
+		and windows_profile_has_no_links(home, user_path)
 
 
 func _initialize() -> void:
