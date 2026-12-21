@@ -97,6 +97,8 @@ var _last_saved_chunks: int = 0
 var _plant_history_archive_source: Object = null
 var _format_bound: bool = false
 var _disk_authorized: bool = false
+# Exact bytes last read or committed by this session; empty means absent.
+var _disk_world_sha: String = ""
 var _official_mod_payload: Dictionary = {}
 var _bound_rules: Dictionary = {}
 var _finite_payload: Dictionary = {}
@@ -267,6 +269,13 @@ func modified_keys() -> Array:
 ## object. A settings object that still holds an un-migrated version 1 index list
 ## refuses to save: writing it now would replace the player's settings with an
 ## empty current-version object.
+func _disk_base_matches(expected: String) -> bool:
+	var path := save_path()
+	if expected.is_empty():
+		return not FileAccess.file_exists(path)
+	return FileAccess.get_sha256(path) == expected
+
+
 func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Dictionary, merge_modified_chunks: Array = [], exploration_data: Dictionary = {}, colony_state: Object = null, work_settings: Object = null) -> bool:
 	_last_save_ok = false
 	_last_save_error = ""
@@ -276,6 +285,7 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 		return _fail("world_time is not a finite non-negative number")
 	if not _last_load_error.is_empty():
 		return _fail("cannot replace a world after a failed load: " + _last_load_error)
+	var expected_world_sha := _disk_world_sha
 	if not _disk_authorized and has_save_file():
 		if _format_bound:
 			return _fail("slot was occupied before the new world could be saved")
@@ -288,6 +298,9 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 			return _fail("cannot replace an unreadable world: " + str(existing.get("error", "")))
 		if _uses_mod_snapshot(int(existing.get("version", -1))):
 			return _fail("load the existing MOD world before saving it")
+		expected_world_sha = probe._disk_world_sha
+	if not _disk_base_matches(expected_world_sha):
+		return _fail("the save changed on disk; reload this colony before saving again")
 	var mods: Dictionary = get_official_mod_rules()
 	if not bool(mods.get("ok", false)):
 		return _fail(str(mods.get("error", "invalid official mod rules")))
@@ -422,7 +435,8 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 	var expected_settings: Dictionary = settings_payload
 	var text: String = JSON.stringify(data, "  ")
 	var final_path: String = save_path()
-	var tmp_path: String = final_path + ".tmp"
+	var tmp_path: String = "%s.tmp.%d.%d.%d" % [
+		final_path, OS.get_process_id(), get_instance_id(), Time.get_ticks_usec()]
 
 	var f: FileAccess = FileAccess.open(tmp_path, FileAccess.WRITE)
 	if f == null:
@@ -454,13 +468,19 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 		_remove_plant_history_pages(history_archive_files)
 		return _fail(str(verified.get("error", "write verification failed")))
 
-	# Replace atomically only after the temporary save is proven readable.
+	var written_sha := FileAccess.get_sha256(tmp_path)
+	if written_sha.is_empty() or not _disk_base_matches(expected_world_sha):
+		DirAccess.remove_absolute(tmp_path)
+		_remove_plant_history_pages(history_archive_files)
+		return _fail("the save changed on disk or its staged file cannot be read; reload before saving again")
+	# This check narrows races; it is not a cross-process compare-and-swap.
 	var rename_error: int = DirAccess.rename_absolute(tmp_path, final_path)
 	if rename_error != OK:
 		DirAccess.remove_absolute(tmp_path)
 		_remove_plant_history_pages(history_archive_files)
 		return _fail("cannot replace %s (rename error %d)" % [final_path, rename_error])
 
+	_disk_world_sha = written_sha
 	# Disk state confirmed. Swap the shared page source before clearing pending
 	# arrays so existing views can remap their cursors without losing events.
 	if not _plant_history_archive_source.call("replace_manifest", history_archive_manifest):
@@ -473,7 +493,9 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 		chunk.call("mark_persisted")
 	if colony_state != null:
 		colony_state.set("modified", false)
-	_prune_plant_history_archives(history_archive_files)
+	# Other sessions may have staged pages or still reference an earlier
+	# manifest. Keep prior generations until a mutually exclusive maintenance
+	# path can decide which files are safe to reclaim.
 
 	_format_bound = true
 	_disk_authorized = true
@@ -845,7 +867,7 @@ func _history_archive_manifests_match(stored_v: Variant, expected: Dictionary) -
 	return true
 
 func _write_plant_history_archive(archive: Dictionary) -> Dictionary:
-	var generation: int = Time.get_ticks_usec()
+	var generation := "%d_%d_%d" % [OS.get_process_id(), get_instance_id(), Time.get_ticks_usec()]
 	var manifest: Dictionary = {"version": PLANT_HISTORY_ARCHIVE_VERSION, "chunks": {}}
 	var chunk_manifest: Dictionary = {}
 	var written_files: Array = []
@@ -884,11 +906,11 @@ func _write_plant_history_archive(archive: Dictionary) -> Dictionary:
 				page.append(pending_event.duplicate(true))
 				pending_index += 1
 			if page.size() >= PLANT_HISTORY_PAGE_EVENTS:
-				var file_name: String = "%s%d_%d.bin" % [
+				var file_name: String = "%s%s_%d.bin" % [
 					PLANT_HISTORY_ARCHIVE_PREFIX, generation, page_ordinal]
 				while FileAccess.file_exists("%s/%s" % [slot_dir(), file_name]):
 					page_ordinal += 1
-					file_name = "%s%d_%d.bin" % [
+					file_name = "%s%s_%d.bin" % [
 						PLANT_HISTORY_ARCHIVE_PREFIX, generation, page_ordinal]
 				page_ordinal += 1
 				var written: Dictionary = _write_plant_history_page(file_name, page)
@@ -899,11 +921,11 @@ func _write_plant_history_archive(archive: Dictionary) -> Dictionary:
 				written_files.append(file_name)
 				page = []
 		if not page.is_empty():
-			var final_name: String = "%s%d_%d.bin" % [
+			var final_name: String = "%s%s_%d.bin" % [
 				PLANT_HISTORY_ARCHIVE_PREFIX, generation, page_ordinal]
 			while FileAccess.file_exists("%s/%s" % [slot_dir(), final_name]):
 				page_ordinal += 1
-				final_name = "%s%d_%d.bin" % [
+				final_name = "%s%s_%d.bin" % [
 					PLANT_HISTORY_ARCHIVE_PREFIX, generation, page_ordinal]
 			page_ordinal += 1
 			var final_write: Dictionary = _write_plant_history_page(final_name, page)
@@ -1159,25 +1181,6 @@ func _remove_plant_history_pages(file_names: Array) -> void:
 			DirAccess.remove_absolute("%s/%s" % [slot_dir(), file_name])
 
 
-## Called only after the new world.json and its complete sidecar manifest have
-## been verified. Old page files are retained on every failed save attempt.
-func _prune_plant_history_archives(keep_files: Array) -> void:
-	var keep: Dictionary = {}
-	for file_v in keep_files:
-		keep[str(file_v)] = true
-	var directory: DirAccess = DirAccess.open(slot_dir())
-	if directory == null:
-		return
-	directory.list_dir_begin()
-	var entry: String = directory.get_next()
-	while entry != "":
-		if not directory.current_is_dir() and entry.begins_with(PLANT_HISTORY_ARCHIVE_PREFIX) \
-				and entry.ends_with(".bin") and not keep.has(entry):
-			DirAccess.remove_absolute("%s/%s" % [slot_dir(), entry])
-		entry = directory.get_next()
-	directory.list_dir_end()
-
-
 ## --- Load -----------------------------------------------------------------
 
 ## Shared failure shape for load_world(). Load failures are loud on purpose: a
@@ -1217,9 +1220,16 @@ func load_world() -> Dictionary:
 	var f: FileAccess = FileAccess.open(save_path(), FileAccess.READ)
 	if f == null:
 		return _load_fail("cannot open save file, error=%d" % FileAccess.get_open_error())
-	var text: String = f.get_as_text()
+	var byte_count := f.get_length()
+	var bytes := f.get_buffer(byte_count)
 	f.close()
-	var parsed: Variant = JSON.parse_string(text)
+	if bytes.size() != byte_count:
+		return _load_fail("save file could not be read completely")
+	var digest := HashingContext.new()
+	if digest.start(HashingContext.HASH_SHA256) != OK or digest.update(bytes) != OK:
+		return _load_fail("cannot record the save file revision")
+	var loaded_sha := digest.finish().hex_encode()
+	var parsed: Variant = JSON.parse_string(bytes.get_string_from_utf8())
 	if not (parsed is Dictionary):
 		return _load_fail("save file is not valid JSON")
 	var data: Dictionary = parsed as Dictionary
@@ -1258,6 +1268,8 @@ func load_world() -> Dictionary:
 			return _load_fail(nested.error)
 	var result := _decode_world(data, version, mods, descriptor)
 	ActiveContent.swap(previous)
+	if bool(result.get("ok", false)):
+		_disk_world_sha = loaded_sha
 	return result
 
 
