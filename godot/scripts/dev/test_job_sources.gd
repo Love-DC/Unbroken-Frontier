@@ -24,6 +24,11 @@ class Dispatch extends "res://scripts/dev/colony_exploration.gd":
 	func _stockpile_ground(tile: Vector2i) -> bool:
 		return fog.state.is_visible(tile)
 
+	# Keep the kitchen supply out of the destination set. Exercise the
+	# ordinary hauling candidate builder with one available log destination.
+	func _stockpile_intake(tile: Vector2i) -> Dictionary:
+		return super._stockpile_intake(tile) if tile == Vector2i.ZERO else {}
+
 
 func check(ok: bool, label: String) -> void:
 	if not ok:
@@ -33,7 +38,7 @@ func check(ok: bool, label: String) -> void:
 
 func offers(game: Dispatch) -> Array:
 	var jobs := game._farm_candidates([])
-	game._append_stockpile_item_offer(jobs, [], [], {}, Vector2i.ZERO, LOG, 10)
+	jobs.append_array(game._haul_candidates([]))
 	var cook := game._zoned_berry_fetch_candidate("kitchen", "produce:kitchen", 1)
 	if not cook.is_empty():
 		jobs.append(cook)
@@ -63,6 +68,10 @@ func _initialize() -> void:
 	var logs := Vector2i(3, 0)
 	game.work_settings.farm_marks[Vector2i(5, 0)] = true
 	game.work_settings.stockpile_tiles[zone] = true
+	game.work_settings.stockpile_tiles[Vector2i.ZERO] = true
+	game.work_settings.set_stockpile_wood_only(Vector2i.ZERO, true)
+	game.work_settings.refresh_stockpile_tile_order()
+	game.fog.state.mark_visible(Vector2i.ZERO, 1)
 	for tile in [seed, zone, logs]:
 		game.fog.state.mark_visible(tile, 1)
 		check(local.add_ground_items(tile, LOG if tile == logs else BERRY, 2).ok, "stock")
