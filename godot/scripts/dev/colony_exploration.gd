@@ -13057,13 +13057,14 @@ func _commit_session(session: Object, exploration: Dictionary, colony_data: Vari
 ## Returns true only when the target slot's world.json was written and verified.
 ## Player-facing save. The session slot is whatever this world was started with,
 ## so "save" never asks the player to name a file.
-func player_save() -> Dictionary:
+func player_save(notify_failure: bool = true) -> Dictionary:
 	var slot: String = _session_slot
 	if save_slot(slot):
 		show_toast(tr("Saved"))
 		return {"ok": true, "slot": slot, "error": ""}
 	var error: String = last_save_error()
-	show_toast(tr("Could not save: %s") % error)
+	if notify_failure:
+		show_toast(tr("Could not save: %s") % error)
 	var player_reason := ""
 	if _actor_location_restore_failed:
 		player_reason = "resident_locations_unavailable"
