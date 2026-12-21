@@ -87,6 +87,8 @@ var _inspect_panel: PanelContainer = null
 var _inspect_body: Label = null
 var _inspect_contents: VBoxContainer = null
 var _inspect_cook_button: Button = null
+var _inspect_pause_button: Button = null
+var _inspect_pause_building: String = ""
 var _inspect_cook_building: String = ""
 var _context_panel: PanelContainer = null
 var _context_rows: VBoxContainer = null
@@ -256,6 +258,14 @@ func _ready() -> void:
 	_inspect_cook_button.hide()
 	_inspect_cook_button.pressed.connect(_cook_one_from_inspect)
 	_inspect_contents.add_child(_inspect_cook_button)
+	_inspect_pause_button = Button.new()
+	_inspect_pause_button.name = "PauseInspectedProduction"
+	_inspect_pause_button.text = tr("Pause production order")
+	_inspect_pause_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_inspect_pause_button.mouse_filter = Control.MOUSE_FILTER_STOP
+	_inspect_pause_button.hide()
+	_inspect_pause_button.pressed.connect(_pause_production_from_inspect)
+	_inspect_contents.add_child(_inspect_pause_button)
 	# Context menu is a small stack of real Buttons. Its input ownership is
 	# handled in _input(), so a click that opens, chooses or cancels it can never
 	# fall through to the world underneath.
@@ -1834,6 +1844,9 @@ func _update_inspection(target: Dictionary) -> void:
 	_inspect_panel.visible = not inspect_message.is_empty() and not _architect_panel.visible
 	_inspect_cook_building = str(target.get("id", "")) if bool(target.get("can_cook_one", false)) else ""
 	_inspect_cook_button.visible = _inspect_panel.visible and not _inspect_cook_building.is_empty()
+	_inspect_pause_building = str(target.get("id", "")) if bool(target.get("can_pause_production", false)) else ""
+	_inspect_pause_button.text = tr("Pause production order")
+	_inspect_pause_button.visible = _inspect_panel.visible and not _inspect_pause_building.is_empty()
 	if _inspect_panel.visible:
 		_layout_inspect_panel()
 
@@ -1849,6 +1862,15 @@ func _cook_one_from_inspect() -> void:
 			or _controller == null or not _controller.has_method("command_cook_one_inspected"):
 		return
 	_controller.call("command_cook_one_inspected", _inspect_cook_building)
+	_refresh()
+
+
+func _pause_production_from_inspect() -> void:
+	if not _inspect_pause_button.is_visible_in_tree() or _context_menu_open or _roster_open \
+			or _guide_open or _help_open or _renaming or world_map_open() \
+			or _controller == null or not _controller.has_method("command_pause_inspected_production"):
+		return
+	_controller.call("command_pause_inspected_production", _inspect_pause_building)
 	_refresh()
 
 
