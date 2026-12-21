@@ -130,6 +130,16 @@ func resident_menu(actor: Node2D) -> bool:
 	return bool(hud.call("context_menu_open"))
 
 
+func tree_menu(tile: Vector2i) -> bool:
+	await bring_into_view(tile)
+	var at := screen(World.tile_center_world(tile))
+	var hit: Dictionary = game.call("world_hit_at_screen", at)
+	if str(hit.get("kind", "")) != "tree" or hit.get("tile") != tile:
+		return false
+	await click(at, MOUSE_BUTTON_RIGHT)
+	return bool(hud.call("context_menu_open"))
+
+
 func reachable_tree(actor: Node2D, excluded: Vector2i) -> Vector2i:
 	var bad := Vector2i(32767, 32767)
 	if not await select_card(str(actor.get("stable_id"))):
@@ -297,13 +307,19 @@ func run() -> void:
 			and a_claimed and b_claimed, "real mouse scouts, then queues two different natural tree chops"):
 		finish()
 		return
-	check(await resident_menu(a) and menu_row("cancel_chop") == -1,
+	var from_tree := "--uf-cancel-chop-at-tree" in OS.get_cmdline_user_args()
+	var cancel_id := "cancel_chop_at_tree" if from_tree else "cancel_chop"
+	var opened := await tree_menu(ta) if from_tree else await resident_menu(a)
+	check(opened and menu_row(cancel_id) == -1,
 		"clicking A while only B is selected cannot cancel A")
 	if bool(hud.call("context_menu_open")):
 		await key(KEY_ESCAPE)
-	var have_a_menu := await select_card(a_id) and await resident_menu(a)
-	var action := hud.find_child("Action_cancel_chop", true, false) as Button
-	if not check(have_a_menu and menu_row("cancel_chop") >= 0 and action != null
+	var selected_a := await select_card(a_id)
+	var have_a_menu := false
+	if selected_a:
+		have_a_menu = await tree_menu(ta) if from_tree else await resident_menu(a)
+	var action := hud.find_child("Action_" + cancel_id, true, false) as Button
+	if not check(have_a_menu and menu_row(cancel_id) >= 0 and action != null
 			and action.is_visible_in_tree() and action.text == "取消这条砍树命令",
 			"selected A's own resident menu offers the translated explicit chop cancellation"):
 		finish()
@@ -312,11 +328,12 @@ func run() -> void:
 	var wood := int(game.call("ground_item_count", ta, "wood.log"))
 	var start: Vector2i = a.call("world_tile")
 	var b_before := [b.get("work_kind"), b.get("work_source"), b.get("work_tile"), b.get("path_goal_tile")]
-	await click((hud.call("context_menu_row_rect", menu_row("cancel_chop")) as Rect2).get_center())
+	await click((hud.call("context_menu_row_rect", menu_row(cancel_id)) as Rect2).get_center())
 	check(a.call("world_tile") == start and not bool(a.get("has_move_target")) and not bool(a.get("has_work_target"))
 		and scheduler.call("owner_of", key_a) == "" and scheduler.call("owner_of", key_b) == b_id
 		and b_before == [b.get("work_kind"), b.get("work_source"), b.get("work_tile"), b.get("path_goal_tile")]
 		and game.call("tree_info", ta) == tree and int(game.call("ground_item_count", ta, "wood.log")) == wood,
 		"click stops only A's chop and reservation, without moving, cutting, or changing B")
-	check(await resident_menu(a) and menu_row("cancel_chop") == -1, "no cancel entry remains when A has no manual chop")
+	opened = await tree_menu(ta) if from_tree else await resident_menu(a)
+	check(opened and menu_row(cancel_id) == -1, "no cancel entry remains when A has no manual chop")
 	finish()

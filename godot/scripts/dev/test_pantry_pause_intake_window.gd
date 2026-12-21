@@ -12,6 +12,7 @@ var game: Node
 var hud: Node
 var total := 0
 var passed := 0
+var locate_food_bin := false
 
 
 func _initialize() -> void:
@@ -32,8 +33,9 @@ func ck(value: bool, label: String) -> bool:
 
 
 func finish() -> void:
-	print("UF_PANTRY_PAUSE_INTAKE passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 5 else 1)
+	var marker := "UF_FOOD_BIN_LOCATOR" if locate_food_bin else "UF_PANTRY_PAUSE_INTAKE"
+	print("%s passed=%d total=%d" % [marker, passed, total])
+	quit(0 if passed == total and total == (4 if locate_food_bin else 5) else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -148,6 +150,7 @@ func build_fixture(origin: Vector2i, colony: Object, offsets: Array, type_id: St
 const MEAL := "food.meal"
 
 func run() -> void:
+	locate_food_bin = "--uf-food-bin-locator" in OS.get_cmdline_user_args()
 	if not exact_window() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
@@ -182,6 +185,12 @@ func run() -> void:
 	var actor: Node2D = game.call("_colonist_by_id", id)
 	var here: Vector2i = actor.call("world_tile")
 	var colony: Object = game.call("colony_object")
+	if locate_food_bin:
+		hud.call("refresh_now")
+		var locator := hud.find_child("FocusVisibleFoodBin", true, false) as Button
+		if not ck(locator != null and not locator.is_visible_in_tree(), "no visible food bin means no locator"):
+			finish()
+			return
 	var target := build_fixture(here, colony, [Vector2i(3, 0), Vector2i(4, -1), Vector2i(-3, 0)], Buildings.TYPE_WOOD_FOOD_BIN)
 	var alternate := build_fixture(here, colony, [Vector2i(-3, 2), Vector2i(-3, -1), Vector2i(0, 4)], Buildings.TYPE_WOOD_FOOD_BIN)
 	if bool(game.call("architect_status").get("active", false)):
@@ -191,6 +200,10 @@ func run() -> void:
 		return
 	var pantry := str(target.site)
 	var other := str(alternate.site)
+	if locate_food_bin:
+		await check_food_bin_locator(actor, colony, alternate)
+		finish()
+		return
 	if not bool(colony.call("add_storage", pantry, MEAL, 2).get("ok", false)) \
 			or not bool(colony.call("add_storage", other, MEAL, 1).get("ok", false)) \
 			or not bool(colony.call("add_cargo", id, MEAL, 1).get("ok", false)):
@@ -285,3 +298,36 @@ func run() -> void:
 		and int(colony.call("storage_total", other, MEAL)) == 1 and (colony.call("cargo_of", id) as Dictionary).is_empty(),
 		"resume allows the original held meal to arrive, and untouched pantry retains its own stock")
 	finish()
+
+
+func check_food_bin_locator(actor: Node2D, colony: Object, stocked: Dictionary) -> void:
+	if not bool(colony.call("add_storage", str(stocked.site), MEAL, 1).get("ok", false)):
+		return
+	TranslationServer.set_locale("zh_CN")
+	if not await choose_actor(actor, str((game.call("_living_ids") as Array)[0])):
+		return
+	var selected: Array = game.call("selected_colonist_ids")
+	var zoom: float = game.call("camera_zoom")
+	var tile: Vector2i = stocked.tile
+	game.call("debug_move_camera", World.tile_center_world(tile + Vector2i(8, 5)))
+	hud.call("refresh_now")
+	await frames(5)
+	var button := hud.find_child("FocusVisibleFoodBin", true, false) as Button
+	if not ck(button != null and button.is_visible_in_tree() and button.text == "定位食物仓" \
+			and root.get_visible_rect().encloses(button.get_global_rect()) \
+			and (game.call("camera_position") as Vector2).distance_to(World.tile_center_world(tile)) > 8.0,
+			"visible stocked food bin offers a readable locator"):
+		return
+	var clicked: bool = await click_node("FocusVisibleFoodBin", hud)
+	await frames(8)
+	if not ck(clicked and (game.call("camera_position") as Vector2).distance_to(World.tile_center_world(tile)) < 1.0 \
+			and not selected.is_empty() and game.call("selected_colonist_ids") == selected \
+			and is_equal_approx(game.call("camera_zoom"), zoom),
+			"real mouse centers the stocked food bin without changing selection or zoom"):
+		return
+	var fog: Object = game.get("fog")
+	var state: Object = fog.get("state")
+	state.call("clear_visible")
+	hud.call("refresh_now")
+	ck(not button.is_visible_in_tree() and not bool(game.call("focus_visible_food_bin")),
+			"remembered food bins do not expose a camera action")

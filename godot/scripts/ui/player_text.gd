@@ -970,7 +970,9 @@ static func inspection_lines(target: Dictionary) -> String:
 					if str(production.get("status", "")) == "waiting for input" and loose_input > 0 and material != "":
 						lines.append(_t("Nearby on the ground: %d × %s (route not checked)") % [loose_input, item_name(material)])
 						lines.append(_t("Store the materials in a suitable warehouse, or have a production worker pick them up."))
-					if reserve.is_empty() and personal_cook.is_empty() \
+					var reserve_needs_meals := reserve.is_empty() or (int(reserve.get("count", -1)) >= 0
+						and not bool(reserve.get("met", false)) and str(reserve.get("block", "")).is_empty())
+					if reserve_needs_meals and personal_cook.is_empty() \
 							and str(production.get("status", "")) == "waiting for input" and bool(production.get("enabled", false)) \
 							and str(production.get("recipe", "")) == Recipes.RECIPE_BERRY_MEAL \
 							and required > 0 and stocked < required:
@@ -1047,6 +1049,9 @@ static func inspection_lines(target: Dictionary) -> String:
 			lines.append(_t("Animal: %s (%s)") % [name, status])
 		else:
 			lines.append(_t("Animal: %s") % name)
+		var hunt_drop: Dictionary = target.get("animal_hunt_drop", {})
+		if not hunt_drop.is_empty():
+			lines.append(_t("Hunt yield: %s × %d") % [item_name(str(hunt_drop.item)), int(hunt_drop.count)])
 		if target.has("animal_hunger"):
 			var hunger_key := "Animal hunger: %d/100"
 			if bool(target.get("animal_starving", false)):

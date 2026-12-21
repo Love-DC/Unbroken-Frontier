@@ -9,6 +9,7 @@ const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 var game: Node
 var hud: Node
 var total := 0
+var cancel_active_mode := false
 var passed := 0
 
 
@@ -31,7 +32,7 @@ func ck(value: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_RECOVERY_BED_ORDER passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 8 else 1)
+	quit(0 if passed == total and total == (9 if cancel_active_mode else 8) else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -144,7 +145,8 @@ func choose_recovery(tile: Vector2i) -> bool:
 
 
 func run() -> void:
-	if OS.get_cmdline_user_args() != PackedStringArray(["--uf-recovery-bed-order"]) \
+	cancel_active_mode = OS.get_cmdline_user_args() == PackedStringArray(["--uf-cancel-active-recovery"])
+	if not cancel_active_mode and OS.get_cmdline_user_args() != PackedStringArray(["--uf-recovery-bed-order"]) \
 			or not exact_window() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
@@ -205,8 +207,11 @@ func run() -> void:
 	var injured: float = colony.call("health_value", id)
 	var rows := await menu_at(goal)
 	var index := row_index(rows, "recover_at_bed")
-	if not ck(index >= 0 and row_index(rows, "rest_at_bed") < 0 and injured < Health.MAX_HEALTH,
-			"a fed, awake injured resident with full energy can choose actual bed recovery despite ordinary rest not being offered"):
+	var notes: Array = hud.call("context_menu_notes")
+	var ordinary_hint := game.tr("This resident is well rested and does not need to rest yet")
+	if not ck(index >= 0 and row_index(rows, "rest_at_bed") < 0 and injured < Health.MAX_HEALTH \
+			and ordinary_hint not in notes,
+			"a fed, awake injured resident with full energy can choose bed recovery without an ordinary-rest warning"):
 		finish()
 		return
 	await click_row(index)
@@ -272,7 +277,11 @@ func run() -> void:
 	colony.call("apply_damage", id, 0.07)
 	colony.call("set_food_value", id, Health.RECOVERY_MIN_FOOD)
 	rows = await menu_at(goal)
-	var unfed_ineligible := row_index(rows, "recover_at_bed") < 0
+	var hunger_offer: Dictionary = game.call("context_actions_at_screen", point(goal))
+	var hunger_notes: Array = hunger_offer.get("notes", [])
+	var unfed_ineligible := row_index(rows, "recover_at_bed") < 0 \
+		and str(hunger_offer.get("target", {}).get("kind", "")) == "colonist" \
+		and game.tr("This resident needs to eat before resting") in hunger_notes
 	colony.call("set_food_value", id, 75.0)
 	if not await choose_recovery(goal):
 		finish()
@@ -291,6 +300,19 @@ func run() -> void:
 	if not await choose_recovery(goal):
 		finish()
 		return
+	if cancel_active_mode:
+		rows = await menu_at(goal)
+		var cancel_row := row_index(rows, "cancel_chosen_bed")
+		if cancel_row >= 0:
+			await click_row(cancel_row)
+		if not ck(cancel_row >= 0 and not bool(actor.get("is_resting")) \
+				and not actor.has_meta("selected_recovery_bed") and actor.call("world_tile") == goal, \
+				"actual right-click stops only the selected recovery order without moving"):
+			finish()
+			return
+		if not await choose_recovery(goal):
+			finish()
+			return
 	var active: bool = bool(actor.get("is_resting")) and str(actor.get("work_source")) == "chosen_recovery_bed_rest"
 	var before_move_hp: float = colony.call("health_value", id)
 	var moved := false

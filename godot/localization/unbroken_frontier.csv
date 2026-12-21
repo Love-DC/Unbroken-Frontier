@@ -974,6 +974,8 @@ Power: reserved for priority devices,Power: reserved for priority devices,电力
 "Save and return to main menu","Save and return to main menu","保存并返回主菜单","儲存並返回主選單","Enregistrer et revenir au menu principal"
 "Return to the main menu without saving?","Return to the main menu without saving?","不保存并返回主菜单？","不儲存並返回主選單？","Revenir au menu principal sans enregistrer ?"
 "Could not save. Your colony is still open.","Could not save. Your colony is still open.","保存失败，当前殖民地没有关闭。","儲存失敗，目前殖民地沒有關閉。","Échec de l’enregistrement. Votre colonie est toujours ouverte."
+"Could not restore resident locations. Your colony is still open. Reload before saving.","Could not restore resident locations. Your colony is still open. Reload before saving.","居民位置恢复失败，殖民地仍开着。请重新读档后再保存。","居民位置恢復失敗，殖民地仍開著。請重新讀檔後再儲存。","Positions des colons non restaurées. La colonie reste ouverte. Rechargez avant de sauvegarder."
+"Resident locations are still loading. Resume, then try saving again.","Resident locations are still loading. Resume, then try saving again.","正在恢复居民位置。请继续游戏，稍后再保存。","正在恢復居民位置。請繼續遊戲，稍後再儲存。","Les positions des colons sont en cours de chargement. Reprenez la partie, puis réessayez."
 Repair sawbench with 1 copper ingot (up to %d HP),Repair sawbench with 1 copper ingot (up to %d HP),用1枚铜锭修理锯台（最多恢复%d耐久）,用1枚銅錠修理鋸台（最多恢復%d耐久）,Réparer le banc de sciage avec 1 lingot de cuivre (jusqu’à %d PV)
 Pause the sawbench order before repairing,Pause the sawbench order before repairing,维修前先暂停锯台订单,維修前先暫停鋸台訂單,Mettre la commande en pause avant de réparer le banc de sciage
 Maintain a stock of at least four planks,Maintain a stock of at least four planks,维持至少四块木板库存,維持至少四塊木板庫存,Maintenir un stock d’au moins quatre planches
@@ -996,3 +998,15 @@ Explore toward here,Explore toward here,往此探索,往此探索,Explorer dans 
 No visible route toward this area,No visible route toward this area,没有可见的探索路线,沒有可見的探索路線,Aucun chemin visible pour explorer par ici
 Choose Explore to approach the visible edge,Choose Explore to approach the visible edge,点「往此探索」，尝试走向视野边缘,點「往此探索」，嘗試走向視野邊緣,Choisissez Explorer pour approcher la limite visible
 Carrying %s — this blueprint does not need it.,Carrying %s — this blueprint does not need it.,正携带%s；此蓝图不需要它。,正攜帶%s；此藍圖不需要它。,Transporte : %s. Ce plan n’en a pas besoin.
+Food bin is full. Free space or choose another food bin.,Food bin is full. Free space or choose another food bin.,食物仓已满。请腾出空间或选择其他食物仓。,食物倉已滿。請騰出空間或選擇其他食物倉。,Le garde-manger est plein. Libérez de la place ou choisissez-en un autre.
+Locate food bin,Locate food bin,定位食物仓,定位食物倉,Localiser le garde-manger
+Right-click to center on this resident,Right-click to center on this resident,右键定位此居民,右鍵定位此居民,Clic droit pour centrer sur ce résident
+Hunt yield: %s × %d,Hunt yield: %s × %d,狩猎产出：%s × %d,狩獵產出：%s × %d,Butin de chasse : %s × %d
+To harvest and carry, first create a growing zone on this bush.,To harvest and carry, first create a growing zone on this bush.,要采收并携带浆果，请先将这株莓丛划为种植区。,要採收並攜帶漿果，請先將這株莓叢劃為種植區。,Pour récolter et emporter les baies – créez d’abord une zone de culture sur ce buisson.
+Remove this resident’s last queued move,Remove this resident’s last queued move,移除此居民最后一个排队路点,移除此居民最後一個排隊路點,Retirer le dernier déplacement en attente du résident
+Stop this recovery rest,Stop this recovery rest,停止本次卧床恢复,停止本次臥床恢復,Arrêter cette récupération au lit
+No open spot near that destination,No open spot near that destination,目标附近没有空位,目標附近沒有空位,Aucune place libre près de cette destination
+That destination is already queued,That destination is already queued,该目的地已在队列中,該目的地已在佇列中,Cette destination est déjà en attente
+Default colony,Default colony,默认殖民地,預設殖民地,Colonie par défaut
+Colony %s,Colony %s,殖民地 %s,殖民地 %s,Colonie %s
+Saved: %s,Saved: %s,已保存：%s,已儲存：%s,Sauvegarde : %s

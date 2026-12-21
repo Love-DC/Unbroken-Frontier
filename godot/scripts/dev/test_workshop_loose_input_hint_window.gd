@@ -7,8 +7,12 @@ const Settings := preload("res://scripts/world/work_settings.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 var game: Node
 var hud: Node
+var reserve_focus := false
 var total := 0
 var passed := 0
+
+
+var inspect_pause_focus := false
 
 
 func _initialize() -> void:
@@ -29,8 +33,10 @@ func ck(value: bool, label: String) -> bool:
 
 
 func finish() -> void:
-	print("UF_LOOSE_INPUT_HINT passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 5 else 1)
+	var marker := "UF_INSPECT_PAUSE_PRODUCTION" if inspect_pause_focus else (
+		"UF_STOVE_RESERVE_RESTOCK_HINT" if reserve_focus else "UF_LOOSE_INPUT_HINT")
+	print("%s passed=%d total=%d" % [marker, passed, total])
+	quit(0 if passed == total and total == (6 if inspect_pause_focus else (4 if reserve_focus else 5)) else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -155,6 +161,9 @@ func ingots(tile: Vector2i) -> int:
 
 
 func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	inspect_pause_focus = args == PackedStringArray(["--uf-inspect-pause-production"])
+	reserve_focus = inspect_pause_focus or args == PackedStringArray(["--uf-stove-reserve-restock-hint"])
 	if not exact_window() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
@@ -198,6 +207,10 @@ func run() -> void:
 		game.call("_release_auto", worker)
 		worker.call("stop")
 		game.call("debug_set_food", str(resident), 90.0)
+	if reserve_focus:
+		await _check_stove_restock_hint(colony, actor, id, here)
+		finish()
+		return
 	var depot := nearest_building(colony, Buildings.TYPE_MINERAL_DEPOT, here, Vector2i.LEFT)
 	var smelter := nearest_building(colony, Buildings.TYPE_IRON_SMELTER, here, Vector2i.RIGHT)
 	if depot.is_empty() or smelter.is_empty():
@@ -242,3 +255,82 @@ func run() -> void:
 		and not text_script.inspection_lines(stocked).contains("Nearby on the ground:"),
 		"stocked smelter does not receive the missing-input hint")
 	finish()
+
+
+# The empty stove is fixture setup; the order and inspection use real mouse input.
+func _check_stove_restock_hint(colony: Object, actor: Node2D, id: String, here: Vector2i) -> void:
+	var stove := nearest_building(colony, Buildings.TYPE_WOOD_COOKSTOVE, here, Vector2i.RIGHT)
+	if not ck(not stove.is_empty() and await choose_actor(actor, id), "empty stove and resident ready"):
+		return
+	var tile: Vector2i = stove.tile
+	var row := row_index(await open_site(tile), "production_reserve_two")
+	if not ck(row >= 0, "real stove menu offers the two-meal reserve"):
+		return
+	await click_row(row)
+	await mouse(point(tile))
+	await frames(4)
+	var inspected: Dictionary = game.call("inspect_target")
+	var order: Dictionary = inspected.get("production", {})
+	var reserve: Dictionary = order.get("reserve", {})
+	var hint := tr("Mark berries for harvest and store them in a food bin.")
+	var label := hud.get("_inspect_body") as Label
+	if not ck(str(inspected.get("id", "")) == str(stove.id)
+		and str(order.get("status", "")) == "waiting for input" and int(reserve.get("count", -1)) == 0
+		and label != null and label.is_visible_in_tree() and label.text.contains(hint),
+		"ordinary visible inspection shows the action for missing berries"):
+		return
+	var paused := inspected.duplicate(true)
+	paused["production"]["enabled"] = false
+	var met := inspected.duplicate(true)
+	met["production"]["reserve"]["met"] = true
+	var projection := preload("res://scripts/ui/player_text.gd")
+	ck(not projection.inspection_lines(paused).contains(hint)
+		and not projection.inspection_lines(met).contains(hint), "paused and met projections do not ask for berries")
+
+	if inspect_pause_focus:
+		var pause := hud.find_child("PauseInspectedProduction", true, false) as Button
+		var ready := false
+		var previous := Rect2()
+		var stable := 0
+		for _frame in 24:
+			if is_instance_valid(pause) and pause.is_visible_in_tree() and not pause.disabled:
+				var rect := pause.get_global_rect()
+				if rect.has_area() and root.get_visible_rect().encloses(rect):
+					stable = stable + 1 if rect == previous else 1
+					previous = rect
+					if stable >= 2:
+						ready = true
+						break
+				else:
+					stable = 0
+			else:
+				stable = 0
+			await process_frame
+		var observed := {"pressed": false}
+		if ready:
+			pause.pressed.connect(func(): observed["pressed"] = true, CONNECT_ONE_SHOT)
+		var clicked: bool = ready and await click_node("PauseInspectedProduction", hud)
+		var disabled: bool = not bool(game.call("production_order_enabled", str(stove.id)))
+		if not ready:
+			print("UF_INSPECT_PAUSE_DIAG button_not_ready")
+		elif not clicked:
+			print("UF_INSPECT_PAUSE_DIAG button_not_clicked")
+		elif not disabled:
+			print("UF_INSPECT_PAUSE_DIAG order_still_enabled_after_signal" if observed["pressed"] else "UF_INSPECT_PAUSE_DIAG button_signal_missing")
+		elif not bool(colony.call("meal_reserve", str(stove.id))):
+			print("UF_INSPECT_PAUSE_DIAG reserve_missing")
+		elif pause.is_visible_in_tree():
+			print("UF_INSPECT_PAUSE_DIAG button_still_visible")
+		if not ck(clicked and disabled and bool(colony.call("meal_reserve", str(stove.id))) \
+				and not pause.is_visible_in_tree(), "inspector mouse pause retains reserve and then hides"):
+			return
+		if not bool(game.call("command_set_production", str(stove.id), true).get("ok", false)):
+			return
+		var fog: Object = game.get("fog")
+		var state: Object = fog.get("state")
+		state.call("clear_visible")
+		hud.call("refresh_now")
+		ck(not pause.is_visible_in_tree() \
+			and not bool(game.call("command_pause_inspected_production", str(stove.id))) \
+			and bool(game.call("production_order_enabled", str(stove.id))),
+			"stale invisible inspector cannot pause the live workshop")

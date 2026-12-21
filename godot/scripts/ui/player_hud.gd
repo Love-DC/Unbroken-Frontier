@@ -43,6 +43,7 @@ var _colony_label: Label = null
 var _colonist_label: Label = null
 var _sites_label: Label = null
 var _focus_blueprint_button: Button = null
+var _focus_food_bin_button: Button = null
 var _hint_label: Label = null
 var _ground_label: Label = null
 ## Issue #70: visible entry points to the existing Architect and Colonists/Work
@@ -86,6 +87,8 @@ var _inspect_panel: PanelContainer = null
 var _inspect_body: Label = null
 var _inspect_contents: VBoxContainer = null
 var _inspect_cook_button: Button = null
+var _inspect_pause_button: Button = null
+var _inspect_pause_building: String = ""
 var _inspect_cook_building: String = ""
 var _context_panel: PanelContainer = null
 var _context_rows: VBoxContainer = null
@@ -196,6 +199,14 @@ func _ready() -> void:
 	_focus_blueprint_button.offset_bottom = 44
 	_focus_blueprint_button.hide()
 	_focus_blueprint_button.pressed.connect(_on_focus_blueprint_pressed)
+	_focus_food_bin_button = _management_button("FocusVisibleFoodBin", "Locate food bin", Vector2(130, 28))
+	add_child(_focus_food_bin_button)
+	_focus_food_bin_button.anchor_left = 1.0
+	_focus_food_bin_button.anchor_right = 1.0
+	_focus_food_bin_button.offset_left = -190
+	_focus_food_bin_button.offset_right = -16
+	_focus_food_bin_button.hide()
+	_focus_food_bin_button.pressed.connect(_on_focus_food_bin_pressed)
 	_hint_label = _make_label(Vector2(0, 0), 13, DIM_COLOR)
 	_hint_label.name = "HintLine"
 	_hint_label.anchor_top = 1.0
@@ -247,6 +258,13 @@ func _ready() -> void:
 	_inspect_cook_button.hide()
 	_inspect_cook_button.pressed.connect(_cook_one_from_inspect)
 	_inspect_contents.add_child(_inspect_cook_button)
+	_inspect_pause_button = Button.new()
+	_inspect_pause_button.name = "PauseInspectedProduction"
+	_inspect_pause_button.text = tr("Pause production order")
+	_inspect_pause_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_inspect_pause_button.hide()
+	_inspect_pause_button.pressed.connect(_pause_production_from_inspect)
+	_inspect_contents.add_child(_inspect_pause_button)
 	# Context menu is a small stack of real Buttons. Its input ownership is
 	# handled in _input(), so a click that opens, chooses or cancels it can never
 	# fall through to the world underneath.
@@ -394,6 +412,7 @@ func _ready() -> void:
 		_set_mouse_through(passive as Control)
 	# The readout stays click-through; only its explicit action takes input.
 	_inspect_cook_button.mouse_filter = Control.MOUSE_FILTER_STOP
+	_inspect_pause_button.mouse_filter = Control.MOUSE_FILTER_STOP
 	_fill_guide()
 	_fill_help()
 	_help_panel.visible = false
@@ -760,6 +779,13 @@ func _on_focus_blueprint_pressed() -> void:
 			or _help_open or _renaming or _roster_open or world_map_open():
 		return
 	_controller.call("focus_first_visible_blueprint")
+
+
+func _on_focus_food_bin_pressed() -> void:
+	if not _focus_food_bin_button.is_visible_in_tree() or _context_menu_open or _guide_open \
+			or _help_open or _renaming or _roster_open or world_map_open():
+		return
+	_controller.call("focus_visible_food_bin")
 
 
 func _on_center_view_pressed() -> void:
@@ -1498,7 +1524,16 @@ func _refresh() -> void:
 			or _help_open or _renaming or _roster_open or world_map_open()) \
 			and _controller.has_method("has_visible_blueprint_to_focus") \
 			and bool(_controller.call("has_visible_blueprint_to_focus"))
-	_sites_label.offset_top = 48 if _focus_blueprint_button.visible else 12
+	_focus_food_bin_button.text = tr("Locate food bin")
+	_focus_food_bin_button.visible = _sites_label.visible and not (_context_menu_open or _guide_open \
+			or _help_open or _renaming or _roster_open or world_map_open()) \
+			and not bool((_controller.call("architect_status") as Dictionary).get("active", false)) \
+			and _controller.has_method("has_visible_food_bin_to_focus") \
+			and bool(_controller.call("has_visible_food_bin_to_focus"))
+	var locator_top := 48 if _focus_blueprint_button.visible else 12
+	_focus_food_bin_button.offset_top = locator_top
+	_focus_food_bin_button.offset_bottom = locator_top + 32
+	_sites_label.offset_top = locator_top + 36 if _focus_food_bin_button.visible else locator_top
 	_hint_label.text = _toast_or_hint()
 	var arch_text: String = _architect_text()
 	(_architect_panel.get_node("Body") as Label).text = arch_text
@@ -1809,6 +1844,9 @@ func _update_inspection(target: Dictionary) -> void:
 	_inspect_panel.visible = not inspect_message.is_empty() and not _architect_panel.visible
 	_inspect_cook_building = str(target.get("id", "")) if bool(target.get("can_cook_one", false)) else ""
 	_inspect_cook_button.visible = _inspect_panel.visible and not _inspect_cook_building.is_empty()
+	_inspect_pause_building = str(target.get("id", "")) if bool(target.get("can_pause_production", false)) else ""
+	_inspect_pause_button.text = tr("Pause production order")
+	_inspect_pause_button.visible = _inspect_panel.visible and not _inspect_pause_building.is_empty()
 	if _inspect_panel.visible:
 		_layout_inspect_panel()
 
@@ -1824,6 +1862,15 @@ func _cook_one_from_inspect() -> void:
 			or _controller == null or not _controller.has_method("command_cook_one_inspected"):
 		return
 	_controller.call("command_cook_one_inspected", _inspect_cook_building)
+	_refresh()
+
+
+func _pause_production_from_inspect() -> void:
+	if not _inspect_pause_button.is_visible_in_tree() or _context_menu_open or _roster_open \
+			or _guide_open or _help_open or _renaming or world_map_open() \
+			or _controller == null or not _controller.has_method("command_pause_inspected_production"):
+		return
+	_controller.call("command_pause_inspected_production", _inspect_pause_building)
 	_refresh()
 
 
@@ -2906,6 +2953,7 @@ func _fill_roster() -> void:
 		if label.text_overrun_behavior != overrun:
 			label.text_overrun_behavior = overrun
 		label.set_meta("tag", tag)
+		label.tooltip_text = tr("Right-click to center on this resident") if tag.begins_with("colonist:") else ""
 		label.mouse_filter = Control.MOUSE_FILTER_STOP if identity or tag.begins_with("colonist:") else Control.MOUSE_FILTER_IGNORE
 	_refresh_work_mouse_controls(resident_names)
 	_reveal_roster_row(rows)
@@ -3151,9 +3199,15 @@ func _move_work_profile_cursor(profile: String) -> void:
 
 func _on_work_roster_row_input(event: InputEvent, row: Label) -> void:
 	if not _roster_open or _renaming or not event is InputEventMouseButton \
-			or event.button_index != MOUSE_BUTTON_LEFT or not event.pressed:
+			or not event.pressed:
 		return
 	var tag := str(row.get_meta("tag", ""))
+	if event.button_index == MOUSE_BUTTON_RIGHT and tag.begins_with("colonist:"):
+		_focus_work_roster_row(int(tag.trim_prefix("colonist:")))
+		row.accept_event()
+		return
+	if event.button_index != MOUSE_BUTTON_LEFT:
+		return
 	if tag.begins_with("colonist:"):
 		var index := int(tag.trim_prefix("colonist:"))
 		var ids: Array = _controller.call("colonist_ids")
@@ -3172,6 +3226,15 @@ func _on_work_roster_row_input(event: InputEvent, row: Label) -> void:
 		return
 	row.accept_event()
 
+
+
+func _focus_work_roster_row(index: int) -> bool:
+	if _controller == null or not _controller.has_method("focus_work_roster_resident"):
+		return false
+	var ids: Array = _controller.call("colonist_ids")
+	if index < 0 or index >= ids.size():
+		return false
+	return bool(_controller.call("focus_work_roster_resident", str(ids[index])))
 
 func _personal_work_source() -> String:
 	if not _roster_open or _renaming or _roster_selection.size() != 1:
