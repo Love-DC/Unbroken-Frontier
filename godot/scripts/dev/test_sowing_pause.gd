@@ -113,7 +113,8 @@ class SowingDriver extends "res://scripts/dev/food_loop_driver.gd":
 		button.pressed.emit()
 		_check("roster_toggle_explains_scope",
 			w.work_settings.sowing_paused and button.text == "Colony: resume automatic sowing"
-			and button.tooltip_text.contains("Mature crops and manual planting"), button.text)
+			and button.tooltip_text.contains("Mature crops and manual planting")
+			and button.tooltip_text.contains("Individually paused plots stay paused."), button.tooltip_text)
 		_check("pausing_fetch_preserves_source", w.colony.storage_total(storage, BERRY) == 1
 			and w.colony.cargo_of(id).is_empty() and not str(worker.get("work_kind")).begins_with("sow"), "")
 		button.pressed.emit()

@@ -2919,7 +2919,7 @@ func _fill_roster() -> void:
 	if _sowing_pause_button != null and _controller.work_settings != null:
 		_sowing_pause_button.text = tr("Colony: resume automatic sowing") if _controller.work_settings.sowing_paused \
 			else tr("Colony: pause automatic sowing")
-		_sowing_pause_hint.text = tr("Mature crops and manual planting continue.")
+		_sowing_pause_hint.text = tr("Mature crops and manual planting continue. Individually paused plots stay paused.")
 		_sowing_pause_button.tooltip_text = _sowing_pause_hint.text
 	var resident_names: Dictionary = {}
 	var rows: Array = _roster_lines(resident_names)
