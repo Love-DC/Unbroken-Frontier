@@ -58,7 +58,7 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_SINGLE_RESIDENT_PICKUP passed=%d total=%d" % [passed, total])
-	quit(0 if total == 4 and passed == total else 1)
+	quit(0 if total == (6 if "--cancel-ground-pickup" in OS.get_cmdline_user_args() else 4) and passed == total else 1)
 
 
 func exact_home() -> bool:
@@ -215,4 +215,17 @@ func run() -> void:
 			and int(game.call("ground_item_count", pile, LOG)) == 1
 			and bool(game.call("is_simulation_paused")),
 			"the real menu still assigns exactly one resident while paused without moving the stack")
+	if "--cancel-ground-pickup" in OS.get_cmdline_user_args():
+		await open_tile(pile)
+		var new_order: Dictionary = game.call("command_selected_pickup", pile)
+		check(bool(new_order.get("ok", false)) and await click_option("cancel_ground_pickup_at_source", "取消拾取") \
+				and str(game.call("debug_claim_owner", claim)) == id and str(actor.get("work_kind")) == "pickup",
+				"actual click on stale cancel menu leaves replacement order intact")
+		await open_tile(pile)
+		check(await click_option("cancel_ground_pickup_at_source", "取消拾取") \
+				and str(game.call("debug_claim_owner", claim)).is_empty() \
+				and not bool(actor.get("has_work_target")) and not bool(actor.get("has_move_target")) \
+				and int(game.call("ground_item_count", pile, LOG)) == 1 \
+				and str(other.get("work_kind")) == other_work,
+				"actual cancel releases only selected resident, leaves physical stack and other worker")
 	finish()
