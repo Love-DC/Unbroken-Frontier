@@ -12,6 +12,9 @@ var total := 0
 var passed := 0
 
 
+var inspect_pause_focus := false
+
+
 func _initialize() -> void:
 	run.call_deferred()
 
@@ -30,9 +33,10 @@ func ck(value: bool, label: String) -> bool:
 
 
 func finish() -> void:
-	var marker := "UF_STOVE_RESERVE_RESTOCK_HINT" if reserve_focus else "UF_LOOSE_INPUT_HINT"
+	var marker := "UF_INSPECT_PAUSE_PRODUCTION" if inspect_pause_focus else (
+		"UF_STOVE_RESERVE_RESTOCK_HINT" if reserve_focus else "UF_LOOSE_INPUT_HINT")
 	print("%s passed=%d total=%d" % [marker, passed, total])
-	quit(0 if passed == total and total == (4 if reserve_focus else 5) else 1)
+	quit(0 if passed == total and total == (6 if inspect_pause_focus else (4 if reserve_focus else 5)) else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -157,7 +161,9 @@ func ingots(tile: Vector2i) -> int:
 
 
 func run() -> void:
-	reserve_focus = OS.get_cmdline_user_args() == PackedStringArray(["--uf-stove-reserve-restock-hint"])
+	var args := OS.get_cmdline_user_args()
+	inspect_pause_focus = args == PackedStringArray(["--uf-inspect-pause-production"])
+	reserve_focus = inspect_pause_focus or args == PackedStringArray(["--uf-stove-reserve-restock-hint"])
 	if not exact_window() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
@@ -280,3 +286,48 @@ func _check_stove_restock_hint(colony: Object, actor: Node2D, id: String, here: 
 	var projection := preload("res://scripts/ui/player_text.gd")
 	ck(not projection.inspection_lines(paused).contains(hint)
 		and not projection.inspection_lines(met).contains(hint), "paused and met projections do not ask for berries")
+
+	if inspect_pause_focus:
+		var pause := hud.find_child("PauseInspectedProduction", true, false) as Button
+		var ready := false
+		var previous := Rect2()
+		var stable := 0
+		for _frame in 24:
+			if is_instance_valid(pause) and pause.is_visible_in_tree() and not pause.disabled:
+				var rect := pause.get_global_rect()
+				if rect.has_area() and root.get_visible_rect().encloses(rect):
+					stable = stable + 1 if rect == previous else 1
+					previous = rect
+					if stable >= 2:
+						ready = true
+						break
+				else:
+					stable = 0
+			else:
+				stable = 0
+			await process_frame
+		var clicked: bool = ready and await click_node("PauseInspectedProduction", hud)
+		var disabled: bool = not bool(game.call("production_order_enabled", str(stove.id)))
+		if not ready:
+			print("UF_INSPECT_PAUSE_DIAG button_not_ready")
+		elif not clicked:
+			print("UF_INSPECT_PAUSE_DIAG button_not_clicked")
+		elif not disabled:
+			print("UF_INSPECT_PAUSE_DIAG order_still_enabled")
+		elif not bool(colony.call("meal_reserve", str(stove.id))):
+			print("UF_INSPECT_PAUSE_DIAG reserve_missing")
+		elif pause.is_visible_in_tree():
+			print("UF_INSPECT_PAUSE_DIAG button_still_visible")
+		if not ck(clicked and disabled and bool(colony.call("meal_reserve", str(stove.id))) \
+				and not pause.is_visible_in_tree(), "inspector mouse pause retains reserve and then hides"):
+			return
+		if not bool(game.call("command_set_production", str(stove.id), true).get("ok", false)):
+			return
+		var fog: Object = game.get("fog")
+		var state: Object = fog.get("state")
+		state.call("clear_visible")
+		hud.call("refresh_now")
+		ck(not pause.is_visible_in_tree() \
+			and not bool(game.call("command_pause_inspected_production", str(stove.id))) \
+			and bool(game.call("production_order_enabled", str(stove.id))),
+			"stale invisible inspector cannot pause the live workshop")
