@@ -9089,8 +9089,9 @@ func _farm_target_from_hit(hit: Dictionary, tile: Vector2i) -> Dictionary:
 		"colonist":
 			# Do not expose an adjacent square through the sprite's forgiving apron.
 			var point: Variant = hit.get("world_pos")
-			return {"sow": marked and bool(hit.get("visible", false)) and point is Vector2
-				and ExplorationScript.world_pos_to_tile(point) == tile}
+			var exact_marked_tile := marked and bool(hit.get("visible", false)) and point is Vector2 \
+				and ExplorationScript.world_pos_to_tile(point) == tile
+			return {"seed_trip": exact_marked_tile, "sow": exact_marked_tile}
 		_:
 			return {}
 
@@ -13210,7 +13211,8 @@ func _commit_session(session: Object, exploration: Dictionary, colony_data: Vari
 func player_save(notify_failure: bool = true) -> Dictionary:
 	var slot: String = _session_slot
 	if save_slot(slot):
-		show_toast(tr("Saved"))
+		var saved_slot_name := WorldLaunchScript.display_slot_name(_session_slot)
+		show_toast(tr("Saved") if saved_slot_name.is_empty() else tr("Saved: %s") % saved_slot_name)
 		return {"ok": true, "slot": slot, "error": ""}
 	var error: String = last_save_error()
 	if notify_failure:
