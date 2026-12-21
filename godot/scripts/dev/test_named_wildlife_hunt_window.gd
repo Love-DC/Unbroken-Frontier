@@ -296,7 +296,10 @@ func run() -> void:
 	stage = 5
 	await mouse(await screen_site(tile), MOUSE_BUTTON_RIGHT)
 	var row := row_index(hud.call("context_menu_actions"), "hunt_wildlife")
-	if not ck(row >= 0, "actual right click exposes hunting"):
+	var hunt_button := hud.find_child("Action_hunt_wildlife", true, false) as Button
+	var expected_label := tr("Assign %s to hunt this animal") % str(game.call("_resident_display_name", resident))
+	if not ck(row >= 0 and hunt_button != null and hunt_button.is_visible_in_tree() \
+			and hunt_button.text == expected_label, "actual right click names the exact selected resident"):
 		finish()
 		return
 	await click_row(row)
