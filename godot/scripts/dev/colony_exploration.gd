@@ -8628,10 +8628,6 @@ func _wall_repair_sequence_offer(single: Dictionary) -> Dictionary:
 	return result
 
 
-func _wall_repair_approach(actor: Node, tile: Vector2i) -> Dictionary:
-	return _plan_adjacent(actor.call("world_tile"), tile, WORK_APPROACH_PROBES, MOVE_PATH_BUDGET)
-
-
 func _execute_wall_repair_order(repeat: bool = false) -> Dictionary:
 	var offer_key := "offered_repair_wall_repeat" if repeat else "offered_repair_wood_wall"
 	var offer: Dictionary = _context_target.get(offer_key, {})
@@ -8645,9 +8641,9 @@ func _execute_wall_repair_order(repeat: bool = false) -> Dictionary:
 		var id := str(offer.actor)
 		var actor := _colonist_by_id(id)
 		var tile: Vector2i = offer.tile
-		var plan := _wall_repair_approach(actor, tile)
+		var plan := _plan_adjacent(actor.call("world_tile"), tile, WORK_APPROACH_PROBES, MOVE_PATH_BUDGET)
 		if not plan.get("ok", false):
-			return {"ok": false, "error": tr("No reachable repair spot found")}
+			return {"ok": false, "error": tr("Could not find a repair spot right now. Try again.")}
 		if _claim_manual(id, "repair:" + str(offer.wall)):
 			var approach: Vector2i = plan.goal
 			if bool(actor.call("command_work_path", plan.path, ExplorationScript.tile_center_world(approach),
@@ -9745,9 +9741,6 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					and is_building_complete(building_id) and production_order_enabled(building_id) \
 					and int(colony.call("building_health", building_id)) < FrontierRules.structure_max(BuildingTypesScript.TYPE_COPPER_SAWBENCH):
 				notes.append(tr("Pause the sawbench order before repairing"))
-			if not repair.is_empty() and not _wall_repair_approach(_selected, tile).get("ok", false):
-				notes.append(tr("No reachable repair spot found"))
-				repair = {}
 			if not repair.is_empty():
 				var repair_label := tr("Repair door with 1 log (up to %d HP)") \
 					if str(repair.wall_kind) == BuildingTypesScript.TYPE_WOOD_DOOR \
