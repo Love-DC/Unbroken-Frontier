@@ -61,14 +61,22 @@ static func policy_allows(kind: int, item: String, intake_paused: bool, wood_all
 
 
 static func snapshot(action: String, building_id: String, actor_id: String, cargo: Dictionary, gate: Dictionary) -> Dictionary:
-	var cargo_id := str(cargo.get("cargo_id", ""))
 	var count := int(gate.get("accepted", 0))
-	if action.is_empty() or building_id.is_empty() or actor_id.is_empty() or cargo_id.is_empty() \
-			or not bool(gate.get("ok", false)) or count <= 0:
+	if not bool(gate.get("ok", false)) or count <= 0:
+		return {}
+	var identity := _delivery_identity(action, building_id, actor_id, cargo)
+	if not identity.is_empty():
+		identity["count"] = count
+	return identity
+
+
+static func _delivery_identity(action: String, building_id: String, actor_id: String, cargo: Dictionary) -> Dictionary:
+	var cargo_id := str(cargo.get("cargo_id", ""))
+	if action.is_empty() or building_id.is_empty() or actor_id.is_empty() or cargo_id.is_empty():
 		return {}
 	return {"id": action, "building_id": building_id, "actor_id": actor_id,
 		"item": str(cargo.get("item_type_id", "")), "cargo_id": cargo_id,
-		"carried": int(cargo.get("count", 0)), "count": count}
+		"carried": int(cargo.get("count", 0))}
 
 
 static func _same_delivery(order: Dictionary, live: Dictionary) -> bool:
@@ -83,11 +91,19 @@ static func matches_click(order: Dictionary, live: Dictionary) -> bool:
 		and order.get("count") == live.get("count")
 
 
-static func arrival_count(order: Dictionary, live: Dictionary) -> int:
+## Validate the assigned delivery without asking the ledger about capacity.
+## The common arrival command applies the current capacity after this limit.
+static func arrival_request(order: Dictionary, action: String, building_id: String,
+		actor_id: String, cargo: Dictionary) -> int:
+	var live := _delivery_identity(action, building_id, actor_id, cargo)
+	return mini(_arrival_limit(order, live), int(cargo.get("count", 0)))
+
+
+static func _arrival_limit(order: Dictionary, live: Dictionary) -> int:
 	if not _same_delivery(order, live):
 		return 0
 	# Existing food deliveries can accept a partial load; other manual delivery
 	# kinds require the quantity still carried to match the assigned load.
 	if order.get("id") != FOOD and order.get("carried") != live.get("carried"):
 		return 0
-	return mini(int(order.get("count", 0)), int(live.get("count", 0)))
+	return int(order.get("count", 0))
