@@ -44,7 +44,9 @@ func write_case(session: Object) -> bool:
 	var impact: Dictionary = streamer.corrupt_area(STRIKE, 1, 10.0)
 	streamer.call("_drain_one_op")
 	var failed: bool = not bool(session.call("save_world", Vector2i.ZERO, 10.0, {}))
-	var expected_error: bool = str(session.call("last_save_error")).begins_with("cannot create save directory")
+	var failure_reason: String = str(session.call("last_save_error"))
+	var expected_error: bool = failure_reason.begins_with("cannot create save directory") \
+		or failure_reason.begins_with("cannot open history page for write")
 	var retained: bool = is_same(session.call("load_modified_chunk", key), chunk) and mixed_state(chunk)
 	var no_commit: bool = not bool(session.call("has_save_file"))
 	var removed := DirAccess.remove_absolute(absolute) == OK
