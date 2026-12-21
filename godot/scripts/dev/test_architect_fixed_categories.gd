@@ -59,7 +59,7 @@ func check(ok: bool, label: String) -> bool:
 func finish() -> void:
 	var marker := "UF_ARCHITECT_NARROW_LABEL" if narrow_label_probe else "UF_ARCHITECT_FIXED_CATEGORIES"
 	print("%s passed=%d total=%d" % [marker, passed, total])
-	quit(0 if total == 6 and passed == total else 1)
+	quit(0 if total == (7 if narrow_label_probe else 6) and passed == total else 1)
 
 func visible_button(name: String) -> Button:
 	var b := hud.find_child(name, true, false) as Button
