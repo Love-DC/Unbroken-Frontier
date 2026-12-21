@@ -15018,7 +15018,11 @@ func _carried_drop_offer(resident: String) -> Dictionary:
 	var cargo: Dictionary = colony.call("cargo_of", resident)
 	var item: String = str(cargo.get("item_type_id", ""))
 	var count: int = int(cargo.get("count", 0))
-	return {"resident": resident, "item": item, "count": count} if not item.is_empty() and count > 0 else {}
+	var cargo_id: String = str(colony.call("cargo_id_of", resident))
+	if item.is_empty() or count <= 0 or cargo_id.is_empty():
+		return {}
+	return {"resident": resident, "item": item, "count": count,
+		"cargo_id": cargo_id, "tile": actor.call("world_tile")}
 
 
 func _carried_one_drop_offer(resident: String) -> Dictionary:
@@ -15037,8 +15041,6 @@ func _carried_one_drop_offer(resident: String) -> Dictionary:
 		return {}
 	if work_settings != null and work_settings.stockpile_tiles.has(tile) and _stockpile_room(tile, item) <= 0:
 		return {}
-	stack["cargo_id"] = str(colony.call("cargo_id_of", resident))
-	stack["tile"] = tile
 	return stack
 
 
