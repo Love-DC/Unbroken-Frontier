@@ -8,7 +8,11 @@ const IN_WITNESS := "user://berry-recovery-witness.json"
 const OUT_WITNESS := "user://berry-farm-replant-witness.json"
 const INVALID_TILE := Vector2i(32767, 32767)
 
+var _farm_stage := "guard"
+
 func finish() -> void:
+	if passed != 7 or total != 7:
+		print("UF_FARM_REPLANT_DIAG stage=%s last_pass=%d" % [_farm_stage, passed])
 	print("UF_FARM_REPLANT_SAME_SAVE passed=%d total=%d" % [passed, total])
 	quit(0 if passed == 7 and total == 7 else 1)
 
@@ -116,19 +120,23 @@ func run() -> void:
 	if OS.get_cmdline_user_args() != PackedStringArray(["--uf-farm-replant-same-save"]) \
 			or not isolated_windows() or not FileAccess.file_exists(IN_WITNESS) \
 			or FileAccess.file_exists(OUT_WITNESS):
+		print("UF_FARM_REPLANT_DIAG stage=guard last_pass=0")
 		quit(2)
 		return
 	var prior: Variant = JSON.parse_string(FileAccess.get_file_as_string(IN_WITNESS))
 	if not prior is Dictionary or prior.get("slot") != "colony_1" \
 			or not prior.get("pantry") is String or str(prior.get("pantry")).is_empty() \
 			or int(prior.get("berries", 0)) <= 0:
+		print("UF_FARM_REPLANT_DIAG stage=guard last_pass=0")
 		quit(2)
 		return
 	var path: String = SAVE_DATA.new("colony_1").save_path()
 	var previous_sha := FileAccess.get_sha256(path) if FileAccess.file_exists(path) else ""
 	if previous_sha.is_empty() or previous_sha != str(prior.get("sha", "")):
+		print("UF_FARM_REPLANT_DIAG stage=guard last_pass=0")
 		quit(2)
 		return
+	_farm_stage = "continue"
 	if change_scene_to_file(MENU) != OK:
 		finish()
 		return
@@ -157,12 +165,14 @@ func run() -> void:
 	var pantry := str(prior.pantry)
 	var initial_count := int(prior.berries)
 	var building: Dictionary = game.call("building_record", pantry)
+	_farm_stage = "pantry"
 	if not ck(str(game.call("session_slot")) == "colony_1" and not building.is_empty() \
 			and str(building.get("type", "")) == "wood_food_bin" \
 			and int(colony.call("storage_total", pantry, Food.FOOD_ITEM_ID)) == initial_count,
 			"Continue retains the exact harvested berry stock in the same pantry"):
 		finish()
 		return
+	_farm_stage = "select_resident"
 	var chosen := ""
 	var resident: Node2D
 	for value in game.call("_living_ids"):
@@ -183,31 +193,37 @@ func run() -> void:
 		return
 	await mouse(card.get_center())
 	var here: Vector2i = resident.call("world_tile")
+	_farm_stage = "first_plot"
 	var first := choose_plot(here, INVALID_TILE)
 	if first == INVALID_TILE or not await draw_one_plot(first):
 		finish()
 		return
+	_farm_stage = "seed_order"
 	await order_at(first, "farm_pause_harvest_tile")
 	var trip: Dictionary = game.call("_farm_seed_trip_offer", chosen, first)
 	if not ck(str(trip.get("storage", "")) == pantry and await order_at(first, "fetch_seed_and_sow"),
 			"real named seed order selects the original pantry for the first growing square"):
 		finish()
 		return
+	_farm_stage = "seed_delivery"
 	var first_ok := await wait_predicate(func() -> bool: return planted(first), 55)
 	if not ck(first_ok and berry_cargo(colony, chosen) == 0 \
 			and int(colony.call("storage_total", pantry, Food.FOOD_ITEM_ID)) == initial_count - 1,
 			"planting consumes exactly one recovered pantry berry"):
 		finish()
 		return
+	_farm_stage = "mature"
 	var matured := await wait_predicate(
 		func() -> bool: return bool(game.call("_forage_info", first).get("mature", false)), 150)
 	if not ck(matured and planted(first), "that same bush naturally ripens at ordinary simulation speed"):
 		finish()
 		return
+	_farm_stage = "harvest_order"
 	var ripe: Dictionary = game.call("_forage_info", first)
 	if not await order_at(first, "carry_berry_harvest"):
 		finish()
 		return
+	_farm_stage = "harvest"
 	var obtained := await wait_predicate(func() -> bool: return berry_cargo(colony, chosen) > 0, 50)
 	var harvested := berry_cargo(colony, chosen)
 	var after_harvest: Dictionary = game.call("plant_cell_anywhere", first)
@@ -217,17 +233,20 @@ func run() -> void:
 		finish()
 		return
 	here = resident.call("world_tile")
+	_farm_stage = "second_plot_order"
 	var second := choose_plot(here, first)
 	if second == INVALID_TILE or not await draw_one_plot(second) \
 			or not await order_at(second, "sow_berry"):
 		finish()
 		return
+	_farm_stage = "replant"
 	var second_ok := await wait_predicate(func() -> bool: return planted(second), 50)
 	if not ck(second_ok and planted(first) and berry_cargo(colony, chosen) == harvested - 1 \
 			and int(colony.call("storage_total", pantry, Food.FOOD_ITEM_ID)) == initial_count - 1,
 			"second bush consumes one carried harvest berry without taking another from storage"):
 		finish()
 		return
+	_farm_stage = "save"
 	await key_input(KEY_F5)
 	var next_sha := ""
 	var save_deadline := Time.get_ticks_msec() + 20000
