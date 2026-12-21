@@ -1049,6 +1049,9 @@ static func inspection_lines(target: Dictionary) -> String:
 			lines.append(_t("Animal: %s (%s)") % [name, status])
 		else:
 			lines.append(_t("Animal: %s") % name)
+		var hunt_drop: Dictionary = target.get("animal_hunt_drop", {})
+		if not hunt_drop.is_empty():
+			lines.append(_t("Hunt yield: %s × %d") % [item_name(str(hunt_drop.item)), int(hunt_drop.count)])
 		if target.has("animal_hunger"):
 			var hunger_key := "Animal hunger: %d/100"
 			if bool(target.get("animal_starving", false)):
