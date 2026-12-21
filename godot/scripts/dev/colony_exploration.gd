@@ -7270,6 +7270,30 @@ func _execute_selected_walk_stop() -> Dictionary:
 	return {"ok": true, "error": ""}
 
 
+func _last_walk_waypoint_offer(id: String) -> Dictionary:
+	var selection := selected_colonist_ids()
+	var resident := _colonist_by_id(id)
+	var pending: Array = _walk_waypoints.get(id, [])
+	if not selection.has(id) or pending.is_empty() or not _can_world_select(resident) \
+			or not _walk_waypoint_actor_ok(resident, id) \
+			or tile_state(resident.call("world_tile")) != ExplorationScript.VISIBLE:
+		return {}
+	return {"selection": selection, "pending": pending.duplicate(), "serial": int(resident.get("move_order_serial"))}
+
+
+func _execute_undo_last_walk_waypoint() -> Dictionary:
+	var resident := str(_context_target.get("id", ""))
+	var offered: Dictionary = _context_target.get("offered_last_walk_waypoint", {})
+	_context_target = {}
+	if offered.is_empty() or offered != _last_walk_waypoint_offer(resident):
+		return {"ok": false, "error": tr("Movement or selection changed. Open the menu again.")}
+	var pending: Array = _walk_waypoints[resident]
+	pending.pop_back()
+	if pending.is_empty():
+		_walk_waypoints.erase(resident)
+	return {"ok": true, "error": ""}
+
+
 func _apply_selected_walk_stops(snapshot: Dictionary) -> void:
 	for id: String in snapshot.orders:
 		if bool(snapshot.orders[id].moving):
@@ -9132,6 +9156,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		if not walking.is_empty():
 			actions.append({"id": "stop_selected_walk", "label": tr("Stop selected walks (%d)") % (walking.orders as Dictionary).size(),
 				"order": walking})
+		var last_waypoint := _last_walk_waypoint_offer(resident)
+		if not last_waypoint.is_empty():
+			actions.append({"id": "undo_last_walk_waypoint", "label": tr("Remove this resident’s last queued move"),
+				"order": last_waypoint})
 		var stop_order := _selected_tactical_stop_offer(str(target.get("id", "")))
 		if not stop_order.is_empty():
 			actions.append({"id": "stop_selected_tactical_move", "label": "Stop selected tactical movement and hold here", "orders": stop_order})
@@ -10371,6 +10399,8 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 			_context_target["offered_rest_here"] = str(action.get("actor_id", ""))
 		elif str(action.get("id", "")) == "group_rest_here":
 			_context_target["offered_group_rest"] = action.get("order", {})
+		elif str(action.get("id", "")) == "undo_last_walk_waypoint":
+			_context_target["offered_last_walk_waypoint"] = action.get("order", {})
 		elif str(action.get("id", "")) == "stop_selected_walk":
 			_context_target["offered_selected_walk_stop"] = action.get("order", {})
 		elif str(action.get("id", "")) == "choose_ground_rest":
@@ -10806,6 +10836,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 		return {"ok": true, "error": ""}
 	if action_id == "group_rest_here":
 		return _execute_group_rest()
+	if action_id == "undo_last_walk_waypoint":
+		return _execute_undo_last_walk_waypoint()
 	if action_id == "stop_selected_walk":
 		return _execute_selected_walk_stop()
 	if action_id == "choose_ground_rest":
