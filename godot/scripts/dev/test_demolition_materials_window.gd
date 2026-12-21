@@ -8,6 +8,7 @@ var game: Node
 var hud: Node
 var total := 0
 var passed := 0
+var stocked_mode := false
 
 
 func _initialize() -> void:
@@ -28,7 +29,8 @@ func ck(value: bool, label: String) -> bool:
 
 
 func finish() -> void:
-	print("UF_DEMOLITION_MATERIALS passed=%d total=%d" % [passed, total])
+	var marker := "UF_STOCKED_DEMOLITION_MENU" if stocked_mode else "UF_DEMOLITION_MATERIALS"
+	print("%s passed=%d total=%d" % [marker, passed, total])
 	quit(0 if passed == total and total == 5 else 1)
 
 
@@ -142,6 +144,7 @@ func nearby_logs(tile: Vector2i) -> int:
 
 
 func run() -> void:
+	stocked_mode = OS.get_cmdline_user_args().has("--uf-stocked-demolition-menu")
 	if not exact_window() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
@@ -176,6 +179,9 @@ func run() -> void:
 		return
 	var actor: Node = game.call("_colonist_by_id", str(ids[0]))
 	var here: Vector2i = actor.call("world_tile")
+	if stocked_mode:
+		await stocked_menu(colony, here)
+		return
 	var supplied := site(colony, here)
 	var finished := site(colony, here)
 	if supplied.is_empty() or finished.is_empty():
@@ -226,4 +232,39 @@ func run() -> void:
 	await click_row(row)
 	ck(not bool(colony.call("has_building", finished_id)) and nearby_logs(finished_tile) == pre,
 		"real finished-wall demolition does not create any new ground materials")
+	finish()
+
+## Controlled real storage pair and genuine right buttons. No world or item rule is modified.
+func stocked_menu(colony: Object, here: Vector2i) -> void:
+	var locations: Array[Dictionary] = []
+	for offset: Vector2i in [Vector2i(4, 0), Vector2i(-4, 0), Vector2i(0, 4), Vector2i(0, -4),
+			Vector2i(4, 4), Vector2i(-4, 4), Vector2i(4, -4), Vector2i(-4, -4)]:
+		var tile := here + offset
+		if int(game.call("tile_state", tile)) != World.VISIBLE:
+			continue
+		var created: Dictionary = game.call("place_building", Buildings.TYPE_MINERAL_DEPOT, tile)
+		if bool(created.get("ok", false)):
+			locations.append({"id": str(created.id), "tile": tile})
+			if locations.size() == 2:
+				break
+	var ore: String = preload("res://scripts/world/item_types.gd").ID_IRON_ORE
+	var stocked := str(locations[0].id) if locations.size() == 2 else ""
+	var filled: Dictionary = colony.call("add_storage", stocked, ore, 1) if not stocked.is_empty() else {}
+	if not ck(bool(filled.get("ok", false)) and int(colony.call("storage_total", stocked, ore)) == 1, "controlled pair has only one stocked depot"):
+		finish()
+		return
+	var rows := await open_site(locations[0].tile)
+	var hit: Dictionary = game.call("world_hit_at_screen", point(locations[0].tile))
+	ck(hud.call("context_menu_open") and str(hit.get("id", "")) == stocked
+		and row_index(rows, "demolish") == -1, "stocked depot right click has no failing demolition button")
+	ck("请先取空该仓库，再拆除。" in (hud.call("context_menu_notes") as Array), "Chinese explanation is in the actual menu")
+	await key(KEY_ESCAPE)
+	var empty := str(locations[1].id)
+	var empty_rows := await open_site(locations[1].tile)
+	var demolish := row_index(empty_rows, "demolish")
+	ck(demolish >= 0, "empty depot retains demolition action")
+	if demolish >= 0:
+		await click_row(demolish)
+	ck(not bool(colony.call("is_storage_building", empty)) and int(colony.call("storage_total", stocked, ore)) == 1,
+		"actual empty-depot click removes only the empty depot, preserving cargo")
 	finish()
