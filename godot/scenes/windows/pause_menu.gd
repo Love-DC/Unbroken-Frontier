@@ -142,6 +142,8 @@ func _on_save_return_button_pressed() -> void:
 
 func save_return_failure_message(reason: String) -> String:
 	match reason:
+		"chunk_stage_failed":
+			return tr("Could not prepare modified chunks to save. Your colony is still open. Try saving again.")
 		"resident_locations_unavailable":
 			return tr("Could not restore resident locations. Your colony is still open. Reload before saving.")
 		"resident_locations_pending":

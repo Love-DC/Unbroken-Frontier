@@ -19,6 +19,7 @@ const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const ChunkGeneratorScript = preload("res://scripts/world/chunk_generator.gd")
 const ActorLocationPlan = preload("res://scripts/world/actor_location_adoption.gd")
 const ACTOR_RESTORE_GIVE_UP_MS := 8000
+const CHUNK_STAGE_SAVE_ERROR := "chunk_stage_failed"
 const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const IndustrialOreKinds = preload("res://scripts/world/surface_ore.gd")
 const WorldLaunchScript = preload("res://scripts/rules/world_launch.gd")
@@ -13166,13 +13167,22 @@ func _commit_session(session: Object, exploration: Dictionary, colony_data: Vari
 			finite_chunks = _streamer.call("collect_modified_chunks")
 		return bool(session.call("save_world", _camera_chunk(), time_to_write, {},
 			finite_chunks, exploration, colony_to_write, work_to_write))
-	if _streamer != null and _streamer.has_method("stage_modified_chunks"):
-		_streamer.call("stage_modified_chunks")
 	var collected: Array = []
 	if _streamer != null and _streamer.has_method("collect_modified_chunks"):
 		collected = _streamer.call("collect_modified_chunks")
-	if not collected.is_empty():
-		session.call("stage_chunks", collected)
+	# stage_chunks counts accepted objects, not unique keys; an existing
+	# staged key is a valid overwrite, but repeated input keys are not.
+	var keys: Dictionary = {}
+	for item: Variant in collected:
+		var key := str(item.get("key")) if item is Object and item.get("key") != null else ""
+		if key.is_empty() or keys.has(key):
+			_last_switch_error = CHUNK_STAGE_SAVE_ERROR
+			return false
+		keys[key] = true
+	if not collected.is_empty() and (not session.has_method("stage_chunks") \
+			or int(session.call("stage_chunks", collected)) != collected.size()):
+		_last_switch_error = CHUNK_STAGE_SAVE_ERROR
+		return false
 	return bool(session.call("save_world", _camera_chunk(), time_to_write, {}, [], exploration, colony_to_write, work_to_write))
 
 
@@ -13196,7 +13206,9 @@ func player_save(notify_failure: bool = true) -> Dictionary:
 	if notify_failure:
 		show_toast(tr("Could not save: %s") % error)
 	var player_reason := ""
-	if _actor_location_restore_failed:
+	if _last_switch_error == CHUNK_STAGE_SAVE_ERROR:
+		player_reason = CHUNK_STAGE_SAVE_ERROR
+	elif _actor_location_restore_failed:
 		player_reason = "resident_locations_unavailable"
 	elif _actor_location_plan != null:
 		player_reason = "resident_locations_pending"
@@ -13335,9 +13347,10 @@ func _switch_slot_and_save(slot: String) -> bool:
 
 	# 1) The current slot keeps its own edits: flush them to its own file first.
 	if not _commit_session(previous_session, _serialize_fog()):
-		_last_switch_error = "current slot '%s' could not be saved: %s" % [
-			previous_slot, str(previous_session.call("last_save_error"))
-		]
+		if _last_switch_error.is_empty():
+			_last_switch_error = "current slot '%s' could not be saved: %s" % [
+				previous_slot, str(previous_session.call("last_save_error"))
+			]
 		return false
 
 	# 2) Target session: read the target slot from disk when it exists, otherwise
@@ -13387,9 +13400,10 @@ func _switch_slot_and_save(slot: String) -> bool:
 		_session = target
 		_session_slot = slot
 		if not _commit_session(target, target_exploration, target_colony, target_time, target_work):
-			_last_switch_error = "target slot '%s' could not be saved: %s" % [
-				slot, str(target.call("last_save_error"))
-			]
+			if _last_switch_error.is_empty():
+				_last_switch_error = "target slot '%s' could not be saved: %s" % [
+					slot, str(target.call("last_save_error"))
+				]
 			_session = previous_session
 			_session_slot = previous_slot
 			_bind_session_visibility(previous_session)
@@ -13525,6 +13539,8 @@ func last_save_ok() -> bool:
 
 
 func last_save_error() -> String:
+	if _last_switch_error == CHUNK_STAGE_SAVE_ERROR:
+		return tr("Could not prepare modified chunks to save. Your colony is still open. Try saving again.")
 	if _session == null:
 		return "no session"
 	return str(_session.call("last_save_error"))
