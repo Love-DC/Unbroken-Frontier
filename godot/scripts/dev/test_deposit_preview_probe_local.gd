@@ -74,7 +74,7 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_DEPOSIT_PREVIEW passed=%d total=%d" % [passed, total])
-	quit(0 if total == 10 and passed == total else 1)
+	quit(0 if total == 12 and passed == total else 1)
 
 
 func exact_home() -> bool:
@@ -233,4 +233,46 @@ func run() -> void:
 	await button(at(deposit), MOUSE_BUTTON_LEFT, false)
 	check(int(game.call("building_count")) == before + 1,
 		"subsequent press on occupied target cannot duplicate the drill")
+	await unselect_tool()
+	# Restore the unobstructed fixture after the occupied-site witness.
+	colony.call("remove_building", placed, true)
+	if not check(await aim_from_context(deposit), "reopen drill aim before same-frame cancel"):
+		finish()
+		return
+	var frame := Engine.get_process_frames()
+	var selected: String = game.call("selected_colonist_id")
+	var path: Array = actor.get("path_tiles").duplicate()
+	push_button(at(other), MOUSE_BUTTON_RIGHT, true)
+	push_button(at(other), MOUSE_BUTTON_RIGHT, false)
+	var menu: Dictionary = game.call("architect_status")
+	var rows: Array = menu.get("rows", [])
+	for i in mini(rows.size(), 9):
+		if rows[i].get("type_id") == DRILL:
+			for pressed in [true, false]:
+				var event := InputEventKey.new()
+				event.keycode = KEY_1 + i
+				event.physical_keycode = event.keycode
+				event.pressed = pressed
+				root.push_input(event, true)
+			break
+	var reselected: Dictionary = game.call("architect_status")
+	push_button(at(other), MOUSE_BUTTON_LEFT, true)
+	push_button(at(other), MOUSE_BUTTON_LEFT, false)
+	ids = game.call("blueprint_ids")
+	var next_id := str(ids.back()) if not ids.is_empty() else ""
+	check(frame == Engine.get_process_frames() and menu.get("state") == "menu"
+		and reselected.get("type_id") == DRILL and reselected.get("state") == "placing"
+		and int(game.call("building_count")) == before + 1 and not next_id.is_empty()
+		and colony.call("building_origin", next_id) == other and game.call("selected_colonist_id") == selected
+		and actor.get("path_tiles") == path and not hud.call("context_menu_open"),
+		"same-frame cancel and reselect places at the requested tile first click without moving the resident")
 	finish()
+
+
+func push_button(point: Vector2, which: MouseButton, pressed: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.position = point
+	event.global_position = point
+	event.button_index = which
+	event.pressed = pressed
+	root.push_input(event, true)
