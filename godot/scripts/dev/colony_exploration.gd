@@ -46,6 +46,7 @@ const ArchitectModeScript = preload("res://scripts/world/architect_mode.gd")
 const BlueprintPreviewScript = preload("res://scripts/world/blueprint_preview.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 const StockWithdrawal := preload("res://scripts/world/stock_withdrawal.gd")
+const MaterialDemand := preload("res://scripts/world/material_demand.gd")
 const ProductionInput := preload("res://scripts/world/production_input.gd")
 const RecipeTypesScript = preload("res://scripts/world/recipe_types.gd")
 const FoodConfigScript = preload("res://scripts/world/food_config.gd")
@@ -4117,6 +4118,15 @@ func _probe_candidate(colonist: Object, candidate: Dictionary, pass_budget: Dict
 			if not fallback.is_empty():
 				plan = fallback.plan
 				selected_fetch = fallback.get("source", {})
+	elif work_kind == "sow_fetch":
+		# Direct loose seeds must own the same physical pickup as a pantry
+		# fallback. Another worker may have taken it since candidate generation.
+		if not _ground_seed_is_available(target_tile):
+			plan = {"ok": false, "reason": "pile already claimed"}
+		else:
+			plan = _plan_adjacent(from_tile, target_tile, WORK_APPROACH_PROBES, WORK_PATH_BUDGET, ctx)
+			if plan.get("ok", false):
+				selected_fetch = {"ground_pickup": _ground_pickup_key(target_tile), "count": 1}
 	elif candidate.has("blueprint_ground_exclusions") and work_kind == "pickup":
 		if str(scheduler.call("owner_of", _ground_pickup_key(target_tile))) != "":
 			plan = {"ok": false, "reason": "pile already claimed"}
@@ -4601,6 +4611,8 @@ func _haul_candidates(ids: Array) -> Array:
 				blueprint_reserved_carriers[carrier] = true
 				out.append({
 					"key": deliver_key, "probe_key": "haul:%08d" % offset,
+					"delivery": {"building_id": site, "item": item,
+						"count": mini(int(missing[item]), int(cargo.count))},
 					"job": WorkSettings.JOB_HAULING,
 					"work_kind": "haul",
 					"tile": interact,
@@ -5057,6 +5069,7 @@ func _production_candidates(ids: Array, only_dormant: String = "", visible_sourc
 	var ownership: Dictionary = {}
 	var shared_pool_offered: Dictionary = {}
 	var continuation_offered: Dictionary = {}
+	var demand := MaterialDemand.new(colony, _auto_assignments, _manual_blueprint_deliveries)
 	# At most one timber source check per automatic production pass. Rotate
 	# eligible finite benches within the existing candidate and route budget.
 	var finite_plank_benches: Array[String] = []
@@ -5084,7 +5097,7 @@ func _production_candidates(ids: Array, only_dormant: String = "", visible_sourc
 		var input_count: int = int(inputs["count"])
 		var key: String = "produce:%s" % workshop
 		var head: Dictionary = {}
-		var supply := ProductionInput.choose_carrier(colony, work_settings, ids,
+		var supply := ProductionInput.choose_carrier(demand, work_settings, ids,
 			input_item, input_count, _auto_assignments, continuation_offered)
 		if supply.missing == 0:
 			head = _produce_candidate(workshop, key, input_item,
@@ -5272,13 +5285,13 @@ func _named_farm_berry_source_allowed(tile: Vector2i, owner: String = "") -> boo
 		and building_at(tile).is_empty() and is_tile_walkable(tile)
 
 
-func _named_farm_berry_fetch_candidate(workshop: String, key: String, count: int) -> Dictionary:
+func _named_farm_berry_fetch_candidate(workshop: String, key: String, count: int, excluded: Array = []) -> Dictionary:
 	if _streamer == null or work_settings.farm_marks.is_empty():
 		return {}
 	var destination: Vector2i = colony.call("building_interact_tile", workshop)
 	var item := FoodConfigScript.FOOD_ITEM_ID
 	var stack: Dictionary = _streamer.call("find_ground_stack", item, destination,
-		HAUL_SEARCH_CHUNK_RADIUS, [], Callable(self, "_named_farm_berry_source_allowed"))
+		HAUL_SEARCH_CHUNK_RADIUS, excluded, Callable(self, "_named_farm_berry_source_allowed"))
 	if stack.is_empty():
 		return {}
 	var source: Vector2i = stack.tile
@@ -11098,9 +11111,14 @@ func execute_context_action(action_id: String) -> Dictionary:
 				error = str(result.get("error", ""))
 		"demolish":
 			var building_id: String = str(chosen.get("building_id", ""))
-			ok = demolish_building(building_id)
-			if not ok:
-				error = _demolition_refusal_reason(building_id)
+			if str(_context_target.get("state", "")) == "blueprint" and colony != null \
+					and str(colony.call("building_state", building_id)) == "complete":
+				# An open "Cancel blueprint" row never consents to finished demolition.
+				error = tr("The blueprint is finished. Open the menu again to demolish it.")
+			else:
+				ok = demolish_building(building_id)
+				if not ok:
+					error = _demolition_refusal_reason(building_id)
 	if not ok and error != "":
 		show_toast(PlayerTextScript.feedback(error))
 	_context_target = {}
@@ -11112,6 +11130,8 @@ func execute_context_action(action_id: String) -> Dictionary:
 ## can never be credited twice by frame backlog.
 func _on_work_cycle_finished(colonist: Node, tile: Vector2i) -> void:
 	if colonist == null or not is_instance_valid(colonist):
+		return
+	if not colonist.has_work_target or colonist.work_tile != tile:
 		return
 	if str(colonist.get("work_kind")) == "hunt":
 		_apply_wild_hunt_cycle(colonist, tile)
@@ -11202,6 +11222,8 @@ func _fail_work_target(colonist: Object, reason: String, charge: bool = true) ->
 	_manual_next_chop.erase(str(colonist.get("stable_id")))
 	var key: String = _auto_key_of(colonist)
 	var trip: Dictionary = _auto_assignments.get(str(colonist.get("stable_id")), {})
+	if key.is_empty():
+		_release_manual(str(colonist.get("stable_id")))
 	if key != "" and charge and not bool(trip.get("selected_meal", false)):
 		_failed_targets[key] = int(_failed_targets.get(key, 0)) + 1
 	# Repaint/refresh the memory while the colonist is standing next to the tile:
@@ -11209,7 +11231,9 @@ func _fail_work_target(colonist: Object, reason: String, charge: bool = true) ->
 	# with the world instead of repeating the same doomed assignment.
 	if fog != null:
 		fog.call("refresh_visible")
-	colonist.call("cancel_work")
+	# A failed trip may still be walking. Clear that route with the job,
+	# otherwise the dispatcher sees a busy worker walking to a released source.
+	colonist.call("stop")
 	if key != "":
 		_release_auto(colonist, reason)
 	else:
@@ -12931,22 +12955,13 @@ func _commit_session(session: Object, exploration: Dictionary, colony_data: Vari
 					locations[id] = actor.call("world_tile")
 		session.call("set_actor_locations", locations)
 	var time_to_write: float = simulation_time() if world_time_value < 0.0 else world_time_value
-	if _session_extent(session) != null:
-		# Let the finite writer validate the whole collection atomically,
-		# rather than ignoring individual declined staging records.
-		var finite_chunks: Array = []
-		if _streamer != null and _streamer.has_method("collect_modified_chunks"):
-			finite_chunks = _streamer.call("collect_modified_chunks")
-		return bool(session.call("save_world", _camera_chunk(), time_to_write, {},
-			finite_chunks, exploration, colony_to_write, work_to_write))
-	if _streamer != null and _streamer.has_method("stage_modified_chunks"):
-		_streamer.call("stage_modified_chunks")
+	# Collect once. The target writer validates this whole batch before
+	# staging any of it, including in unbounded worlds.
 	var collected: Array = []
 	if _streamer != null and _streamer.has_method("collect_modified_chunks"):
 		collected = _streamer.call("collect_modified_chunks")
-	if not collected.is_empty():
-		session.call("stage_chunks", collected)
-	return bool(session.call("save_world", _camera_chunk(), time_to_write, {}, [], exploration, colony_to_write, work_to_write))
+	return bool(session.call("save_world", _camera_chunk(), time_to_write, {},
+		collected, exploration, colony_to_write, work_to_write))
 
 
 ## Save into `slot` using that slot's own persistent session.
@@ -14340,8 +14355,7 @@ func _apply_seed_fetch_cycle(actor: Node, tile: Vector2i) -> void:
 			return
 	else:
 		var reserved_ground: String = str(_auto_assignments.get(id, {}).get("ground_pickup", ""))
-		if not _accept_seed_stack(tile, item) \
-				or (not reserved_ground.is_empty() and not _ground_seed_is_available(tile, id)):
+		if reserved_ground != _ground_pickup_key(tile) or not _ground_seed_is_available(tile, id):
 			_fail_work_target(actor, "Seed order unavailable", false)
 			return
 		var captured: Dictionary = _streamer.call("capture_ground_items_at", tile, item)
@@ -16176,8 +16190,19 @@ func preview_selected_meal_trip(building_id: String, actor_id: String, shared_bi
 	if candidates.size() != 1:
 		return {}
 	var candidate: Dictionary = candidates[0]
-	var probe := _probe_candidate(actor, candidate, {"calls": 0, "limit": WORK_MAX_PATH_ATTEMPTS},
-		WORK_MAX_PATH_ATTEMPTS, false)
+	var budget := {"calls": 0, "limit": WORK_MAX_PATH_ATTEMPTS}
+	var probe := _probe_candidate(actor, candidate, budget, WORK_MAX_PATH_ATTEMPTS, false)
+	var excluded: Array = [candidate.tile] if bool(candidate.get("named_farm_berries", false)) else []
+	var remaining := WORK_MAX_PATH_ATTEMPTS - int(budget.calls)
+	while not shared_bill and excluded.size() < 2 \
+			and _may_probe_named_farm_berry_fallback(candidate, probe, cargo, remaining):
+		var farm := _named_farm_berry_fetch_candidate(building_id, str(candidate.key), int(candidate.count), excluded)
+		if farm.is_empty():
+			break
+		excluded.append(farm.tile)
+		candidate = farm
+		probe = _probe_candidate(actor, farm, budget, remaining, false)
+		remaining = WORK_MAX_PATH_ATTEMPTS - int(budget.calls)
 	if not probe.get("ok", false):
 		return {}
 	var actual: Dictionary = probe.get("selected_fetch", {})
@@ -16187,6 +16212,20 @@ func preview_selected_meal_trip(building_id: String, actor_id: String, shared_bi
 		"work_kind": actual.work_kind,
 		"ground_pickup": str(actual.get("ground_pickup", "")), "storage": str(actual.get("storage", "")),
 		"tile": actual.tile, "plan": probe.plan}
+
+
+func _may_probe_named_farm_berry_fallback(candidate: Dictionary, probe: Dictionary,
+		cargo: Dictionary, remaining: int) -> bool:
+	var route_status := str(probe.get("reason", "")).get_slice(":", 0)
+	# _probe_candidate may keep the primary refusal after an unresolved
+	# alternate-fetch probe. Its reason is not proof that both sources failed.
+	return not probe.get("ok", false) and not bool(probe.get("exhausted", false)) \
+		and remaining >= 2 and cargo.is_empty() \
+		and candidate.get("work_kind") == "produce_fetch" \
+		and candidate.get("item") == FoodConfigScript.FOOD_ITEM_ID \
+		and int(candidate.get("count", 0)) == 1 \
+		and not candidate.has("alternate_fetch") \
+		and route_status in [NavigationServiceScript.STATUS_NO_PATH, NavigationServiceScript.STATUS_TARGET_BLOCKED]
 
 
 # Start an ordinary claimed trip for a finite shared bill, or a separate
@@ -16411,6 +16450,7 @@ func production_report(only_id: String = "") -> Array:
 	if colony == null or not colony.has_method("production_ids"):
 		return out
 	var residents: Array
+	var demand: MaterialDemand
 	var checked_residents := false
 	for workshop_v in ([only_id] if only_id != "" else (colony.call("production_ids") as Array)):
 		var workshop: String = str(workshop_v)
@@ -16452,8 +16492,9 @@ func production_report(only_id: String = "") -> Array:
 				# out of both warehouse counts and leave routes to dispatch.
 				if not checked_residents:
 					residents = _living_ids().filter(func(id: String): return _accepts_ordinary_automatic_work(id, false))
+					demand = MaterialDemand.new(colony, _auto_assignments, _manual_blueprint_deliveries)
 					checked_residents = true
-				var supply := ProductionInput.choose_carrier(colony, work_settings, residents,
+				var supply := ProductionInput.choose_carrier(demand, work_settings, residents,
 					input_item, input_count, _auto_assignments)
 				if supply.missing > 0:
 					available = _available_recipe_stock(input_item, input_count)

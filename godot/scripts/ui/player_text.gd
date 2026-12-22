@@ -604,8 +604,8 @@ static func context_hint(ctx: Dictionary) -> String:
 	if bool(ctx.get("building", false)):
 		return _t("%s demolishes the building under the cursor") % _shortcut("demolish_building", "X")
 	if bool(ctx.get("tree", false)):
-		# Chopping is automatic; never promise that RMB fells a tree.
-		return _t("Trees are felled automatically by the chopping work")
+		# This hint also appears over saplings; only mature trees offer chop orders.
+		return _t("Assign chopping from a mature tree's menu (mouse: right-click), or let workers chop automatically.")
 	if bool(ctx.get("walkable", false)):
 		return _t("Right click open ground to move the selected colonist")
 	return _t("%s build   %s save   %s help") % [_shortcut("open_architect", "B"), _shortcut("save_world", "F5"), _shortcut("toggle_controls_help", "F1")]

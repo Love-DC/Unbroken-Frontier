@@ -1224,6 +1224,12 @@ func bind(controller: Object) -> void:
 	if controller.has_signal("player_action") and not controller.is_connected(
 			"player_action", Callable(self, "_on_player_action")):
 		controller.connect("player_action", Callable(self, "_on_player_action"))
+	if _bound_world_load_failed():
+		# No tutorial modal may intercept Esc on the path out of a failed load.
+		_guide_open = false
+		_guide_panel.hide()
+		_refresh()
+		return
 	_guide_step = _read_step()
 	_refresh()
 	_show_guide_if_new()
@@ -1563,9 +1569,16 @@ func _refresh() -> void:
 	_refresh_world_map()
 
 
+func _bound_world_load_failed() -> bool:
+	return _controller != null and _controller.has_method("load_failed") \
+		and bool(_controller.call("load_failed"))
+
+
 ## The hint line doubles as a toast: one line of feedback, no separate widget to
 ## keep in sync with the panel it belongs to.
 func _toast_or_hint() -> String:
+	if _bound_world_load_failed():
+		return tr("Colony not loaded. Esc → Main Menu (without saving).")
 	var toast: String = str(_controller.call("toast_text")) \
 		if _controller.has_method("toast_text") else ""
 	if toast != "":
@@ -1577,7 +1590,7 @@ func _toast_or_hint() -> String:
 		if not ctx.is_empty():
 			if bool(ctx.get("placing", false)) and _controller.has_method("architect_status"):
 				var status: Dictionary = _controller.call("architect_status") as Dictionary
-				var drag_feedback := _architect_drag_feedback()
+				var drag_feedback := _architect_drag_feedback(status)
 				if not drag_feedback.is_empty():
 					return drag_feedback
 				if not _architect_can_place(str(status.get("status", "")), _architect_preview_report()):
@@ -1753,11 +1766,12 @@ func _architect_can_place(status_line: String, report: Dictionary) -> bool:
 		and (not bool(report.get("drawn", false)) or bool(report.get("valid", false)))
 
 
-func _architect_drag_feedback() -> String:
-	var mode: Object = _controller.get("architect")
-	if mode == null or not mode.has_method("dragging") or not bool(mode.call("dragging")):
-		return ""
-	return tr("Release LMB: place batch   RMB: cancel drag   Esc: back")
+func _architect_drag_feedback(status: Dictionary) -> String:
+	if bool(status.get("batch_dragging", false)):
+		return tr("Release LMB: place batch   RMB: cancel drag   Esc: back")
+	if bool(status.get("mouse_batch_armed", false)):
+		return tr("Drag on the map to place one batch. Click the batch button again for single placement.")
+	return ""
 
 
 func _architect_text() -> String:
@@ -1795,8 +1809,8 @@ func _architect_text() -> String:
 		lines.append(tr("PLACING %s (%s)") % [Text.building_name(type_id), ArchitectMenuScript.cost_text(type_id)])
 		var status_line: String = str(status.get("status", ""))
 		lines.append(status_line)
-		var drag_feedback := _architect_drag_feedback()
-		if not drag_feedback.is_empty():
+		var drag_feedback := _architect_drag_feedback(status)
+		if bool(status.get("batch_dragging", false)):
 			lines.append(drag_feedback)
 			return "\n".join(lines)
 		if bool(status.get("can_undo_single", false)):
@@ -1804,10 +1818,13 @@ func _architect_text() -> String:
 		var report := _architect_preview_report()
 		var valid := _architect_can_place(status_line, report)
 		var preview_error := str(report.get("error", ""))
-		lines.append(tr("Can place here - left click to place") if valid else tr("Cannot place here"))
+		if drag_feedback.is_empty() or not valid:
+			lines.append(tr("Can place here - left click to place") if valid else tr("Cannot place here"))
 		if preview_error != "" and not status_line.contains(preview_error):
 			lines.append(tr("Reason: %s") % Text.feedback(preview_error))
-		if valid:
+		if not drag_feedback.is_empty():
+			lines.append(drag_feedback)
+		elif valid:
 			lines.append(tr("LMB: place   RMB/Esc: back   %s: close") % Text._shortcut(
 				"open_architect", "B"))
 		else:
@@ -3177,7 +3194,8 @@ func _refresh_work_mouse_controls(resident_names: Dictionary) -> void:
 	var current: int = int(settings.call("profile_priority", profile, job)) if settings != null and not profile.is_empty() else -1
 	for level in _work_mouse_levels.size():
 		var button := _work_mouse_levels[level]
-		button.text = "0" if level == 0 else str(level)
+		# Keep the two easily confused choices explicit on the clickable controls.
+		button.text = "%d %s" % [level, Text.priority_level(level)] if level < 2 else str(level)
 		button.tooltip_text = Text.priority_level(level)
 		button.disabled = profile.is_empty() or _renaming
 		button.set_pressed_no_signal(level == current)

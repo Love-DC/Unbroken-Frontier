@@ -70,7 +70,7 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_MOUSE_BATCH_BUILD passed=%d total=%d" % [passed, total])
-	quit(0 if total == 6 and passed == total else 1)
+	quit(0 if total == 8 and passed == total else 1)
 
 
 func exact_home() -> bool:
@@ -179,6 +179,10 @@ func count_floors(colony: Object, cells: Array[Vector2i]) -> int:
 	return total_floors
 
 
+func hint_text() -> String:
+	hud.call("_refresh")
+	return (hud.find_child("PlacementHint", true, false) as Label).text
+
 func run() -> void:
 	if OS.get_cmdline_user_args() != PackedStringArray(["--uf-mouse-batch-build"]) \
 			or not exact_home() or DirAccess.dir_exists_absolute("user://saves"):
@@ -234,7 +238,9 @@ func run() -> void:
 	await click(batch.get_global_rect().get_center())
 	var status: Dictionary = game.call("architect_status")
 	if not check(bool(status.get("mouse_batch_armed", false)) and int(game.call("building_count")) == before \
-			and batch.text == "批量已就绪，拖动放置",
+			and batch.text == "批量已就绪，拖动放置" \
+			and hint_text().contains("在地图上拖画一次") and not hint_text().contains("[左键：放置") \
+			and not hint_text().contains("此处可放置 - 左键确认"),
 			"visible mouse control arms a batch but does not place anything"):
 		finish()
 		return
@@ -244,7 +250,8 @@ func run() -> void:
 	var redraw: Dictionary = game.call("architect_status")
 	if not check(bool(redraw.get("batch_dragging", false)) and bool(preview.get("drawn", false)) \
 			and int(preview.get("cells", 0)) == 6 and bool(preview.get("valid", false)) \
-			and int(game.call("building_count")) == before,
+			and int(game.call("building_count")) == before \
+			and hint_text().contains("松开左键") and not hint_text().contains("在地图上拖画一次"),
 			"unmodified mouse drag previews the full 3 by 2 rectangle before committing"):
 		finish()
 		return
@@ -266,6 +273,9 @@ func run() -> void:
 	var canceled: bool = was_dragging and count_floors(colony, rectangle(second)) == 0 \
 		and int(game.call("building_count")) == before + 6 \
 		and not bool((game.call("architect_status") as Dictionary).get("mouse_batch_armed", true))
+	await motion(at(second), at(second))
+	await frames(2)
+	canceled = canceled and hint_text().contains("此处可放置 - 左键确认")
 	await click(at(second))
 	if not check(canceled and count_floors(colony, rectangle(second)) == 1 \
 			and int(game.call("building_count")) == before + 7,
@@ -282,4 +292,22 @@ func run() -> void:
 			"existing Shift drag still commits the same two cells"):
 		finish()
 		return
+	await frames(8)
+	hud.call("_refresh")
+	await click(batch.get_global_rect().get_center())
+	await motion(at(old_end), at(old_end))
+	await frames(2)
+	status = game.call("architect_status")
+	var blocked_text := hint_text()
+	if not check(bool(status.get("mouse_batch_armed", false)) and blocked_text.contains("此处不可放置") \
+			and blocked_text.contains("在地图上拖画一次"), "armed occupied tile retains refusal plus batch guidance"):
+		finish()
+		return
+	var count_before_switch := int(game.call("building_count"))
+	game.call("choose_building", "wood_storage")
+	status = game.call("architect_status")
+	var switched: String = hud.call("_architect_text")
+	check(not bool(status.get("mouse_batch_armed", true)) and not bool(status.get("batch_dragging", true)) \
+		and not bool(status.get("supports_batch", true)) and not switched.contains("在地图上拖画一次") \
+		and int(game.call("building_count")) == count_before_switch, "type change resets batch without placing")
 	finish()

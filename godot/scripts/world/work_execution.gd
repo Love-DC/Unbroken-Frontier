@@ -54,6 +54,8 @@ static func start(scheduler: Object, worker: String, sample: Dictionary, source:
 static func assignment(sample: Dictionary, ground_pickup: String) -> Dictionary:
 	var trip := {"key": sample.key, "job": sample.job, "tile": sample.get("tile", Vector2i.ZERO),
 		"cost": float(sample.get("cost", 0.0))}
+	if sample.has("delivery"):
+		trip["delivery"] = sample.delivery
 	# Ground haul candidates already choose a resource for their destination.
 	# Keep that choice even when another resource shares the source tile.
 	if str(sample.get("work_kind", "")) == "pickup":

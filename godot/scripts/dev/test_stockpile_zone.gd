@@ -77,6 +77,9 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_STOCKPILE_ZONE passed=%d total=%d" % [passed, total])
+	if OS.get_cmdline_user_args() == PackedStringArray(["--uf-stockpile-farm-feedback"]):
+		quit(0 if passed == 9 and total == 9 else 1)
+		return
 	if occupied_rejection_probe:
 		quit(0 if passed == total and total == 16 else 1)
 		return
@@ -155,6 +158,10 @@ func run() -> void:
 	await frames(115)
 	hud.call("dismiss_guide")
 	var settings: Object = game.get("work_settings")
+	if OS.get_cmdline_user_args() == PackedStringArray(["--uf-stockpile-farm-feedback"]):
+		await test_farm_feedback(settings)
+		finish()
+		return
 	var colony: Object = game.call("colony_object")
 	if read_only:
 		var f := FileAccess.open("user://stockpile-test-witness.json", FileAccess.READ)
@@ -363,7 +370,7 @@ func run() -> void:
 				finish()
 				return
 			await drag_tile(zone)
-			var cleared := not settings.stockpile_tiles.has(zone)
+			var cleared: bool = not settings.stockpile_tiles.has(zone)
 			if not await choose_tool("MarkStockpile"):
 				finish()
 				return
@@ -791,3 +798,52 @@ func test_capacity_race(colony: Object, target: Vector2i, amount: int) -> void:
 	check(ground_wood(target) == max_stack and ground_wood(reroute) == 1
 			and int(colony.call("cargo_total", "wood.log")) == 0,
 		"the remaining load reaches another valid cell without loss or duplication")
+
+
+func farm_tool(erase:bool) -> bool:
+	await key(KEY_P); await frames(4)
+	if not bool(hud.get("_roster_open")): return false
+	for held in [true,false]:
+		var e:=InputEventKey.new(); e.keycode=KEY_H; e.physical_keycode=KEY_H; e.shift_pressed=erase; e.pressed=held; root.push_input(e,true); await process_frame
+	var o:Node=game.get("_berry_overlay"); return bool(o.get("active")) and bool(o.get("farming")) and bool(o.get("erase"))==erase
+func focus_cell(c:Vector2i) -> bool:
+	game.call("debug_move_camera",World.tile_center_world(c)); await frames(8)
+	var p:=point(World.tile_center_world(c)); await motion(p,p)
+	return root.get_visible_rect().has_point(p) and World.world_pos_to_tile(game.call("screen_to_world",p))==c and not bool(game.call("_world_pointer_blocks_selection",p))
+func say(k:String) -> bool:
+	var hint:Label=hud.get("_hint_label")
+	for i in 16:
+		if hint.is_visible_in_tree() and hint.text==k and str(game.call("toast_text"))==k: return true
+		await process_frame
+	print("ZONE911 expected=",k," hint=",hint.text," toast=",game.call("toast_text")); return false
+func test_farm_feedback(s:Object) -> void:
+	TranslationServer.set_locale("zh_CN"); await frames(10)
+	var c:=Vector2i(32767,32767); var fog:Object=game.get("fog"); var o:Node=game.get("_berry_overlay")
+	for k in fog.state.visible_keys():
+		var t:=World.tile_from_key(k)
+		if bool(game.call("_plantable_farm_tile",t)) and bool(game.call("_stockpile_ground",t)) and not s.farm_marks.has(t) and not s.stockpile_tiles.has(t):
+			if await focus_cell(t): c=t; break
+	if not check(c!=Vector2i(32767,32767) and s.stockpile_tiles.is_empty(),"legal fresh soil"): return
+	if not await farm_tool(false): return
+	await drag_tile(c)
+	if not check(s.farm_marks.has(c) and not s.stockpile_tiles.has(c),"roster P/H farms the same cell"): return
+	if not await choose_tool("MarkStockpile"): return
+	await click(point(World.tile_center_world(c)),MOUSE_BUTTON_RIGHT)
+	check(not bool(o.get("active")) and s.farm_marks.has(c) and s.stockpile_tiles.is_empty(),"cancel did not alter the field")
+	if bool((game.call("architect_status") as Dictionary).get("active",false)): await key(KEY_ESCAPE)
+	if not await choose_tool("MarkStockpile"): return
+	await drag_tile(c)
+	check(s.farm_marks.has(c) and s.stockpile_tiles.is_empty() and await say("这格是种植区。请在区外划选空地。"),"reject with exact visible zh_CN message; same field retained")
+	if not await farm_tool(true): return
+	await drag_tile(c)
+	if not check(not s.farm_marks.has(c) and s.stockpile_tiles.is_empty(),"roster P/Shift-H clears only field"): return
+	if not await choose_tool("MarkStockpile"): return
+	await drag_tile(c)
+	check(not s.farm_marks.has(c) and s.stockpile_tiles.size()==1 and s.stockpile_tiles.has(c) and await say(tr("Stockpile tiles changed: %d")%1),"same soil now accepts storage")
+	if not await choose_tool("MarkStockpile"): return
+	await drag_tile(c)
+	check(s.stockpile_tiles.size()==1 and s.stockpile_tiles.has(c) and await say(tr("This tile is already a stockpile. Choose Stockpile again and drag across unmarked ground.")),"duplicate keeps old specific feedback")
+	var hidden:=c+Vector2i(35,35)
+	if game.call("tile_state",hidden)==World.VISIBLE or not await focus_cell(hidden) or not await choose_tool("MarkStockpile"): return
+	await drag_tile(hidden)
+	check(not s.stockpile_tiles.has(hidden) and s.stockpile_tiles.has(c) and await say(tr("This tile is not visible. Move a resident closer before marking a stockpile.")),"fog takes precedence; existing designation retained")
