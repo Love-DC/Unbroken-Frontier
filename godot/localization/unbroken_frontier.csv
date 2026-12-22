@@ -514,6 +514,7 @@ Last drill output was blocked. Clear a tile beside the drill.,Last drill output 
 "Sheltered room","Sheltered room","受遮蔽房间","受遮蔽房間","Pièce abritée"
 "Sheltered bed: %d percent faster energy recovery","Sheltered bed: %d percent faster energy recovery","受遮蔽的床：精力恢复加快 %d%%","有遮蔽的床：精力恢復加快 %d%%","Lit abrité : récupération d’énergie accélérée de %d %%"
 "Fully floored room: %d percent additional energy recovery","Fully floored room: %d percent additional energy recovery","地板满铺：精力恢复速度再提升 %d%%","地板滿鋪：精力恢復速度再提升 %d%%","Sol entièrement recouvert : récupération d’énergie supplémentaire de %d %%"
+"%s → %s: +%d%% recovery when fully floored","%s → %s: +%d%% recovery when fully floored","%s → %s：铺满后精力恢复再快 %d%%","%s → %s：鋪滿後精力恢復再快 %d%%","%s → %s : sol complet, récupération +%d %%"
 "Wood Chair","Wood Chair","木椅","木椅","Chaise en bois"
 "Wood Table","Wood Table","木桌","木桌","Table en bois"
 "Dining room","Dining room","餐厅","餐廳","Salle à manger"
