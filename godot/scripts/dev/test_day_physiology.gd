@@ -64,7 +64,7 @@ func _initialize()->void:
 		c.advance_survival_health("A",0.1,false)
 		c.advance_food(0.1,["A"])
 		t+=0.1
-	ck(absf(c.health_value("A")-(100.0-50.0*8.0/3600.0))<0.01,"unchanged HP rate after earlier starvation")
+	ck(absf(c.health_value("A")-(100.0-50.0*25.0/600.0))<0.01,"starvation damage follows colony-day tuning")
 	print("PHYS_STARVATION t=",t," food=",c.food_value("A")," health=",c.health_value("A"))
 	print("UF_DAY_PHYSIOLOGY ",checks-failures,"/",checks)
 	quit(0 if failures==0 and checks==28 else 1)
