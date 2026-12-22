@@ -71,15 +71,12 @@ const TYPE_LABELS: Dictionary = {
 	"deep_driller": "Deep Driller",
 }
 
-## Fallback for a type that has no label yet: the raw id, so a data-only addition
-## is still selectable instead of showing a blank row.
+## Reuse the shared building name after menu-specific labels. Unknown IDs
+## remain visible instead of producing a blank row.
 static func label_for(type_id: String) -> String:
 	if TYPE_LABELS.has(type_id):
 		return TranslationServer.translate(str(TYPE_LABELS[type_id]))
-	var name := BuildingTypesScript.workshop_name(type_id)
-	if name != "":
-		return name
-	return type_id
+	return PlayerTextScript.building_name(type_id)
 
 
 static func category_label(category_id: String) -> String:
