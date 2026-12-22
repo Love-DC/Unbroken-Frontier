@@ -1,8 +1,8 @@
 extends Node
 
-## Visual preview only. This is not the calendar or a new simulation clock.
+## Visual projection of the colony day, not a second simulation clock.
 ## Phase 0 is late morning. Re-evaluate from the save on every time change.
-@export_range(1., 86400., 1.) var cycle_seconds := 600.0
+const Clock = preload("res://scripts/world/simulation_clock.gd")
 const WorkerLight = preload("res://assets/art/colonists/worker_light.gdshader")
 const Types = preload("res://scripts/world/building_types.gd")
 const Grid = preload("res://scripts/world/power_grid.gd")
@@ -68,7 +68,7 @@ func _process(_delta: float) -> void:
 	if seconds == _last_time:
 		return
 	_last_time = seconds
-	var phase := fposmod(seconds, cycle_seconds) / cycle_seconds
+	var phase := fposmod(seconds, Clock.SECONDS_PER_COLONY_DAY) / Clock.SECONDS_PER_COLONY_DAY
 	var angle := (phase - .12) * TAU
 	var elevation := cos(angle)
 	var daylight := smoothstep(-.43, .48, elevation)

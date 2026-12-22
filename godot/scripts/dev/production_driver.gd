@@ -1606,6 +1606,18 @@ func _run_carrier_verify() -> void:
 	if not bool(autoload.get("ok", false)):
 		_controller.call("set_simulation_paused", false)
 		return
+	# The slot can be decoded before the saved positions are walkable. Try
+	# dispatch while the placement plan is pending, then wait for settlement.
+	if _controller.call("actor_location_restore_pending"):
+		_controller.call("set_simulation_paused", false)
+		var early: int = _controller.call("debug_dispatch_now")
+		_controller.call("set_simulation_paused", true)
+		_check("carrier_no_claim_from_template", early == 0, "claims=%d" % early)
+		for frame in 600:
+			if not _controller.call("actor_location_restore_pending"):
+				break
+			await get_tree().process_frame
+	_check("carrier_placement_ready", not _controller.call("save_blocked"))
 	var expected: Dictionary = _read_report(CARRIER_REPORT_PATH + ".prepare").get("expected", {})
 	var workshop: String = str(expected.get("workshop", ""))
 	var storage: String = str(expected.get("storage", ""))

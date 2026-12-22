@@ -1,14 +1,14 @@
 class_name ResearchTree
 extends RefCounted
 
-## MVP-02C-A research tree: exactly two nodes.
+## Data-only colony research tree.
 ##
 ## The tree stays data-only. Prerequisite checks and unlock bookkeeping live in
 ## ColonyState; nothing here grants anything by itself.
 ##
-## Required seconds are prototype values (see spec §3.1) and are meant to be
-## rebalanced later. Tests override the colonist work period instead of these
-## constants so the shipped numbers are never quietly tuned for a test.
+## Required work uses the same colony-day clock as food and rest. Actual
+## research time may be longer due to travel, survival, and work priorities.
+const Clock = preload("res://scripts/world/simulation_clock.gd")
 
 const TECH_DEEP_DRILLING: String = "deep_drilling"
 const TECH_SCANNER: String = "ground_penetrating_scanner"
@@ -18,19 +18,19 @@ const SHELTERED_BENCH_FACTOR: float = 1.25
 const _NODES: Dictionary = {
 	"deep_drilling": {
 		"prereq": [],
-		"seconds": 3.0,
+		"seconds": 4.0 * Clock.SECONDS_PER_COLONY_HOUR,
 		"display": "Deep Drilling",
 	},
 	"stock_planning": {
 		"prereq": [],
-		"seconds": 6.0,
+		"seconds": 2.0 * Clock.SECONDS_PER_COLONY_HOUR,
 		"display": "Stock Planning",
 		"manual_only": true,
 		"reward": "Maintain a stock of at least four planks",
 	},
 	"ground_penetrating_scanner": {
 		"prereq": ["deep_drilling"],
-		"seconds": 4.0,
+		"seconds": 6.0 * Clock.SECONDS_PER_COLONY_HOUR,
 		"display": "Ground-penetrating Scanner",
 	},
 }

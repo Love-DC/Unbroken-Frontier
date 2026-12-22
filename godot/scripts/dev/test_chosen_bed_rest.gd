@@ -101,9 +101,10 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		await click(point(dest), MOUSE_BUTTON_RIGHT)
 		_check("full-energy actor cannot order rest", item(hud) == null)
 		hud.call("close_context_menu")
-		colony.call("advance_energy", 11200.0, [], ids, [])
+		var awake_seconds: float = (float(colony.call("energy_value", ids[0])) - 80.0) / RestConfig.DRAIN_PER_SIMULATED_SECOND
+		colony.call("advance_energy", awake_seconds, [], ids, [])
 		var before: float = colony.call("energy_value", ids[0])
-		_check("energy drained by existing simulation rate", before < 85.0 and before > 25.0)
+		_check("energy drained by existing simulation rate", is_equal_approx(before, 80.0) and before < RestConfig.REST_END_THRESHOLD and before > RestConfig.REST_START_THRESHOLD)
 		await click(point(dest), MOUSE_BUTTON_RIGHT)
 		var button := item(hud)
 		_check("real menu offers action on selected bed", button != null and button.is_visible_in_tree(),
@@ -201,9 +202,7 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		_check("first resident still occupies the requested bed before waking",
 			a.get("is_resting") and a.call("world_tile") == dest)
 		_controller.call("set_simulation_paused", false)
-		# A completed bed restores 0.0125 energy per simulated second.
-		# The 0.1 test gap needs 8 seconds (~480 frames at fixed 60 FPS).
-		# Leave two seconds of margin without changing simulation speed.
+		# Keep the bounded wait; only the real bed recovery may end the rest.
 		for frame in 600:
 			await _wait_frames(1)
 			if not bool(a.get("is_resting")):

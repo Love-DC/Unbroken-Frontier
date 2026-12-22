@@ -6,6 +6,7 @@ extends RefCounted
 ## These are GPT-recommended tuning defaults, NOT confirmed balance decisions.
 ## Item-specific nutrition comes from the same registry as item display names.
 
+const Clock = preload("res://scripts/world/simulation_clock.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 const ActiveContent = preload("res://scripts/rules/active_content.gd")
 
@@ -13,12 +14,14 @@ const INITIAL_FOOD: float = 100.0
 const MIN_FOOD: float = 0.0
 const MAX_FOOD: float = 100.0
 
-## 12.5 points per simulated hour == 12.5 / 3600 per simulated second.
-const DRAIN_PER_SIMULATED_HOUR: float = 12.5
-const DRAIN_PER_SIMULATED_SECOND: float = DRAIN_PER_SIMULATED_HOUR / 3600.0
+## Two 40-point cooked meals per colony day, not per 86,400 simulation seconds.
+const DRAIN_PER_COLONY_DAY: float = 80.0
+const DRAIN_PER_SIMULATED_SECOND: float = DRAIN_PER_COLONY_DAY / Clock.SECONDS_PER_COLONY_DAY
+const DRAIN_PER_SIMULATED_HOUR: float = 3600.0 * DRAIN_PER_SIMULATED_SECOND
 
 ## At or below this value a colonist starts looking for food.
-const SEEK_THRESHOLD: float = 25.0
+const SEEK_THRESHOLD: float = 30.0
+const WARNING_THRESHOLD: float = 15.0
 const FOOD_ITEM_ID: String = ItemTypesScript.ID_FOOD_BERRY
 const MEAL_ITEM_ID: String = ItemTypesScript.ID_FOOD_MEAL
 

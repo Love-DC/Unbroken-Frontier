@@ -1075,7 +1075,10 @@ func _check_dynamic_block() -> void:
 	if tiles.size() > 1:
 		next_tile = tiles[1] as Vector2i
 	var blocked: bool = bool(_controller.call("debug_block_tile", next_tile))
-	await _wait_frames(20)
+	# Observe this attempt before the next ordinary pass can legally retry it.
+	await _wait_until(func() -> bool:
+		var state := _nav(0)
+		return state.path_replans > 0 or not state.path_failure.is_empty(), 20)
 	var after: Dictionary = _nav(0)
 	var replanned: bool = int(after.get("path_replans", 0)) > 0
 	var stopped: bool = str(after.get("path_failure", "")) != "" and not bool(after.get("path_active", true))
@@ -1393,13 +1396,21 @@ func _check_offscreen_work() -> void:
 		"ore=%d->%d pinned=%d keys=%s after_jump=%s worker_chunk_active=%s" % [started, _remaining(ORE), pinned,
 			str(_controller.call("pinned_chunk_keys")), pins_after_jump, str(still_active)])
 	_set_priority(WORKER_A, "mining", 0)
-	var unpinned: bool = await _wait_until(func() -> bool:
-		var now: Dictionary = _controller.call("get_streamer_stats")
-		return int(now.get("pinned_chunks", -1)) == 0, 120)
-	var unloaded: bool = await _wait_until(func() -> bool: return not bool(_controller.call("chunk_active", worker_chunk)), 240)
-	_check("pin_released_after_work", unpinned and unloaded,
-		"pinned=%d worker_chunk_active=%s" % [int((_controller.call("get_streamer_stats") as Dictionary).get("pinned_chunks", -1)),
-			str(_controller.call("chunk_active", worker_chunk))])
+	# The residents still need their standing chunk. Only the job ends here.
+	await _wait_frames(2)
+	_check("offscreen_job_released", _claim("mine:3,1").is_empty()
+		and not bool(_row(WORKER_A).get("auto", false))
+		and _controller.call("chunk_active", worker_chunk), str(_row(WORKER_A)))
+	for i in _controller.call("get_colonist_count"):
+		_controller.call("teleport_colonist", i, _tile_center(CAMERA_FAR + Vector2i(i, 0)))
+	var destination := ChunkCoordsScript.world_to_chunk(CAMERA_FAR)
+	var moved := await _wait_until(func() -> bool:
+		return not bool(_controller.call("chunk_active", worker_chunk)) and bool(
+			_controller.call("chunk_active", destination)), 600)
+	var pins: Array = _controller.call("pinned_chunk_keys")
+	_check("pin_released_after_work", moved and pins == [ChunkCoordsScript.chunk_key(destination)],
+		"pins=%s old=%s destination=%s" % [str(pins), str(_controller.call("chunk_active", worker_chunk)),
+			str(_controller.call("chunk_active", destination))])
 	_controller.call("debug_reset_work_state")
 
 

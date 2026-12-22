@@ -733,11 +733,23 @@ func _decode_farm_pause_rows(value: Variant, farms: Dictionary) -> Dictionary:
 			last_error = "invalid paused farm row"
 			return {}
 		var flag: Variant = row[2] if row.size() == 3 else FARM_PAUSE_SOW
-		if typeof(flag) not in [TYPE_INT, TYPE_FLOAT] or flag not in [FARM_PAUSE_SOW, FARM_PAUSE_HARVEST, FARM_PAUSE_SOW | FARM_PAUSE_HARVEST]:
+		# JSON reads every saved number back as float; validate a finite integer
+		# at the decode boundary before comparing the legal pause masks.
+		var flag_value: int = 0
+		var flag_ok: bool = typeof(flag) == TYPE_INT
+		if typeof(flag) == TYPE_FLOAT:
+			var flag_float: float = float(flag)
+			flag_ok = is_finite(flag_float) and flag_float == floorf(flag_float) \
+				and flag_float >= -2147483648.0 and flag_float <= 2147483647.0
+			if flag_ok:
+				flag_value = int(flag_float)
+		elif flag_ok:
+			flag_value = int(flag)
+		if not flag_ok or flag_value not in [FARM_PAUSE_SOW, FARM_PAUSE_HARVEST, FARM_PAUSE_SOW | FARM_PAUSE_HARVEST]:
 			last_error = "invalid paused farm flags"
 			return {}
 		coordinates.append([row[0], row[1]])
-		masks.append(int(flag))
+		masks.append(flag_value)
 	var decoded := _decode_berry_orders({"marks": coordinates, "emergency": true})
 	if last_error != "":
 		return {}

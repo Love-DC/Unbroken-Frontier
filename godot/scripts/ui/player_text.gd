@@ -86,13 +86,13 @@ const GUIDE_STEPS: Array = [
 	{"id": "move", "action": "move", "title": "Look around and move",
 		"detail": "WASD / arrow keys pan, the wheel zooms. Right click open ground to move the selected colonist."},
 	{"id": "mine", "action": "mine", "title": "Mine visible ore",
-		"detail": "Right-click visible ore and choose Mine. Tip: right-click a mature tree to assign chopping, or a ripe berry bush to mark it for harvest."},
+		"detail": "Start with food and wood: right-click ripe berries to mark harvest and mature trees to chop. Mine visible ore or skip this step."},
 	{"id": "priority", "action": "priority", "title": "Set work priorities",
 		"detail": "0-4 sets mining priority, Shift+0-4 research. H and C toggle hauling and construction for the selected colonist."},
 	{"id": "blueprint", "action": "blueprint", "title": "Place a blueprint",
 		"detail": "Click Build or press B. Choose a building, then left-click a valid tile. The panel explains blocked spots."},
 	{"id": "build", "action": "build", "title": "Watch the materials arrive",
-		"detail": "Haulers and builders work on their own once their jobs are switched on."},
+		"detail": "Enable hauling, construction and production in Work. Store berries, then right-click the cookstove to order meals. Colonists eat and rest by themselves."},
 	{"id": "research", "action": "research", "title": "Research at a bench",
 		"detail": "With a finished bench under the cursor, press R to start the next available research."},
 ]
@@ -290,6 +290,10 @@ static func colonist_food_status(row: Dictionary) -> String:
 		# real value crosses it. This is a trigger, not a route or timing promise.
 		shown = maxi(shown, int(floor(threshold)) + 1)
 		return _t("Food %d%% · seeks food at %d%%") % [shown, int(threshold)]
+	if float(row.get("health", 0.0)) > 0.0 and state != "dead":
+		if food <= FoodConfigScript.WARNING_THRESHOLD:
+			return _t("Food %d%% · very hungry") % shown
+		shown = maxi(shown, int(FoodConfigScript.WARNING_THRESHOLD) + 1)
 	return _t("Food %d%%") % shown
 
 
@@ -399,6 +403,10 @@ static func reason_label(reason: String) -> String:
 		return _t("the site does not need it any more")
 	if text.contains("nothing to deliver"):
 		return _t("nothing in hand to deliver")
+	if reason.ends_with(" disabled"):
+		var job := reason.trim_suffix(" disabled")
+		if job in WorkSettings.KNOWN_JOBS:
+			return "%s · %s" % [job_name(job), priority_level(0)]
 	if text.contains("all jobs off"):
 		return _t("every job is turned off")
 	if text.contains("no target") or text.contains("no work available"):
@@ -524,11 +532,11 @@ static func guide_detail(index: int) -> String:
 			return _t("%s: pan; wheel: zoom. Right-click visible ground to move, or choose Explore toward here when offered.") % _camera_pan_hint()
 		3:
 			var digits: String = _digit_range_hint(0, 4)
-			return _t("%s sets mining priority; Shift+%s sets research priority. %s and %s toggle hauling and construction for the selected colonist.") % [
+			return _t("In Work: 0 is off, 1 is highest. %s mining; Shift+%s research. %s toggles hauling; %s toggles construction.") % [
 				digits, digits, _shortcut("toggle_selected_hauling", "H"),
 				_shortcut("toggle_selected_construction", "C")]
 		4:
-			return _t("Click Build or press %s. Choose a building, then left-click a valid tile. The panel explains blocked spots.") % _shortcut("open_architect", "B")
+			return _t("Click Build or press %s. For survival, start with a food bin, cookstove and beds. Left-click a valid tile.") % _shortcut("open_architect", "B")
 		6:
 			return _t("With a finished bench under the cursor, press %s to start the next available research.") % _shortcut("start_research", "R")
 	return _t(str((GUIDE_STEPS[index] as Dictionary).get("detail", "")))
@@ -604,8 +612,8 @@ static func context_hint(ctx: Dictionary) -> String:
 	if bool(ctx.get("building", false)):
 		return _t("%s demolishes the building under the cursor") % _shortcut("demolish_building", "X")
 	if bool(ctx.get("tree", false)):
-		# Chopping is automatic; never promise that RMB fells a tree.
-		return _t("Trees are felled automatically by the chopping work")
+		# This hint also appears over saplings; only mature trees offer chop orders.
+		return _t("Assign chopping from a mature tree's menu (mouse: right-click), or let workers chop automatically.")
 	if bool(ctx.get("walkable", false)):
 		return _t("Right click open ground to move the selected colonist")
 	return _t("%s build   %s save   %s help") % [_shortcut("open_architect", "B"), _shortcut("save_world", "F5"), _shortcut("toggle_controls_help", "F1")]
@@ -894,6 +902,9 @@ static func inspection_lines(target: Dictionary) -> String:
 					lines.append(_t("Sheltered bed: %d percent faster energy recovery") % int(target["bed_shelter_bonus"]))
 					if target.has("bed_floor_bonus"):
 						lines.append(_t("Fully floored room: %d percent additional energy recovery") % int(target["bed_floor_bonus"]))
+					else:
+						lines.append(_t("%s → %s: +%d%% recovery when fully floored") % [_t("Build"), building_name(Buildings.TYPE_WOOD_FLOOR),
+							roundi((RestConfig.FLOORED_SHELTERED_BED_RESTORE_MULTIPLIER - 1.0) * 100.0)])
 				elif str(target.get("type", "")) == Buildings.TYPE_WOOD_BED and bool(target.get("visible", false)):
 					# Inspection already gets the live room snapshot. No extra room scan.
 					var bed_room: Dictionary = target.get("room", {})
@@ -936,6 +947,7 @@ static func inspection_lines(target: Dictionary) -> String:
 					# Unlimited orders carry no remaining count; name the mode
 					# in the inspector without changing the compact colony summary.
 					var reserve: Dictionary = production.get("reserve", {})
+					var output_reserve: Dictionary = production.get("output_reserve", {})
 					var personal_cook := str(target.get("personal_cook", ""))
 					var personal_status := personal_meal_text(production)
 					if not personal_status.is_empty():
@@ -950,6 +962,9 @@ static func inspection_lines(target: Dictionary) -> String:
 						lines.append(_t("Production: %s") % reserve_title)
 						lines.append(reserve_order_count(reserve))
 						lines.append(_t("Counts meals in storage, carried by living colonists, and next to this stove"))
+					elif str(output_reserve.get("item", "")) == Items.ID_WOOD_PLANK:
+						lines.append(_t("Plank reserve target: %d") % int(output_reserve.get("target", 0)))
+						lines.append(_t("Production: %s") % production_state)
 					else:
 						if bool(production.get("complete", false)) and bool(production.get("enabled", false)) and int(production.get("remaining", -1)) == 0:
 							production_state = _t("Continuous order · %s") % production_state

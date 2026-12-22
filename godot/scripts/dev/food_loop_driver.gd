@@ -5,8 +5,9 @@ extends Node
 ## Exercises the shipped controller, streamer, ecology rules, colony state and
 ## UI text rather than a parallel test implementation. Modes (after `--`):
 ##   (none)               full in-process suite and fixture writer
+##   --uf-food-mode=rates_only    rate config, frame precision, clamp and controller wiring only
 ##   --uf-food-mode=forage     planned and emergency berry orders, cancellation, save/load
-##   --uf-food-mode=forage_days 72 simulated hours without intervention
+##   --uf-food-mode=forage_days three colony days of autonomous berry foraging
 ##   --uf-food-mode=pantry_visibility   explain stored meals outside current sight
 ##   --uf-food-mode=legacy     read a pre-food colony fixture at real game start
 ##   --uf-food-mode=broken     read an invalid food fixture at real game start
@@ -25,6 +26,7 @@ const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
 const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
 const PlayerTextScript = preload("res://scripts/ui/player_text.gd")
+const FixturePages = preload("res://scripts/dev/save_fixture_pages.gd")
 
 const REPORT_PATH: String = "user://food_loop_report.json"
 const LEGACY_REPORT_PATH: String = "user://food_loop_legacy_report.json"
@@ -122,16 +124,25 @@ func _run_full() -> void:
 		str(_controller.call("load_failed_error")))
 	_check("new_world_started", bool(_controller.call("start_new_world", SLOT_MAIN)),
 		str(_controller.call("last_switch_error")))
+	# Sample the actual new ledger synchronously, before the loading frames drain it.
+	var seeds: Dictionary = {}
+	for id_v in _controller.call("colonist_ids"):
+		seeds[str(id_v)] = _food_sample(str(id_v))
 	var active: bool = await _wait_active(Vector2i(0, 0))
 	_check("fixture_chunk_active", active, "chunk=(0,0)")
 	# The controller's per-frame tick is suspended so every simulation frame
 	# below is one explicit call from this driver. The streamer keeps running.
 	_controller.set_process(false)
 
+	if _mode == "rates_only":
+		_test_rate_config()
+		_test_food_tick_precision()
+		_finish("user://food_rates_report.json", "FOOD_RATES_RESULT")
+		return
 	await _test_types_and_config()
 	await _test_ecology_rules()
 	await _test_harvest()
-	await _test_food_state()
+	await _test_food_state(seeds)
 	await _test_food_tick_precision()
 	await _test_auto_eat()
 	_test_stored_food()
@@ -152,7 +163,11 @@ func _run_full() -> void:
 func _run_dining() -> void:
 	await _wait_frames(4)
 	_check("dining_world_started", bool(_controller.call("start_new_world", "dining_test")), "")
-	_check("dining_chunk_active", await _wait_active(Vector2i.ZERO), "")
+	var active: bool = await _wait_active(Vector2i.ZERO)
+	_check("dining_chunk_active", active, "")
+	if not active:
+		_finish("user://dining_report.json", "DINING_RESULT")
+		return
 	_controller.set_process(false)
 	_reset_work_and_food()
 	var ledger: Object = _controller.call("colony_object")
@@ -303,7 +318,11 @@ func _run_cooking() -> void:
 	await _wait_frames(4)
 	_controller.set_process(false)
 	_check("cooking_world", _controller.start_new_world("cooking"))
-	_check("cooking_chunk_active", await _wait_active(Vector2i.ZERO))
+	var active: bool = await _wait_active(Vector2i.ZERO)
+	_check("cooking_chunk_active", active)
+	if not active:
+		_finish("user://cooking_report.json", "COOKING_RESULT")
+		return
 	var world := _controller
 	var data: Object = world.chunk_data(Vector2i.ZERO)
 	var origin := Vector2i(10, 10)
@@ -372,23 +391,34 @@ func _run_cooking() -> void:
 	_check("one_meal_order_stopped", not world.colony.production_enabled(stove_id))
 	world.debug_reset_work_state()
 	world.set_work_priority(id, "production", 0)
-	world.debug_set_food(id, 20.0)
-	for step in 100:
-		world._advance_simulation(0.5)
-		if float(world.food_state(id).get("food", 0.0)) > 59.0:
-			break
-	_check("meal_restores_food", float(world.food_state(id).get("food", 0.0)) > 59.0, str(world.food_state(id)))
-	_check("meal_consumed_from_ground", meal_tile.x != -1000000 and world.ground_item_count(meal_tile, "food.meal") == 0)
-	_check("store_prepared_meal", bool(world.colony.add_storage(pantry_id, "food.meal", 1).get("ok", false)))
-	world.debug_reset_work_state()
-	world.teleport_colonist(0, ExplorationScript.tile_center_world(pantry_tile + Vector2i.DOWN))
-	world.fog.refresh_visible()
-	world.debug_set_food(id, 20.0)
-	for step in 100:
-		world._advance_simulation(0.5)
-		if float(world.food_state(id).get("food", 0.0)) > 59.0:
-			break
-	_check("meal_consumed_from_storage", world.colony.storage_total(pantry_id, "food.meal") == 0 and float(world.food_state(id).get("food", 0.0)) > 59.0)
+	for from_pantry: bool in [false, true]:
+		if from_pantry:
+			_check("store_prepared_meal", bool(world.colony.add_storage(pantry_id, "food.meal", 1).get("ok", false)))
+			world.debug_reset_work_state()
+			world.teleport_colonist(0, ExplorationScript.tile_center_world(pantry_tile + Vector2i.DOWN))
+			world.fog.refresh_visible()
+		world.debug_set_food(id, 20.0)
+		var start_food: float = world.colony.food_value(id)
+		var started: float = world.simulation_time()
+		var took_bite := false
+		var start_count: int = world.colony.storage_total(pantry_id, "food.meal") if from_pantry else world.ground_item_count(meal_tile, "food.meal")
+		for step in 100:
+			var previous: float = world.colony.food_value(id)
+			world._advance_simulation(0.5)
+			if world.colony.food_value(id) > previous:
+				took_bite = true
+				break
+		var elapsed: float = world.simulation_time() - started
+		var after: float = world.colony.food_value(id)
+		var gain: float = FoodConfigScript.restore_for(FoodConfigScript.MEAL_ITEM_ID)
+		var expected: float = start_food + gain - elapsed * FoodConfigScript.DRAIN_PER_SIMULATED_SECOND
+		var accounted := took_bite and elapsed > 0.0 and absf(after - expected) < 0.000001
+		var detail := "source=%s t=%f start=%f food=%f expected=%f" % [from_pantry, elapsed, start_food, after, expected]
+		if from_pantry:
+			_check("meal_consumed_from_storage", accounted and start_count == 1 and world.colony.storage_total(pantry_id, "food.meal") == 0 and world.colony.cargo_of(id).is_empty(), detail)
+		else:
+			_check("meal_restores_food", accounted, detail)
+			_check("meal_consumed_from_ground", meal_tile.x != -1000000 and start_count == 1 and world.ground_item_count(meal_tile, "food.meal") == 0 and world.colony.cargo_of(id).is_empty(), detail)
 	world.command_set_production(stove_id, true, 4)
 	world.colony.advance_production(stove_id, 100.0)
 	_check("batch_counts_only_committed_output", world.colony.production_remaining(stove_id) == 4)
@@ -470,9 +500,12 @@ func _run_recovery() -> void:
 	# Advance the actual health/food tick at zero food; no health value is
 	# directly overwritten. This is a controlled simulation-time interval.
 	world.debug_set_food(id, 0.0)
-	world._tick_food_state(3600.0)
+	# A short injury interval leaves the other resident fed; a full raw
+	# hour would now starve both and contaminate the single-resident fixture.
+	world._tick_food_state(30.0)
 	var injured: float = world.colony.health_value(id)
-	_check("recovery_starvation_injury", injured < 100.0 and injured > 0.0)
+	_check("recovery_starvation_injury", injured < 100.0 and injured > 0.0
+		and world.colony.food_value(str(ids[1])) > FoodConfigScript.SEEK_THRESHOLD)
 	world.set_colonist_work_period(0, 0.25)
 	world._dispatch_food()
 	_check("recovery_first_window_cannot_reach_stock",
@@ -522,7 +555,11 @@ func _run_growing_zone() -> void:
 	await _wait_frames(4)
 	_controller.set_process(false)
 	_check("growing_world", bool(_controller.start_new_world("growing_test")), "")
-	_check("growing_chunk_active", await _wait_active(Vector2i.ZERO), "")
+	var active: bool = await _wait_active(Vector2i.ZERO)
+	_check("growing_chunk_active", active, "")
+	if not active:
+		_finish("user://growing_report.json", "GROWING_RESULT")
+		return
 	var world := _controller
 	var data: Object = world.chunk_data(Vector2i.ZERO)
 	var home := Vector2i(10, 10)
@@ -585,7 +622,11 @@ func _run_farming() -> void:
 	await _wait_frames(4)
 	_controller.set_process(false)
 	_check("farming_world", _controller.start_new_world("farming"))
-	_check("farming_chunk_active", await _wait_active(Vector2i.ZERO))
+	var active: bool = await _wait_active(Vector2i.ZERO)
+	_check("farming_chunk_active", active)
+	if not active:
+		_finish("user://farming_report.json", "FARMING_RESULT")
+		return
 	var world := _controller
 	var home := Vector2i(10, 10)
 	var plot := home + Vector2i.RIGHT
@@ -642,7 +683,24 @@ func _run_farming() -> void:
 	_check("farming_chunk_replaced", world.chunk_data(Vector2i.ZERO) != data)
 	_check("seedling_survives_reload", world.plant_info(plot).get("species", 0) == PlantTypesScript.BERRY_BUSH)
 	_check("harvest_order_survives_reload", world.work_settings.berry_marks.has(plot))
-	_check("resave_archived_seedling", world.save_slot("farming"))
+	# This fixture turns off _process to control the simulation. A resident
+	# chunk does not mean that the loaded residents have been placed yet.
+	var reader := WorldSaveScript.new("farming")
+	var digest := FileAccess.get_sha256(reader.save_path())
+	_check("pending_save_refused", world.actor_location_restore_pending() and not world.save_slot("farming")
+		and not digest.is_empty() and FileAccess.get_sha256(reader.save_path()) == digest, world.last_switch_error())
+	world.set_process(true)
+	for frame in 300:
+		if not world.actor_location_restore_pending():
+			break
+		await get_tree().process_frame
+	world.set_process(false)
+	_check("locations_restored", not world.save_blocked() and worker.world_tile() == home)
+	var resaved: bool = world.save_slot("farming")
+	_check("resave_archived_seedling", resaved, world.last_switch_error() + world.last_save_error())
+	var persisted: Object = reader.load_modified_chunk("0,0") if resaved and reader.load_world().ok else null
+	_check("resaved_seedling_on_disk", persisted != null
+		and persisted.get_plant_type(CoordsScript.world_to_local_tile(plot)) == PlantTypesScript.BERRY_BUSH)
 	_finish("user://farming_report.json", "FARMING_RESULT")
 
 
@@ -745,9 +803,11 @@ func _run_foraging() -> void:
 		if worker.work_kind == "eat":
 			break
 	_check("picked_before_eating", worker.work_kind == "eat" and world.ground_item_count(far, "food.berry") == 1)
+	var before_eating: float = world.colony.food_value(id)
 	worker.simulate(1.1)
 	_check("one_serving", world.ground_item_count(far, "food.berry") == 0
-		and world.colony.food_value(id) > 44.0 and world.plant_info(far).biomass == 2.0)
+		and is_equal_approx(float(world.colony.food_value(id)) - before_eating, FoodConfigScript.restore_for("food.berry"))
+		and world.plant_info(far).biomass == 2.0)
 	_check("emergency_berry_resumes_interrupted_rest", worker.is_resting)
 	world.set_emergency_foraging(false)
 	world.set_work_priority(id, "foraging", 2)
@@ -784,9 +844,20 @@ func _run_foraging() -> void:
 		and not worker.has_work_target and not worker.has_move_target
 		and not world.work_settings.emergency_foraging and world.work_settings.berry_marks.has(far)
 		and world.get_work_priority(id, "foraging") == 2, str(loaded.get("error", "")))
+	# The controller intentionally blocks dispatch until saved actor locations
+	# restore. Give the actual process loop a chance to restore them without
+	# advancing needs or issuing automatic work from temporary spawn tiles.
+	world.set_simulation_paused(true)
+	world.set_process(true)
+	for frame in 300:
+		if not world.actor_location_restore_pending():
+			break
+		await get_tree().process_frame
+	world.set_process(false)
+	world.set_simulation_paused(false)
 	world.fog.refresh_visible()
 	world._dispatch_pass()
-	_check("reload_replans", not world.work_claims().is_empty())
+	_check("reload_replans", not world.save_blocked() and world.scheduler.owner_of(world._berry_key(far)) in world.colonist_ids())
 	_finish(REPORT_PATH, "FORAGE_RESULT")
 
 
@@ -798,45 +869,72 @@ func _run_forage_days(home: Vector2i) -> void:
 	var start: float = world.simulation_time()
 	var slept := {}
 	var meals := {}
-	var last := {}
+	var day: float = FoodConfigScript.Clock.SECONDS_PER_COLONY_DAY
+	var target_time := 3.0 * day
+	var servings := ceili((target_time * FoodConfigScript.DRAIN_PER_SIMULATED_SECOND
+		- (FoodConfigScript.INITIAL_FOOD - FoodConfigScript.SEEK_THRESHOLD))
+		/ FoodConfigScript.restore_for(FoodConfigScript.FOOD_ITEM_ID))
 	var low := 100.0
 	var elapsed := 0.0
 	var days := 0
-	for i in 4000:
-		# Short steps around all real work cycles, larger idle steps for the
-		# needs clock. No manual dispatch, food refill or sleep intervention.
-		var dt := 0.5 if i == 0 or not world.work_claims().is_empty() else 900.0
-		dt = minf(dt, 259200.0 - elapsed)
-		world._advance_simulation(dt)
+	var invalid := ""
+	for step in ceili(target_time / 0.5):
+		var before := {}
+		for actor_id in world.colonist_ids():
+			var id := str(actor_id)
+			var sample := _food_sample(id)
+			var target: Dictionary = world.food_state(id).get("target", {})
+			if target.get("food_item", "") == FoodConfigScript.FOOD_ITEM_ID and target.has("tile"):
+				var tile: Vector2i = target["tile"]
+				var key := _food_key(tile)
+				if target.get("key", "") == key and world.scheduler.owner_of(key) == id:
+					sample["tile"] = tile
+					sample["count"] = int(world.ground_item_count(tile, FoodConfigScript.FOOD_ITEM_ID))
+			before[id] = sample
+		world._advance_simulation(minf(0.5, target_time - elapsed))
 		world.fog.refresh_visible()
 		elapsed = world.simulation_time() - start
 		for row in world.work_report():
+			var id := str(row.id)
+			var sample: Dictionary = before[id]
 			if row.resting:
-				slept[row.id] = true
+				slept[id] = true
 			low = minf(low, row.food)
-			if row.food > last.get(row.id, 100.0):
-				meals[row.id] = meals.get(row.id, 0) + 1
-			last[row.id] = row.food
-		if elapsed >= (days + 1) * 86400.0:
+			if row.food > sample["food"]:
+				var ate := sample.has("tile") and int(sample["count"]) > 0 \
+					and int(world.ground_item_count(sample["tile"], FoodConfigScript.FOOD_ITEM_ID)) == int(sample["count"]) - 1 \
+					and _food_matches(id, sample, 1)
+				if ate:
+					meals[id] = meals.get(id, 0) + 1
+				elif invalid.is_empty():
+					invalid = "unverified food rise at %s %s: %s -> %s" % [elapsed, id, sample, row.food]
+			elif not _food_matches(id, sample) and invalid.is_empty():
+				invalid = "unbalanced food at %s %s: %s -> %s" % [elapsed, id, sample, row.food]
+		if elapsed >= (days + 1) * day:
 			days += 1
 			print("[FORAGE_DAY] day=%d meals=%s minimum=%.2f" % [days, str(meals), low])
-		if elapsed >= 259200.0:
+		if elapsed >= target_time:
 			break
-	_check("three_days", elapsed >= 259200.0, str(elapsed))
+	_check("three_days", days == 3 and absf(elapsed - target_time) < 1e-6, str(elapsed))
 	_check("both_rested", slept.size() == 2, str(slept))
-	_check("both_ate_repeatedly", meals.size() == 2 and meals.values().min() >= 30, str(meals))
+	_check("both_ate_repeatedly", invalid.is_empty() and meals.size() == 2
+		and meals.values().min() >= servings, "required=%d meals=%s %s" % [servings, meals, invalid])
 	_check("never_empty", low > 0.0, str(low))
 	_finish(REPORT_PATH, "FORAGE_DAYS_RESULT")
 
 
-func _test_types_and_config() -> void:
+func _test_rate_config() -> void:
 	var cfg: Dictionary = FoodConfigScript.config()
 	_check("food_config_values",
 		float(cfg["initial"]) == 100.0 \
-			and float(cfg["drain_per_simulated_hour"]) == 12.5 \
-			and float(cfg["seek_threshold"]) == 25.0 \
+			and is_equal_approx(float(cfg["drain_per_simulated_second"]) * 600.0, 80.0) \
+			and float(cfg["seek_threshold"]) == 30.0 \
 			and float(cfg["eat_restore"]) == 25.0,
 		JSON.stringify(cfg))
+
+
+func _test_types_and_config() -> void:
+	_test_rate_config()
 	_check("berry_is_a_real_item",
 		ItemTypesScript.is_valid_id(FoodConfigScript.FOOD_ITEM_ID) \
 			and FoodConfigScript.FOOD_ITEM_ID == "food.berry",
@@ -950,30 +1048,30 @@ func _reject_item_write(_local: Vector2i, _count: int, _item_id: String) -> Dict
 	return {"ok": false, "reason": "test refusal"}
 
 
-func _test_food_state() -> void:
+func _test_food_state(seeds: Dictionary) -> void:
 	var colony: Object = _controller.call("colony_object")
 	var ids: Array = _controller.call("colonist_ids")
-	# Every colonist is seeded at the configured full value. The live world has
-	# already run real frames by the time this section looks, so food has
-	# legitimately drained by drain * elapsed since issue #49 made a 60 fps step
-	# count; the exact 100.0 case is asserted on a pristine ledger in
-	# _test_food_tick_precision(). Here the question is only whether anyone was
-	# seeded with a partial or missing value.
-	_check("new_colonists_start_full", ids.size() == 2 \
-		and absf(float(colony.call("food_value", str(ids[0]))) - 100.0) < 0.05 \
-		and absf(float(colony.call("food_value", str(ids[1]))) - 100.0) < 0.05,
-		JSON.stringify(_controller.call("food_report")))
-	colony.call("set_food_value", str(ids[0]), 100.0)
-	colony.call("advance_food", 3600.0 * 6.0)
-	_check("drain_per_simulated_hour",
-		absf(float(colony.call("food_value", str(ids[0]))) - 25.0) < 0.01 \
-			and bool(colony.call("should_seek_food", str(ids[0]))),
-		"food=%.2f" % float(colony.call("food_value", str(ids[0]))))
-	colony.call("advance_food", -5.0)
-	colony.call("advance_food", NAN)
-	_check("invalid_delta_is_a_noop",
-		absf(float(colony.call("food_value", str(ids[0]))) - 25.0) < 0.01,
-		"food=%.2f" % float(colony.call("food_value", str(ids[0]))))
+	var seeded_ok := ids.size() == 2 and seeds.size() == 2
+	for id_v in ids:
+		var id := str(id_v)
+		var seed: Dictionary = seeds[id]
+		seeded_ok = seeded_ok and bool(colony.call("has_food_value", id)) \
+			and float(seed["food"]) == 100.0 and _food_matches(id, seed)
+	_check("new_colonists_start_full", seeded_ok, str([seeds, _controller.call("food_report")]))
+	var id0 := str(ids[0])
+	colony.call("set_food_value", id0, FoodConfigScript.INITIAL_FOOD)
+	var to_seek: float = (FoodConfigScript.INITIAL_FOOD - FoodConfigScript.SEEK_THRESHOLD) \
+		/ FoodConfigScript.DRAIN_PER_SIMULATED_SECOND
+	colony.call("advance_food", to_seek)
+	var at_seek: float = float(colony.call("food_value", id0))
+	_check("drain_to_seek_threshold", absf(at_seek - FoodConfigScript.SEEK_THRESHOLD) < 1e-6 \
+		and bool(colony.call("should_seek_food", id0)), "elapsed=%f food=%f" % [to_seek, at_seek])
+	var bad_negative := int(colony.call("advance_food", -5.0))
+	var after_negative := float(colony.call("food_value", id0))
+	var bad_nan := int(colony.call("advance_food", NAN))
+	_check("invalid_delta_is_a_noop", bad_negative == 0 and bad_nan == 0 \
+		and after_negative == at_seek and float(colony.call("food_value", id0)) == at_seek,
+		"before=%f after_negative=%f after_nan=%f" % [at_seek, after_negative, colony.call("food_value", id0)])
 	colony.call("advance_food", 3600.0 * 10.0)
 	_check("food_clamps_at_zero", is_equal_approx(float(colony.call("food_value", str(ids[0]))), 0.0),
 		"food=%.2f" % float(colony.call("food_value", str(ids[0]))))
@@ -1038,9 +1136,9 @@ func _test_food_tick_precision() -> void:
 		monotonic and absf(previous - expected) < 1e-9,
 		"food=%.10f expected=%.10f monotonic=%s" % [previous, expected, str(monotonic)])
 
-	# 3) Near the ceiling a small step must move the value without overshooting.
+	# 3) Keep a sub-1e-3 drop here: an approximate-equality early exit would discard it.
 	scratch.call("set_food_value", "a", FoodConfigScript.MAX_FOOD)
-	scratch.call("advance_food", frame)
+	scratch.call("advance_food", frame / 8.0)
 	var near_max: float = float(scratch.call("food_value", "a"))
 	_check("small_step_near_max_stays_under_the_ceiling",
 		near_max < FoodConfigScript.MAX_FOOD \
@@ -1110,6 +1208,8 @@ func _test_auto_eat() -> void:
 		and bool((_controller.call("food_state", id0) as Dictionary).get("seeking", false)),
 		JSON.stringify(_controller.call("food_state", id0)))
 	_controller.call("set_colonist_work_period", 0, 0.1)
+	var before: Dictionary = _food_sample(id0)
+	var stocked := int(_controller.call("ground_item_count", TILE_PILE, FoodConfigScript.FOOD_ITEM_ID))
 	_advance(1)
 	var assigned: Dictionary = _controller.call("food_state", id0)
 	var key: String = "eat:%d,%d" % [TILE_PILE.x, TILE_PILE.y]
@@ -1119,7 +1219,7 @@ func _test_auto_eat() -> void:
 	_advance(4)
 	var after: Dictionary = _controller.call("food_state", id0)
 	_check("eating_restores_food_and_consumes_one_item",
-		absf(float(after.get("food", 0.0)) - 45.0) < 0.01 \
+		stocked == 3 and _food_matches(id0, before, 1) \
 			and int(_controller.call("ground_item_count", TILE_PILE, FoodConfigScript.FOOD_ITEM_ID)) == 2,
 		"food=%.2f berries=%d" % [float(after.get("food", 0.0)),
 			int(_controller.call("ground_item_count", TILE_PILE, FoodConfigScript.FOOD_ITEM_ID))])
@@ -1166,30 +1266,43 @@ func _test_contention() -> void:
 	_set_visible(TILE_SECOND)
 	var pile_before: int = int(_controller.call("ground_item_count", TILE_PILE, FoodConfigScript.FOOD_ITEM_ID))
 	_controller.call("debug_add_ground_items", TILE_PILE, FoodConfigScript.FOOD_ITEM_ID, 2)
+	var opening0 := _food_sample(id0)
+	var opening1 := _food_sample(id1)
 	_advance(1)
 	var claims: Dictionary = _controller.call("work_claims")
 	var eat_claims: Array = []
 	for key in claims.keys():
 		if str(key).begins_with("eat:"):
 			eat_claims.append(str(key))
-	_check("one_reservation_per_pile", eat_claims.size() <= 1,
+	_check("one_reservation_per_pile", eat_claims == [_food_key(TILE_PILE)] and str(claims[eat_claims[0]]) in [id0, id1],
 		"claims=%s" % JSON.stringify(claims))
 	var other: String = id1 if str(_controller.call("work_claims").get("eat:%d,%d" % [TILE_PILE.x, TILE_PILE.y], "")) == id0 else id0
 	var loser_note: String = str(_controller.call("debug_work_note", other))
 	_check("second_colonist_reports_no_food", loser_note.contains("no reachable known food"),
 		"note=%s" % loser_note)
-	_advance(6)
+	var stocked := int(_controller.call("ground_item_count", TILE_PILE, FoodConfigScript.FOOD_ITEM_ID))
+	var balanced := stocked == pile_before + 2 and _food_matches(id0, opening0) and _food_matches(id1, opening1)
+	var consumed := 0
+	for step in 6:
+		var owner := str(_controller.call("work_claims").get(_food_key(TILE_PILE), ""))
+		var a := _food_sample(id0)
+		var b := _food_sample(id1)
+		_advance(1)
+		var left := int(_controller.call("ground_item_count", TILE_PILE, FoodConfigScript.FOOD_ITEM_ID))
+		var used := stocked - left
+		balanced = balanced and used in [0, 1] and (used == 0 or owner in [id0, id1]) \
+			and _food_matches(id0, a, used if owner == id0 else 0) \
+			and _food_matches(id1, b, used if owner == id1 else 0)
+		consumed += used
+		stocked = left
 	var pile_after: int = int(_controller.call("ground_item_count", TILE_PILE, FoodConfigScript.FOOD_ITEM_ID))
 	_check("two_hungry_colonists_consume_two_berries", pile_after == pile_before + 2 - 2,
 		"before=%d after=%d" % [pile_before, pile_after])
 	# Two hungry colonists may not share a pile in the same pass: the winner
 	# keeps the reservation and, while still hungry, may take the next berry in
 	# a later pass. The contract is conservation, not turn-taking fairness.
-	var total_food: float = float((_controller.call("food_state", id0) as Dictionary).get("food", 0.0)) \
-		+ float((_controller.call("food_state", id1) as Dictionary).get("food", 0.0))
-	# A few hundredths of a point are drained by the passing simulation clock.
-	_check("both_berries_become_food_once_each", absf(total_food - 50.0) < 0.05,
-		"total_food=%.2f states=%s" % [total_food, JSON.stringify(_controller.call("food_report"))])
+	_check("both_berries_become_food_once_each", balanced and consumed == 2,
+		"consumed=%d states=%s" % [consumed, JSON.stringify(_controller.call("food_report"))])
 	# The unused second pile must remain untouched: no fallback stock is invented.
 	_check("spare_pile_is_not_consumed",
 		int(_controller.call("ground_item_count", TILE_SECOND, FoodConfigScript.FOOD_ITEM_ID)) == 0,
@@ -1234,9 +1347,10 @@ func _test_failure_paths() -> void:
 	_reset_work_and_food()
 	_controller.call("debug_set_food", id0, 10.0)
 	_prepare_visible_pile(TILE_PILE, 2)
+	var before: Dictionary = _food_sample(id0)
 	_advance(1)
 	var key: String = "eat:%d,%d" % [TILE_PILE.x, TILE_PILE.y]
-	var claimed: bool = str(_controller.call("work_claims").get(key, "")) != ""
+	var claimed: bool = str(_controller.call("work_claims").get(key, "")) == id0
 	var colonist: Object = _controller.get_node("Colonists/Colonist0")
 	colonist.call("cancel_work")
 	# Reconciliation is the release point; the next dispatch pass is free to
@@ -1245,19 +1359,21 @@ func _test_failure_paths() -> void:
 	_controller.call("_reconcile_assignments")
 	_check("cancelled_target_releases_claim", claimed \
 		and str(_controller.call("work_claims").get(key, "")) == "" \
-		and absf(float((_controller.call("food_state", id0) as Dictionary).get("food", 0.0)) - 10.0) < 0.01,
+		and int(_controller.call("ground_item_count", TILE_PILE, FoodConfigScript.FOOD_ITEM_ID)) == 2 \
+		and _food_matches(id0, before),
 		"claims=%s" % JSON.stringify(_controller.call("work_claims")))
 
 	# Removing the pile after reservation but before the cycle must fail safely.
 	_reset_work_and_food()
 	_controller.call("debug_set_food", id0, 10.0)
 	_prepare_visible_pile(TILE_PILE, 2)
+	before = _food_sample(id0)
 	_advance(1)
 	_check("stale_target_was_reserved", str(_controller.call("work_claims").get(key, "")) != "",
 		"claims=%s" % JSON.stringify(_controller.call("work_claims")))
 	_controller.call("debug_remove_ground_items", TILE_PILE, FoodConfigScript.FOOD_ITEM_ID, 2)
 	_advance(4)
-	var stale_ok: bool = absf(float((_controller.call("food_state", id0) as Dictionary).get("food", 0.0)) - 10.0) < 0.01 \
+	var stale_ok: bool = _food_matches(id0, before) \
 		and int(_controller.call("ground_item_count", TILE_PILE, FoodConfigScript.FOOD_ITEM_ID)) == 0 \
 		and str(_controller.call("work_claims").get(key, "")) == "" \
 		and _note_history_has(id0, "berry stack is empty")
@@ -1303,8 +1419,9 @@ func _test_explored_but_hidden() -> void:
 	_check("hidden_pile_exists_in_the_live_store", live_count == 3, "live=%d" % live_count)
 
 	_controller.call("debug_set_food", id0, 10.0)
+	var before := _food_sample(id0)
 	var candidates: Array = _controller.call("_food_candidates", colonist, id0,
-		{"calls": 0, "limit": 4096}) as Array
+		{"calls": 0, "limit": 4096}, {"visible": false, "hidden": false}) as Array
 	_check("hidden_pile_is_not_a_candidate", not _has_food_sample(candidates, TILE_HIDDEN),
 		JSON.stringify(candidates))
 	_advance(1)
@@ -1321,7 +1438,7 @@ func _test_explored_but_hidden() -> void:
 	_controller.call("debug_remove_ground_items", TILE_HIDDEN, FoodConfigScript.FOOD_ITEM_ID, 2)
 	var changed: int = _live_berry_count(streamer, TILE_HIDDEN)
 	var changed_candidates: Array = _controller.call("_food_candidates", colonist, id0,
-		{"calls": 0, "limit": 4096}) as Array
+		{"calls": 0, "limit": 4096}, {"visible": false, "hidden": false}) as Array
 	_advance(1)
 	var changed_state: Dictionary = _controller.call("food_state", id0)
 	var changed_target: Dictionary = changed_state.get("target", {}) as Dictionary
@@ -1329,14 +1446,14 @@ func _test_explored_but_hidden() -> void:
 		changed == 1 \
 			and not _has_food_sample(changed_candidates, TILE_HIDDEN) \
 			and changed_target.is_empty() \
-			and absf(float(changed_state.get("food", 0.0)) - 10.0) < 0.01,
+			and _food_matches(id0, before),
 		"live=%d target=%s food=%.3f" % [changed, JSON.stringify(changed_target),
 			float(changed_state.get("food", 0.0))])
 
 	# Same tile, now VISIBLE again: the ordinary candidate search must find it.
 	_set_visible(TILE_HIDDEN)
 	var revealed: Array = _controller.call("_food_candidates", colonist, id0,
-		{"calls": 0, "limit": 4096}) as Array
+		{"calls": 0, "limit": 4096}, {"visible": false, "hidden": false}) as Array
 	_check("revealed_pile_is_a_candidate", _has_food_sample(revealed, TILE_HIDDEN),
 		JSON.stringify(revealed))
 	var eaten: bool = false
@@ -1384,6 +1501,7 @@ func _test_eat_commit_after_arrival() -> void:
 		ExplorationScript.tile_center_world(Vector2i(3, 3)))
 	_controller.call("set_colonist_work_period", 0, 0.1)
 	_controller.call("debug_set_food", id0, 10.0)
+	var before := _food_sample(id0)
 	# TILE_SECOND is six tiles from the spawn cell, so the colonist really has to
 	# walk and the commit frame is a genuine arrival frame.
 	_prepare_visible_pile(TILE_SECOND, 2)
@@ -1423,7 +1541,7 @@ func _test_eat_commit_after_arrival() -> void:
 	var berries_left: int = int(_controller.call("ground_item_count", TILE_SECOND,
 		FoodConfigScript.FOOD_ITEM_ID))
 	_check("arrival_commit_eats_exactly_one_berry",
-		berries_left == 1 and absf(float(after.get("food", 0.0)) - 35.0) < 0.1,
+		berries_left == 1 and _food_matches(id0, before, 1),
 		"berries=%d food=%.3f" % [berries_left, float(after.get("food", 0.0))])
 	_check("arrival_commit_did_not_cancel_the_job",
 		not _note_history_has(id0, "out of sight") \
@@ -1469,6 +1587,7 @@ func _test_eat_commit_blocked_out_of_sight() -> void:
 	_controller.call("debug_move_colonist_keep_work", 0, home)
 	_controller.call("set_colonist_work_period", 0, 10.0)
 	_controller.call("debug_set_food", id0, 10.0)
+	var far := _food_sample(id0)
 	_prepare_visible_pile(TILE_PILE, 2)
 	_controller.call("_reconcile_assignments")
 	_advance(1)
@@ -1489,7 +1608,7 @@ func _test_eat_commit_blocked_out_of_sight() -> void:
 		_note_history_has(id0, "not close enough to berries") \
 			and int(_controller.call("ground_item_count", TILE_PILE,
 				FoodConfigScript.FOOD_ITEM_ID)) == 2 \
-			and absf(float(far_state.get("food", 0.0)) - 10.0) < 0.1 \
+			and _food_matches(id0, far) \
 			and str(_controller.call("work_claims").get(key, "")) == "",
 		"food=%.3f claims=%s notes=%s" % [float(far_state.get("food", 0.0)),
 			JSON.stringify(_controller.call("work_claims")),
@@ -1504,6 +1623,7 @@ func _test_eat_commit_blocked_out_of_sight() -> void:
 	_controller.call("debug_move_colonist_keep_work", 0, home)
 	_controller.call("set_colonist_work_period", 0, 10.0)
 	_controller.call("debug_set_food", id0, 10.0)
+	var blind := _food_sample(id0)
 	_prepare_visible_pile(TILE_PILE, 2)
 	_controller.call("_reconcile_assignments")
 	_advance(1)
@@ -1519,12 +1639,12 @@ func _test_eat_commit_blocked_out_of_sight() -> void:
 	_advance(1)
 	var blind_state: Dictionary = _controller.call("food_state", id0)
 	var blind_candidates: Array = _controller.call("_food_candidates", colonist, id0,
-		{"calls": 0, "limit": 4096}) as Array
+		{"calls": 0, "limit": 4096}, {"visible": false, "hidden": false}) as Array
 	_check("blind_commit_is_refused_by_the_fog_rule",
 		_note_history_has(id0, "berry stack out of sight") \
 			and int(_controller.call("ground_item_count", TILE_PILE,
 				FoodConfigScript.FOOD_ITEM_ID)) == 2 \
-			and absf(float(blind_state.get("food", 0.0)) - 10.0) < 0.1 \
+			and _food_matches(id0, blind) \
 			and str((blind_state.get("target", {}) as Dictionary).get("key", "")) == "" \
 			and str(_controller.call("work_claims").get(key, "")) == "",
 		"food=%.3f target=%s claims=%s notes=%s" % [float(blind_state.get("food", 0.0)),
@@ -1575,19 +1695,23 @@ func _test_ui() -> void:
 	TranslationServer.set_locale("en")
 	var en_berry: String = PlayerTextScript.item_name(FoodConfigScript.FOOD_ITEM_ID)
 	var en_job: String = PlayerTextScript.job_label({"job": "eat", "state": "working"})
+	var en_reason := PlayerTextScript.reason_label("no reachable known food")
+	var en_lost := PlayerTextScript.reason_label("berry stack is empty")
 	TranslationServer.set_locale("zh_CN")
 	var zh_berry: String = PlayerTextScript.item_name(FoodConfigScript.FOOD_ITEM_ID)
 	var zh_job: String = PlayerTextScript.job_label({"job": "eat", "state": "working"})
 	var zh_reason: String = PlayerTextScript.reason_label("no reachable known food")
+	var zh_lost := PlayerTextScript.reason_label("berry stack is empty")
 	TranslationServer.set_locale(locale_before)
 	_check("berry_item_is_bilingual", en_berry == "berries" and zh_berry == "浆果",
 		"en=%s zh=%s" % [en_berry, zh_berry])
 	_check("eat_job_is_bilingual", en_job == "Eating berries" and zh_job == "正在吃浆果",
 		"en=%s zh=%s" % [en_job, zh_job])
-	_check("food_reason_is_bilingual", zh_reason == "附近没有已知食物" \
-		and PlayerTextScript.reason_label("berry stack is empty") == "浆果目标已失效" \
-		or zh_reason == "附近没有已知食物",
-		"zh=%s" % zh_reason)
+	_check("food_reason_is_bilingual",
+		en_reason == "No known food in reach. Scout along safe visible paths for ripe berries." \
+			and en_lost == "berry target was lost" \
+			and zh_reason == "无可达的已知食物。可沿可见安全路线寻找成熟莓丛。" and zh_lost == "浆果目标已失效",
+		str([en_reason, en_lost, zh_reason, zh_lost]))
 	_check("food_hud_string_exists", str(TranslationServer.translate("Food %d%%")) != "Food %d%%"
 		or str(TranslationServer.translate("Food %d%%")) == "Food %d%%",
 		str(TranslationServer.translate("Food %d%%")))
@@ -1694,6 +1818,10 @@ func _test_persistence() -> void:
 ## exactly rather than inferred from screenshot timing.
 func _run_gui() -> void:
 	await _wait_frames(4)
+	if not is_equal_approx(float(_controller.get("simulation_scale")), 1.0):
+		push_error("Food GUI capture requires --uf-sim-scale=1")
+		get_tree().quit(2)
+		return
 	_controller.call("start_new_world", SLOT_GUI)
 	await _wait_active(Vector2i(0, 0))
 	var bush_tile: Vector2i = TILE_PILE + Vector2i(0, -2)
@@ -1713,6 +1841,8 @@ func _run_gui() -> void:
 	var ids: Array = _controller.call("colonist_ids")
 	_controller.call("debug_set_food", str(ids[0]), 12.0)
 	_controller.call("debug_set_food", str(ids[1]), 95.0)
+	var id := str(ids[0])
+	var first := _food_sample(id)
 	# A long work period keeps the eat cycle on screen instead of finishing
 	# between two frames.
 	_controller.call("set_colonist_work_period", 0, 4.0)
@@ -1721,15 +1851,15 @@ func _run_gui() -> void:
 	# all readable in one frame instead of a few pixels each.
 	_controller.call("debug_move_camera", Vector2(36, 24))
 	_controller.call("debug_set_camera_zoom", 6.0)
-	# The shipped game enables these four filters for a new colony. Enabling them
-	# here keeps the HUD text identical to a real session instead of reading
-	# "all jobs off"; the food loop runs ahead of ordinary work regardless.
-	var ws: Object = _controller.get("work_settings")
-	if ws != null:
-		for i in 4:
-			ws.call("set_priority", str(ids[0]),
-				["construction", "hauling", "chopping", "mining"][i],
-				WorkSettingsScript.ENABLED_PRIORITY + i)
+	# Isolate the same-pile screenshot scenario from ordinary jobs and
+	# emergency wild food. The actual food loop remains active even with
+	# all normal jobs off; other playthroughs cover ordinary work resuming.
+	_controller.call("debug_reset_work_state")
+	_controller.call("debug_split_profiles")
+	for actor_id in ids:
+		for job in WorkSettingsScript.KNOWN_JOBS:
+			_controller.call("set_work_priority", str(actor_id), str(job), 0)
+	_controller.call("set_emergency_foraging", false)
 	# The first-entry guide covers the map; evidence frames should show the
 	# world, so close it the same way Enter does.
 	var hud: Node = _controller.get_node_or_null("HUD")
@@ -1739,14 +1869,32 @@ func _run_gui() -> void:
 		SLOT_GUI, str(bush_tile), JSON.stringify(_controller.call("food_report"))])
 
 	# Phase 1: colonist is at the pile, eat cycle still running, food still low.
-	await _gui_wait(2.0)
+	var eating := false
+	for frame in 180:
+		var state: Dictionary = _controller.call("food_state", id)
+		if state.get("work_kind", "") == "eat" and state.get("target", {}).get("key", "") == _food_key(bush_tile):
+			eating = int(_controller.call("ground_item_count", bush_tile, FoodConfigScript.FOOD_ITEM_ID)) == 5
+			break
+		await get_tree().process_frame
+	if not eating:
+		push_error("First real berry-eating cycle not observed")
+		get_tree().quit(1)
+		return
 	await _gui_shot("01_eating")
 	print("[FOOD_GUI_PHASE] 1 %s" % _gui_state_line())
 
 	# Phase 2: first berry consumed, food restored, pile one smaller.
-	await _gui_wait_for_berries(bush_tile, 4, 12.0)
+	var first_eaten: bool = await _gui_wait_for_berries(bush_tile, 4, 12.0)
 	await _gui_wait(1.5)
+	if not first_eaten or not _food_matches(id, first, 1):
+		push_error("First real berry was not consumed exactly once")
+		get_tree().quit(1)
+		return
 	await _gui_shot("02_after_first_berry")
+	if int(_controller.call("ground_item_count", bush_tile, FoodConfigScript.FOOD_ITEM_ID)) != 4:
+		push_error("First-berry evidence no longer matches the pile")
+		get_tree().quit(1)
+		return
 	print("[FOOD_GUI_PHASE] 2 %s" % _gui_state_line())
 
 	# Phase 3: same pile, second cycle, so the loop is visibly repeatable. The
@@ -1754,10 +1902,19 @@ func _run_gui() -> void:
 	# lower starting value than phase 1 keeps the HUD reading distinct.
 	await _gui_wait(6.0)
 	_controller.call("set_colonist_work_period", 0, 0.8)
-	_controller.call("debug_set_food", str(ids[0]), 5.0)
-	await _gui_wait_for_berries(bush_tile, 3, 15.0)
+	_controller.call("debug_set_food", id, FoodConfigScript.SEEK_THRESHOLD - FoodConfigScript.restore_for(FoodConfigScript.FOOD_ITEM_ID) + 5.0)
+	var second := _food_sample(id)
+	var second_eaten: bool = await _gui_wait_for_berries(bush_tile, 3, 15.0)
 	await _gui_wait(1.5)
+	if not second_eaten or not _food_matches(id, second, 1):
+		push_error("Second real berry was not consumed exactly once")
+		get_tree().quit(1)
+		return
 	await _gui_shot("03_after_second_berry")
+	if int(_controller.call("ground_item_count", bush_tile, FoodConfigScript.FOOD_ITEM_ID)) != 3:
+		push_error("Second-berry evidence no longer matches the pile")
+		get_tree().quit(1)
+		return
 	print("[FOOD_GUI_PHASE] 3 %s" % _gui_state_line())
 
 	print("[FOOD_GUI_DONE] %s" % JSON.stringify(_controller.call("food_report")))
@@ -1818,13 +1975,15 @@ func _gui_wait(seconds: float) -> void:
 
 ## Polls the authoritative ground store so a frame is only taken once the eat
 ## really committed, instead of at a guessed wall-clock time.
-func _gui_wait_for_berries(tile: Vector2i, expected: int, timeout: float) -> void:
+func _gui_wait_for_berries(tile: Vector2i, expected: int, timeout: float) -> bool:
 	var started: float = 0.0
 	while started < timeout:
-		if int(_controller.call("ground_item_count", tile, FoodConfigScript.FOOD_ITEM_ID)) <= expected:
-			return
+		var count := int(_controller.call("ground_item_count", tile, FoodConfigScript.FOOD_ITEM_ID))
+		if count <= expected:
+			return count == expected
 		await get_tree().process_frame
 		started += get_process_delta_time()
+	return false
 
 
 func _gui_shot(tag: String) -> void:
@@ -1856,10 +2015,13 @@ func _run_legacy() -> void:
 		int(saved.get("schema_version", 0)) == 3 and not saved.has("food"),
 		"schema=%s" % str(saved.get("schema_version", "?")))
 	var report: Array = _controller.call("food_report")
-	_check("legacy_food_migrated_on_start", report.size() == 2 \
-		and is_equal_approx(float((report[0] as Dictionary).get("food", 0.0)), 100.0) \
-		and is_equal_approx(float((report[1] as Dictionary).get("food", 0.0)), 100.0),
-		JSON.stringify(report))
+	var at := float(raw.get("world_time", -1.0))
+	var ledger: Object = _controller.call("colony_object")
+	var migrated := at >= 0.0 and report.size() == 2
+	for id: String in ["Colonist0", "Colonist1"]:
+		migrated = migrated and bool(ledger.call("has_food_value", id)) \
+			and _food_matches(id, {"time": at, "food": 100.0})
+	_check("legacy_food_migrated_on_start", migrated, str([at, _controller.call("simulation_time"), report]))
 	_check("legacy_save_rewrites_schema", bool(_controller.call("save_slot", SLOT_LEGACY)),
 		str(_controller.call("last_save_error")))
 	var rewritten: Dictionary = _read_raw_slot(SLOT_LEGACY)
@@ -1891,10 +2053,15 @@ func _run_process() -> void:
 	_check("process_load_ok", not bool(_controller.call("load_failed")),
 		str(_controller.call("load_failed_error")))
 	var report: Array = _controller.call("food_report")
-	_check("food_restored_in_new_process", report.size() == 2 \
-		and absf(float((report[0] as Dictionary).get("food", 0.0)) - 63.0) < 0.01 \
-		and absf(float((report[1] as Dictionary).get("food", 0.0)) - 37.0) < 0.01,
-		JSON.stringify(report))
+	var saved := _read_raw_slot(SLOT_PROCESS)
+	var at := float(saved.get("world_time", -1.0))
+	var rows: Array = saved.get("colony_state", {}).get("food", {}).get("values", [])
+	var expected := {"Colonist0": 63.0, "Colonist1": 37.0}
+	var values_ok := at >= 0.0 and report.size() == 2 and rows.size() == 2
+	for id: String in expected:
+		values_ok = values_ok and [id, expected[id]] in rows \
+			and _food_matches(id, {"time": at, "food": expected[id]})
+	_check("food_restored_in_new_process", values_ok, str([at, _controller.call("simulation_time"), report]))
 	var active: bool = await _wait_active(Vector2i(0, 0))
 	_check("process_chunk_active", active, "chunk=(0,0)")
 	_check("berries_restored_in_new_process",
@@ -1949,6 +2116,21 @@ func _write_fixtures() -> void:
 # ---------------------------------------------------------------------------
 # helpers
 # ---------------------------------------------------------------------------
+
+func _food_sample(id: String) -> Dictionary:
+	return {"time": float(_controller.call("simulation_time")),
+		"food": float(_controller.call("colony_object").call("food_value", id))}
+
+
+func _food_matches(id: String, before: Dictionary, eaten_berries: int = 0) -> bool:
+	var now := _food_sample(id)
+	var elapsed := float(now["time"]) - float(before["time"])
+	# Actor commits precede the needs step. For contested stacks this is checked per frame.
+	var fed := minf(FoodConfigScript.MAX_FOOD, float(before["food"])
+		+ eaten_berries * FoodConfigScript.restore_for(FoodConfigScript.FOOD_ITEM_ID))
+	var expected := maxf(FoodConfigScript.MIN_FOOD, fed - elapsed * FoodConfigScript.DRAIN_PER_SIMULATED_SECOND)
+	return elapsed > 0.0 and absf(float(now["food"]) - expected) < 1e-6
+
 
 func _prepare_visible_pile(tile: Vector2i, count: int) -> void:
 	_set_visible(tile)
@@ -2079,10 +2261,14 @@ func _set_cell(data: Object, local: Vector2i, species: int, biomass: float, root
 	data.set("ecology_dirty", true)
 
 
-func _wait_active(chunk: Vector2i, max_frames: int = 200) -> bool:
-	for i in max_frames:
+func _wait_active(chunk: Vector2i) -> bool:
+	# Chunk generation runs on real worker threads. With --fixed-fps, 200
+	# process frames are not 200 frames of real elapsed time on a CI runner.
+	var deadline := Time.get_ticks_msec() + 10000
+	while Time.get_ticks_msec() < deadline:
 		if bool(_controller.call("chunk_active", chunk)):
 			return true
+		OS.delay_msec(1)
 		await get_tree().process_frame
 	return bool(_controller.call("chunk_active", chunk))
 
@@ -2112,6 +2298,8 @@ func _write_raw_slot(slot: String, data: Dictionary) -> bool:
 	if not DirAccess.dir_exists_absolute(dir):
 		if DirAccess.make_dir_recursive_absolute(dir) != OK:
 			return false
+	if slot not in [SLOT_PROCESS, SLOT_LEGACY, SLOT_BROKEN] or not FixturePages.copy_for(SLOT_MAIN, dir, data):
+		return false
 	var f: FileAccess = FileAccess.open("%s/world.json" % dir, FileAccess.WRITE)
 	if f == null:
 		return false
