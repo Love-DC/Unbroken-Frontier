@@ -57,6 +57,8 @@ const MAX_TILE_OPERATIONS_PER_FRAME: int = 1024
 var _active: Dictionary = {}
 var _cached: Dictionary = {}
 var _cache_order: Array[String] = []
+var _cache_retry_index := 0
+var _cache_refused_frame := -1
 var _pending: Dictionary = {}
 # Main-thread index; count all outstanding tasks, including previous epochs.
 var _pending_by_key: Dictionary = {}
@@ -426,7 +428,15 @@ func _process(_delta: float) -> void:
 	_record_ore_view_ops()
 	_record_plant_view_ops()
 	var center: Vector2i = _camera_chunk()
-	_update_ranges(center)
+	# A refused erase still owns its data at the FIFO head. Do not grow the
+	# queue while it waits. A camera return or a new pin may reclaim that op.
+	if not _ops.is_empty() and bool(_ops[0].get("cache_blocked", false)):
+		var coord: Vector2i = _ops[0].coord
+		var key: String = _ops[0].key
+		if _pinned.has(key) or _in_radius(coord, center, LOAD_RADIUS):
+			_ensure_chunk(coord, key)
+	else:
+		_update_ranges(center)
 	_poll_one_completed()
 	_drain_one_op()
 	# Apply/erase and mining can also write the overlay during this call.
@@ -644,8 +654,9 @@ func _cache_obsolete_generated_apply(op: Dictionary) -> bool:
 		return false
 	# It was never active/painted, so an erase is not needed. A later return
 	# uses existing _ensure_chunk -> _take_cached -> FIFO and paints once.
-	_cache_chunk(key, data)
-	_outdated_generated_cached += 1
+	# A pure, obsolete worker result has no edits: discard it if cache is full.
+	if _cache_chunk(key, data):
+		_outdated_generated_cached += 1
 	return true
 
 
@@ -678,11 +689,13 @@ func _drain_one_op() -> void:
 	if kind == "erase":
 		var state: Dictionary = op.get("state", {})
 		var used: int = 0
-		if _view != null and _view.has_method("erase_chunk_partial"):
+		if not op.get("cache_blocked", false) and _view != null and _view.has_method("erase_chunk_partial"):
 			used = int(_view.call("erase_chunk_partial", state, remaining))
 		_tile_ops_last_frame += used
 		if _view == null or int(state.get("next", 0)) >= int(state.get("total", 0)):
-			_finish_erase(op)
+			if not _finish_erase(op):
+				op["cache_blocked"] = true
+				return
 			_ops.remove_at(0)
 			_queued_keys.erase(key)
 		return
@@ -691,11 +704,13 @@ func _drain_one_op() -> void:
 	_queued_keys.erase(key)
 
 
-func _finish_erase(op: Dictionary) -> void:
+func _finish_erase(op: Dictionary) -> bool:
 	var key: String = str(op.get("key", ""))
 	var data: Object = op.get("data", null)
 	if data == null:
-		return
+		return true
+	if not _cache_chunk(key, data):
+		return false
 	if _disk_provider != null and _is_dirty(data) and _disk_provider.has_method("save_modified_chunk"):
 		_disk_provider.call("save_modified_chunk", data)
 	if _ore_view != null and _ore_view.has_method("erase_chunk"):
@@ -706,8 +721,8 @@ func _finish_erase(op: Dictionary) -> void:
 		_tree_view.call("erase_chunk", data)
 	if _fauna_view != null and _fauna_view.has_method("erase_chunk"):
 		_fauna_view.call("erase_chunk", data)
-	_cache_chunk(key, data)
 	_unloaded_count += 1
+	return true
 
 
 func _apply_chunk(data: Object, c: Vector2i, key: String) -> void:
@@ -737,29 +752,54 @@ func _apply_chunk(data: Object, c: Vector2i, key: String) -> void:
 		_fauna_view.call("apply_chunk", data)
 
 
-func _cache_chunk(key: String, data: Object) -> void:
-	if not _cached.has(key):
-		_cache_order.append(key)
-	_cached[key] = data
-	while _cache_order.size() > CACHE_LIMIT:
-		var old: String = _cache_order.pop_front()
-		var evicted: Object = _cached.get(old, null)
-		_cached.erase(old)
-		# Last reference about to be dropped: a modified chunk must be handed to
-		# the save session first, otherwise the eviction silently loses the edits.
-		if evicted != null:
-			if not _is_dirty(evicted):
-				_evicted_unmodified += 1
-			elif _disk_provider != null and _disk_provider.has_method("save_modified_chunk"):
-				_disk_provider.call("save_modified_chunk", evicted)
-				if evicted.modified:
-					_evicted_modified_staged += 1
-				else:
-					_evicted_ecology_staged += 1
+## Acquire a slot before publishing a new mutable owner. At most one refused
+## provider call per frame; rotate the candidate so one bad chunk cannot pin
+## other stageable ones. Clean alternatives need no provider or disk work.
+func _make_cache_room(keep_center: Variant = null) -> bool:
+	var n := _cache_order.size()
+	if n < CACHE_LIMIT:
+		return true
+	var start := _cache_retry_index % n
+	var frame := Engine.get_process_frames()
+	for offset: int in n:
+		var i: int = (start + offset) % n
+		var old: String = _cache_order[i]
+		var victim: Object = _cached[old]
+		# Preserve the ordinary LRU exactly; protect this neighbourhood only on
+		# a refused handoff's alternative-victim path.
+		if (_cache_refused_frame == frame or start != 0) and keep_center is Vector2i \
+				and _in_radius(victim.coord, keep_center, 1):
+			continue
+		if _is_dirty(victim):
+			if _cache_refused_frame == frame:
+				continue
+			if _disk_provider == null or not _disk_provider.has_method("save_modified_chunk") \
+					or not bool(_disk_provider.call("save_modified_chunk", victim)):
+				_cache_refused_frame = frame
+				_cache_retry_index = (i + 1) % n
+				continue
+			if victim.modified:
+				_evicted_modified_staged += 1
 			else:
-				# No session bound (e.g. a scene without save wiring): nothing can
-				# receive the data, so record it instead of pretending it was clean.
-				_evicted_modified_unstaged += 1
+				_evicted_ecology_staged += 1
+		else:
+			_evicted_unmodified += 1
+		_cache_order.remove_at(i)
+		_cached.erase(old)
+		_cache_retry_index = 0
+		return true
+	return false
+
+
+func _cache_chunk(key: String, data: Object) -> bool:
+	if _cached.has(key):
+		return is_same(_cached[key], data)
+	if not _make_cache_room():
+		return false
+	_cache_order.append(key)
+	_cached[key] = data
+	return true
+
 
 func _take_cached(key: String) -> Object:
 	var data: Object = _cached[key]
@@ -1968,19 +2008,20 @@ func _streamed_ecology_owner(key: String) -> Object:
 
 ## Current saved chunk state for ecology checkpoints. Unloaded modified data is
 ## held in the ordinary bounded cache, so a checkpoint is not transient.
-func _plant_history_source_for(coord: Vector2i) -> Object:
+func _plant_history_source_for(coord: Vector2i, keep_center: Variant = null) -> Object:
 	if not _allows_chunk(coord):
 		return null
 	var key: String = CoordsScript.chunk_key(coord)
 	var data_v: Variant = _streamed_ecology_owner(key)
-	if data_v == null and _disk_provider != null \
-			and _disk_provider.has_method("has_modified_chunk") \
+	if data_v != null:
+		return data_v as Object
+	if not _make_cache_room(keep_center):
+		return null
+	if _disk_provider != null and _disk_provider.has_method("has_modified_chunk") \
 			and bool(_disk_provider.call("has_modified_chunk", key)):
 		data_v = _disk_provider.call("load_modified_chunk", key)
 		if data_v != null:
-			_cache_chunk(key, data_v as Object)
-	if data_v != null:
-		return data_v as Object
+			return data_v as Object if _cache_chunk(key, data_v as Object) else null
 	var generated := _get_ecology_baseline(key, coord)
 	var baseline: Object = ChunkDataScript.new(coord)
 	baseline.tiles = (generated.tiles as PackedByteArray).duplicate()
@@ -1997,8 +2038,7 @@ func _plant_history_source_for(coord: Vector2i) -> Object:
 	baseline.tree_roots = (generated.tree_roots as PackedByteArray).duplicate()
 	baseline.tree_updated = (generated.tree_updated as PackedFloat32Array).duplicate()
 	GeneratorScript.fill_surface_ore(baseline, CoordsScript.SEED)
-	_cache_chunk(key, baseline)
-	return baseline
+	return baseline if _cache_chunk(key, baseline) else null
 
 
 func _prepare_ecology_history(data: Object, target_cursor: float,
@@ -2028,8 +2068,11 @@ func _prepare_ecology_history(data: Object, target_cursor: float,
 	_ecology_history = view
 	return view
 
+enum FaunaHistory { NOT_REQUIRED, REQUIRED, OWNER_UNAVAILABLE }
+
+
 func _fauna_chunk_needs_history(data: Object, first_fauna_slice: float,
-		last_fauna_slice: float) -> bool:
+		last_fauna_slice: float) -> int:
 	# Plant and fauna have independent round-robin cursors. Include disk-backed
 	# neighbours as well as resident chunks so an unloaded saved projection can
 	# never be mistaken for a fresh generated baseline.
@@ -2038,23 +2081,25 @@ func _fauna_chunk_needs_history(data: Object, first_fauna_slice: float,
 	for dy in range(-1, 2):
 		for dx in range(-1, 2):
 			var coord: Vector2i = data.coord + Vector2i(dx, dy)
-			var candidate: Object = _plant_history_source_for(coord)
-			if candidate == null:
+			if not _allows_chunk(coord):
 				continue
+			var candidate: Object = _plant_history_source_for(coord, data.coord)
+			if candidate == null:
+				return FaunaHistory.OWNER_UNAVAILABLE
 			if candidate.has_method("has_unapplied_plant_history_events") \
 					and bool(candidate.call("has_unapplied_plant_history_events")):
-				return true
+				return FaunaHistory.REQUIRED
 			if candidate.has_method("has_applied_plant_history_event_after") \
 					and bool(candidate.call("has_applied_plant_history_event_after", first_fauna_slice)):
-				return true
+				return FaunaHistory.REQUIRED
 			var plant_cursor: float = maxf(0.0, float(candidate.get("plant_next_slice")))
 			if plant_cursor > first_fauna_slice + 0.0001 \
 					or plant_cursor + 0.0001 < required_plant_cursor:
-				return true
+				return FaunaHistory.REQUIRED
 			for updated_v in (candidate.get("plant_updated") as PackedFloat32Array):
 				if float(updated_v) > first_fauna_slice + 0.0001:
-					return true
-	return false
+					return FaunaHistory.REQUIRED
+	return FaunaHistory.NOT_REQUIRED
 
 func _prepare_fauna_history(data: Object, target_cursor: float,
 		_world_time: float = -1.0) -> Object:
@@ -2465,8 +2510,11 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 				/ FaunaEcologyScript.SLICE_SECONDS))))
 		var last_fauna_slice: float = fauna_cursor \
 			+ FaunaEcologyScript.SLICE_SECONDS * float(available_slices)
-		if _fauna_chunk_needs_history(data, first_fauna_slice, last_fauna_slice):
-			fauna_history = _prepare_fauna_history(data, history_cursor, world_time)
+		var history_need := _fauna_chunk_needs_history(data, first_fauna_slice, last_fauna_slice)
+		if history_need == FaunaHistory.REQUIRED or (history_need == FaunaHistory.OWNER_UNAVAILABLE \
+				and first_fauna_slice <= world_time + 0.0001):
+			if history_need == FaunaHistory.REQUIRED:
+				fauna_history = _prepare_fauna_history(data, history_cursor, world_time)
 			if fauna_history == null:
 				# Keep the animal cursor unchanged if history setup ever fails;
 				# never fall back to a future live plant projection.
