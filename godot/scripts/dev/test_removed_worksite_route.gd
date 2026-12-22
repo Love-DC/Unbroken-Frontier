@@ -65,6 +65,9 @@ func run() -> void:
 	var other: Node = game.call("_colonist_by_id", b)
 	var here: Vector2i = maker.call("world_tile")
 	var colony: Object = game.call("colony_object")
+	if "--uf-auto-haul-removal" in OS.get_cmdline_user_args():
+		test_storage_removal(colony, ids)
+		return
 	var retired := nearest_building(colony, Buildings.TYPE_WOOD_WORKSHOP, here, Vector2i.LEFT)
 	var retained := nearest_building(colony, Buildings.TYPE_WOOD_WORKSHOP, here, Vector2i.RIGHT)
 	if retired.is_empty() or retained.is_empty():
@@ -117,3 +120,79 @@ func run() -> void:
 				and str(maker.get("work_building_id")) == next_id and colony.call("cargo_of", a) == before:
 			passed += 1
 	finish()
+
+
+## Unlike the workshop test, a finished empty store can disappear while a real
+## load and a walk are in flight. Keep the second resident on an unrelated route.
+func test_storage_removal(colony: Object, ids: Array) -> void:
+	var a := str(ids[0])
+	var b := str(ids[1])
+	var worker: Node = game.call("_colonist_by_id", a)
+	var other: Node = game.call("_colonist_by_id", b)
+	var here: Vector2i = worker.call("world_tile")
+	var old := nearest_building(colony, Buildings.TYPE_WOOD_STORAGE, here, Vector2i.LEFT)
+	var next := nearest_building(colony, Buildings.TYPE_WOOD_STORAGE, here, Vector2i.RIGHT)
+	if old.is_empty() or next.is_empty():
+		finish_storage(false, "storage setup")
+		return
+	game.call("debug_split_profiles")
+	for resident in ids:
+		var actor: Node = game.call("_colonist_by_id", str(resident))
+		actor.call("stop")
+		game.call("_release_auto", actor)
+		for job in Settings.KNOWN_JOBS:
+			game.call("set_work_priority", str(resident), job, 0)
+		game.call("debug_set_food", str(resident), 90.0)
+	game.call("set_work_priority", a, Settings.JOB_HAULING, 4)
+	if not bool(colony.call("add_cargo", a, Items.ID_WOOD_LOG, 2).get("ok", false)):
+		finish_storage(false, "fixture cargo")
+		return
+	var old_id := str(old.id)
+	var before: Dictionary = (colony.call("cargo_of", a) as Dictionary).duplicate(true)
+	var goal: Vector2i = colony.call("building_interact_tile", old_id)
+	var plan: Dictionary = game.call("_plan_direct", here, goal, 2000)
+	var key := "haulstore:%s:deliver:%s" % [old_id, a]
+	if not bool(plan.get("ok", false)) or not bool(game.call("_assign_work", worker, a, {
+			"key": key, "job": Settings.JOB_HAULING, "work_kind": "haul",
+			"tile": goal, "building": old_id, "item": Items.ID_WOOD_LOG, "carrier": a, "plan": plan})):
+		finish_storage(false, "initial real assignment")
+		return
+	game.call("select_colonist", 1)
+	var other_here: Vector2i = other.call("world_tile")
+	for offset: Vector2i in [Vector2i.DOWN, Vector2i.UP, Vector2i.RIGHT, Vector2i.LEFT]:
+		if bool(game.call("command_selected_move", World.tile_center_world(other_here + offset))) and bool(other.get("has_move_target")):
+			break
+	var other_serial := int(other.get("move_order_serial"))
+	var other_goal: Vector2 = other.get("move_target")
+	if not bool(other.get("has_move_target")) or not bool(worker.get("has_move_target")) or not bool(game.call("demolish_building", old_id)):
+		finish_storage(false, "two walking residents and empty warehouse removed")
+		return
+	var scheduler: Object = game.get("scheduler")
+	if bool(worker.get("has_work_target")) or bool(worker.get("has_move_target")) or bool(worker.get("path_active")) \
+			or not str(scheduler.call("owner_of", key)).is_empty() or colony.call("cargo_of", a) != before \
+			or not bool(other.get("has_move_target")) or int(other.get("move_order_serial")) != other_serial or other.get("move_target") != other_goal:
+		finish_storage(false, "immediate bound stop / same cargo / unrelated route")
+		return
+	var pos: Vector2 = worker.get("global_position")
+	worker.call("simulate", 1.0 / 30.0)
+	if worker.get("global_position") != pos:
+		finish_storage(false, "first unpaused worker step")
+		return
+	game.call("_dispatch_pass")
+	var replacement := str(worker.get("work_building_id"))
+	if replacement.is_empty() or replacement == old_id or not bool(colony.call("is_storage_building", replacement)) \
+			or str(scheduler.call("owner_of", "haulstore:%s:deliver:%s" % [replacement, a])) != a:
+		finish_storage(false, "automatic reassignment")
+		return
+	var prior := int(colony.call("storage_total", replacement, Items.ID_WOOD_LOG))
+	for _step in 600:
+		worker.call("simulate", 1.0 / 30.0)
+		if (colony.call("cargo_of", a) as Dictionary).is_empty():
+			break
+	finish_storage((colony.call("cargo_of", a) as Dictionary).is_empty() \
+			and int(colony.call("storage_total", replacement, Items.ID_WOOD_LOG)) == prior + int(before.count), "delivery exactly once")
+
+
+func finish_storage(ok: bool, stage: String) -> void:
+	print("UF_AUTO_HAUL_REMOVAL ", "PASS" if ok else "FAIL", ": ", stage)
+	quit(0 if ok else 1)
