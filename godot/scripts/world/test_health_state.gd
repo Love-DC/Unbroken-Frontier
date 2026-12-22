@@ -38,7 +38,15 @@ func _initialize() -> void:
 	_check("starvation causes damage", is_equal_approx(float(survivor.call("advance_survival_health", "C", 3600.0, false)), -8.0))
 	_check("starvation never heals while resting", is_equal_approx(float(survivor.call("advance_survival_health", "C", 3600.0, true)), -8.0))
 	survivor.call("set_food_value", "C", 100.0)
-	_check("fed rest heals", is_equal_approx(float(survivor.call("advance_survival_health", "C", 3600.0, true)), 4.0))
+	# Health is still measured per 3600 simulated seconds. Only time above 50 food heals.
+	_check("fed rest heals", is_equal_approx(float(survivor.call("advance_survival_health", "C", 60.0, true)), 4.0 * 60.0 / 3600.0))
+	_check("rest crossing the fed threshold heals only for 375 seconds",
+		is_equal_approx(float(survivor.call("advance_survival_health", "C", 400.0, true)), 4.0 * 375.0 / 3600.0))
+	survivor.call("set_food_value", "C", 50.0)
+	_check("exact food threshold does not heal", float(survivor.call("advance_survival_health", "C", 1.0, true)) == 0.0)
+	survivor.call("set_food_value", "C", 1.0)
+	_check("starvation begins only after the remaining food is gone",
+		is_equal_approx(float(survivor.call("advance_survival_health", "C", 10.0, false)), -8.0 * 2.5 / 3600.0))
 	_check("paused step never changes health", float(survivor.call("advance_survival_health", "C", 0.0, true)) == 0.0)
 	_check("dead cannot recover", float(colony.call("recover_health", "A", 100.0)) == 0.0)
 	var payload: Dictionary = colony.call("serialize")

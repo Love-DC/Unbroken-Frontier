@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Clock := preload("res://scripts/world/simulation_clock.gd")
 const Launch := preload("res://scripts/rules/world_launch.gd")
 const Types := preload("res://scripts/world/building_types.gd")
 const Items := preload("res://scripts/world/item_types.gd")
@@ -98,7 +99,7 @@ func _run() -> void:
 	game.call("debug_move_camera", World.tile_center_world(spot))
 	game.set_process(false)
 	var clock: Object = game.get("simulation_clock")
-	var cycle: float = game.get_node("ColonyLight").cycle_seconds
+	var cycle: float = Clock.SECONDS_PER_COLONY_DAY
 	clock.call("restore_time", cycle * 0.62)
 	colony.call("set_industrial_power_disabled", generator, true)
 	var night_off := await _capture()

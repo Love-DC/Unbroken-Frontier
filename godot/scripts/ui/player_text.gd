@@ -290,6 +290,10 @@ static func colonist_food_status(row: Dictionary) -> String:
 		# real value crosses it. This is a trigger, not a route or timing promise.
 		shown = maxi(shown, int(floor(threshold)) + 1)
 		return _t("Food %d%% · seeks food at %d%%") % [shown, int(threshold)]
+	if float(row.get("health", 0.0)) > 0.0 and state != "dead":
+		if food <= FoodConfigScript.WARNING_THRESHOLD:
+			return _t("Food %d%% · very hungry") % shown
+		shown = maxi(shown, int(FoodConfigScript.WARNING_THRESHOLD) + 1)
 	return _t("Food %d%%") % shown
 
 
