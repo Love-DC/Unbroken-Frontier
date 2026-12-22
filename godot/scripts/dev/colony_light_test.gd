@@ -2,6 +2,7 @@ extends SceneTree
 
 ## Windowed only, use an isolated user directory for the playable scene.
 ## Same world and camera, no accelerated simulation or gameplay changes.
+const Clock := preload("res://scripts/world/simulation_clock.gd")
 const Scene = preload("res://scenes/game/colony_world.tscn")
 var failed := false
 
@@ -46,7 +47,7 @@ func _run() -> void:
 		await process_frame
 	_check(clock == world.simulation_time(), "paused clock drifted")
 	world.set_process(false)
-	var cycle: float = world.get_node("ColonyLight").cycle_seconds
+	var cycle: float = Clock.SECONDS_PER_COLONY_DAY
 	var noon := await _capture(cycle * .12, "noon")
 	var dusk := await _capture(cycle * .37, "dusk")
 	var night := await _capture(cycle * .62, "night")

@@ -3,12 +3,13 @@ extends SceneTree
 ## Controlled private proof on the actual colony controller and two live
 ## actors. Starts a disposable colony via the real menu, then holds all
 ## factors except shelter equal. Placement and time are test-controlled.
+const Clock := preload("res://scripts/world/simulation_clock.gd")
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const World := preload("res://scripts/world/exploration_state.gd")
 const Rest := preload("res://scripts/world/rest_config.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 const BAD := Vector2i(32767, 32767)
-const SAMPLE_TIME: float = 600.0
+const SAMPLE_TIME: float = Clock.SECONDS_PER_COLONY_HOUR
 var game: Node
 var colony: Object
 var checks: int = 0

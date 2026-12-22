@@ -213,6 +213,7 @@ Player order,Player order,玩家指派,玩家指派,Ordre du joueur
 berries,berries,浆果,漿果,baies
 Eating berries,Eating berries,正在吃浆果,正在吃漿果,Mange des baies
 Food %d%%,Food %d%%,饱食 %d%%,飽食 %d%%,Nourriture %d%%
+Food %d%% · very hungry,Food %d%% · very hungry,饱食 %d%% · 很饿,飽食 %d%% · 很餓,Satiété %d%% · très faim
 Food %d%% · seeks food at %d%%,Food %d%% · seeks food at %d%%,饱食 %d%% · 降至 %d%% 开始找食,飽食 %d%% · 降至 %d%% 開始找食,Satiété %d%% · cherche à manger à %d%%
 no reachable known food,No known food in reach. Scout along safe visible paths for ripe berries.,无可达的已知食物。可沿可见安全路线寻找成熟莓丛。,無可達的已知食物。可沿可見安全路線尋找成熟莓叢。,Aucune nourriture connue à portée. Cherchez des baies mûres par un chemin visible et sûr.
 Stored food is out of sight. Scout toward a pantry.,Stored food is out of sight. Scout toward a pantry.,储食仓不在视野内。派殖民者往储食仓方向侦察。,儲食倉不在視野內。派殖民者往儲食倉方向偵察。,Les réserves sont hors de vue. Explorez en direction du garde-manger.
