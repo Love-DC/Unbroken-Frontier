@@ -163,7 +163,11 @@ func _run_full() -> void:
 func _run_dining() -> void:
 	await _wait_frames(4)
 	_check("dining_world_started", bool(_controller.call("start_new_world", "dining_test")), "")
-	_check("dining_chunk_active", await _wait_active(Vector2i.ZERO), "")
+	var active: bool = await _wait_active(Vector2i.ZERO)
+	_check("dining_chunk_active", active, "")
+	if not active:
+		_finish("user://dining_report.json", "DINING_RESULT")
+		return
 	_controller.set_process(false)
 	_reset_work_and_food()
 	var ledger: Object = _controller.call("colony_object")
@@ -314,7 +318,11 @@ func _run_cooking() -> void:
 	await _wait_frames(4)
 	_controller.set_process(false)
 	_check("cooking_world", _controller.start_new_world("cooking"))
-	_check("cooking_chunk_active", await _wait_active(Vector2i.ZERO))
+	var active: bool = await _wait_active(Vector2i.ZERO)
+	_check("cooking_chunk_active", active)
+	if not active:
+		_finish("user://cooking_report.json", "COOKING_RESULT")
+		return
 	var world := _controller
 	var data: Object = world.chunk_data(Vector2i.ZERO)
 	var origin := Vector2i(10, 10)
@@ -547,7 +555,11 @@ func _run_growing_zone() -> void:
 	await _wait_frames(4)
 	_controller.set_process(false)
 	_check("growing_world", bool(_controller.start_new_world("growing_test")), "")
-	_check("growing_chunk_active", await _wait_active(Vector2i.ZERO), "")
+	var active: bool = await _wait_active(Vector2i.ZERO)
+	_check("growing_chunk_active", active, "")
+	if not active:
+		_finish("user://growing_report.json", "GROWING_RESULT")
+		return
 	var world := _controller
 	var data: Object = world.chunk_data(Vector2i.ZERO)
 	var home := Vector2i(10, 10)
@@ -610,7 +622,11 @@ func _run_farming() -> void:
 	await _wait_frames(4)
 	_controller.set_process(false)
 	_check("farming_world", _controller.start_new_world("farming"))
-	_check("farming_chunk_active", await _wait_active(Vector2i.ZERO))
+	var active: bool = await _wait_active(Vector2i.ZERO)
+	_check("farming_chunk_active", active)
+	if not active:
+		_finish("user://farming_report.json", "FARMING_RESULT")
+		return
 	var world := _controller
 	var home := Vector2i(10, 10)
 	var plot := home + Vector2i.RIGHT
@@ -2245,10 +2261,14 @@ func _set_cell(data: Object, local: Vector2i, species: int, biomass: float, root
 	data.set("ecology_dirty", true)
 
 
-func _wait_active(chunk: Vector2i, max_frames: int = 200) -> bool:
-	for i in max_frames:
+func _wait_active(chunk: Vector2i) -> bool:
+	# Chunk generation runs on real worker threads. With --fixed-fps, 200
+	# process frames are not 200 frames of real elapsed time on a CI runner.
+	var deadline := Time.get_ticks_msec() + 10000
+	while Time.get_ticks_msec() < deadline:
 		if bool(_controller.call("chunk_active", chunk)):
 			return true
+		OS.delay_msec(1)
 		await get_tree().process_frame
 	return bool(_controller.call("chunk_active", chunk))
 
