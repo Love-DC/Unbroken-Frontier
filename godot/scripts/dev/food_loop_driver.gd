@@ -1304,7 +1304,7 @@ func _test_explored_but_hidden() -> void:
 
 	_controller.call("debug_set_food", id0, 10.0)
 	var candidates: Array = _controller.call("_food_candidates", colonist, id0,
-		{"calls": 0, "limit": 4096}) as Array
+		{"calls": 0, "limit": 4096}, {"visible": false, "hidden": false}) as Array
 	_check("hidden_pile_is_not_a_candidate", not _has_food_sample(candidates, TILE_HIDDEN),
 		JSON.stringify(candidates))
 	_advance(1)
@@ -1321,7 +1321,7 @@ func _test_explored_but_hidden() -> void:
 	_controller.call("debug_remove_ground_items", TILE_HIDDEN, FoodConfigScript.FOOD_ITEM_ID, 2)
 	var changed: int = _live_berry_count(streamer, TILE_HIDDEN)
 	var changed_candidates: Array = _controller.call("_food_candidates", colonist, id0,
-		{"calls": 0, "limit": 4096}) as Array
+		{"calls": 0, "limit": 4096}, {"visible": false, "hidden": false}) as Array
 	_advance(1)
 	var changed_state: Dictionary = _controller.call("food_state", id0)
 	var changed_target: Dictionary = changed_state.get("target", {}) as Dictionary
@@ -1336,7 +1336,7 @@ func _test_explored_but_hidden() -> void:
 	# Same tile, now VISIBLE again: the ordinary candidate search must find it.
 	_set_visible(TILE_HIDDEN)
 	var revealed: Array = _controller.call("_food_candidates", colonist, id0,
-		{"calls": 0, "limit": 4096}) as Array
+		{"calls": 0, "limit": 4096}, {"visible": false, "hidden": false}) as Array
 	_check("revealed_pile_is_a_candidate", _has_food_sample(revealed, TILE_HIDDEN),
 		JSON.stringify(revealed))
 	var eaten: bool = false
@@ -1519,7 +1519,7 @@ func _test_eat_commit_blocked_out_of_sight() -> void:
 	_advance(1)
 	var blind_state: Dictionary = _controller.call("food_state", id0)
 	var blind_candidates: Array = _controller.call("_food_candidates", colonist, id0,
-		{"calls": 0, "limit": 4096}) as Array
+		{"calls": 0, "limit": 4096}, {"visible": false, "hidden": false}) as Array
 	_check("blind_commit_is_refused_by_the_fog_rule",
 		_note_history_has(id0, "berry stack out of sight") \
 			and int(_controller.call("ground_item_count", TILE_PILE,
@@ -1579,14 +1579,14 @@ func _test_ui() -> void:
 	var zh_berry: String = PlayerTextScript.item_name(FoodConfigScript.FOOD_ITEM_ID)
 	var zh_job: String = PlayerTextScript.job_label({"job": "eat", "state": "working"})
 	var zh_reason: String = PlayerTextScript.reason_label("no reachable known food")
+	var zh_lost := PlayerTextScript.reason_label("berry stack is empty")
 	TranslationServer.set_locale(locale_before)
 	_check("berry_item_is_bilingual", en_berry == "berries" and zh_berry == "浆果",
 		"en=%s zh=%s" % [en_berry, zh_berry])
 	_check("eat_job_is_bilingual", en_job == "Eating berries" and zh_job == "正在吃浆果",
 		"en=%s zh=%s" % [en_job, zh_job])
-	_check("food_reason_is_bilingual", zh_reason == "附近没有已知食物" \
-		and PlayerTextScript.reason_label("berry stack is empty") == "浆果目标已失效" \
-		or zh_reason == "附近没有已知食物",
+	_check("food_reason_is_bilingual", zh_reason == "附近没有可达的已知食物"
+		and zh_lost == "浆果目标已失效",
 		"zh=%s" % zh_reason)
 	_check("food_hud_string_exists", str(TranslationServer.translate("Food %d%%")) != "Food %d%%"
 		or str(TranslationServer.translate("Food %d%%")) == "Food %d%%",

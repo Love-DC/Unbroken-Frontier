@@ -175,6 +175,23 @@ func _run_full() -> void:
 	# 1) Open grid: straight, deterministic, cost 5 for five horizontal steps.
 	var open_result: Dictionary = _nav.call("find_path", Vector2i(0, 0), Vector2i(5, 0), 128)
 	var open_path: Array[Vector2i] = _path_tiles(open_result)
+	_check("reuse_open_path", _nav.path_is_clear(open_path, Vector2i.ZERO, Vector2i(5, 0))
+		and _nav.path_is_clear([Vector2i.ZERO], Vector2i.ZERO, Vector2i.ZERO))
+	_check("reuse_requires_same_endpoints",
+		not _nav.path_is_clear(open_path, Vector2i.RIGHT, Vector2i(5, 0))
+		and not _nav.path_is_clear(open_path, Vector2i.ZERO, Vector2i(4, 0)))
+	_check("reuse_requires_contiguous_steps",
+		not _nav.path_is_clear([Vector2i.ZERO, Vector2i(5, 0)], Vector2i.ZERO, Vector2i(5, 0)))
+	var diagonal_path := [Vector2i.ZERO, Vector2i.ONE]
+	for side in [Vector2i.RIGHT, Vector2i.DOWN]:
+		_fake_terrain.walls[_key(side)] = true
+		_check("reuse_rejects_blocked_side_" + _key(side),
+			not _nav.path_is_clear(diagonal_path, Vector2i.ZERO, Vector2i.ONE) and not _walk.query_is_open())
+		_fake_terrain.walls.clear()
+	_fake_terrain.unavailable[_key(Vector2i(3, 0))] = true
+	_check("reuse_rejects_missing_data",
+		not _nav.path_is_clear(open_path, Vector2i.ZERO, Vector2i(5, 0)) and not _walk.query_is_open())
+	_fake_terrain.unavailable.clear()
 	var corridor := func(tile: Vector2i) -> bool: return tile.y == 0 and tile.x >= 0 and tile.x <= 5
 	var allowed_route: Dictionary = _nav.call("find_path", Vector2i.ZERO, Vector2i(5, 0), 128, corridor)
 	var hidden_endpoint: Dictionary = _nav.call("find_path", Vector2i.ZERO, Vector2i(5, 1), 128, corridor)
