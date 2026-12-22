@@ -90,7 +90,9 @@ func build_fixture(origin: Vector2i, colony: Object, offsets: Array, type_id: St
 	return {}
 
 func run() -> void:
-	if OS.get_cmdline_user_args() != PackedStringArray(["--uf-farm-seed-ground-fallback"]) \
+	var args := OS.get_cmdline_user_args()
+	var direct := args == PackedStringArray(["--uf-farm-seed-direct"])
+	if (not direct and args != PackedStringArray(["--uf-farm-seed-ground-fallback"])) \
 			or not exact_window() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
@@ -219,6 +221,17 @@ func run() -> void:
 		finish()
 		return
 	scheduler.call("release", ground_key, other_id)
+	# Exercise the same physical pickup with no pantry candidate at all.
+	var expected_stock := 0 if direct else 1
+	if direct:
+		for pantry in [primary, secondary]:
+			if not colony.call("remove_storage", pantry, Food.FOOD_ITEM_ID, 1).get("ok", false):
+				finish()
+				return
+		var loose: Array = game.call("_farm_candidates", [first_id])
+		if loose.size() != 1 or loose[0].get("tile") != source or loose[0].has("building"):
+			finish()
+			return
 	game.call("_dispatch_pass")
 	if not ck(str(first.get("work_kind")) == "sow_fetch" and str(first.get("work_building_id")).is_empty() \
 			and first.get("work_tile") == source and str(scheduler.call("owner_of", ground_key)) == first_id \
@@ -244,8 +257,8 @@ func run() -> void:
 		await process_frame
 	game.call("set_simulation_paused", true)
 	ck(pickup_seen and sow_seen and planted and (colony.call("cargo_of", first_id) as Dictionary).is_empty() \
-			and int(colony.call("storage_total", primary, Food.FOOD_ITEM_ID)) == 1 \
-			and int(colony.call("storage_total", secondary, Food.FOOD_ITEM_ID)) == 1 \
+			and int(colony.call("storage_total", primary, Food.FOOD_ITEM_ID)) == expected_stock \
+			and int(colony.call("storage_total", secondary, Food.FOOD_ITEM_ID)) == expected_stock \
 			and str(scheduler.call("owner_of", claim)).is_empty() and str(scheduler.call("owner_of", ground_key)).is_empty(),
-			"one real ground berry becomes one farm bush while both stocked pantries stay unchanged")
+			"one real ground berry becomes one farm bush without consuming pantry stock")
 	finish()

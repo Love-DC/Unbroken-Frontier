@@ -1,4 +1,5 @@
 keys,en,zh_CN,zh_TW,fr
+Colony not loaded. Esc → Main Menu (without saving).,Colony not loaded. Esc → Main Menu (without saving).,殖民地未载入。Esc → 返回主菜单（不保存）。,殖民地未載入。Esc → 返回主選單（不儲存）。,Colonie non chargée. Échap → Menu (sans sauvegarder).
 Restoring colonist positions...,Restoring colonist positions...,正在恢复殖民者位置……,正在恢復殖民者位置……,Restauration de la position des colons…
 "Locations unavailable. Reload (%s) or return to the menu.","Locations unavailable. Reload (%s) or return to the menu.","暂时无法恢复殖民者位置。按 %s 重读或返回菜单。","暫時無法恢復殖民者位置。按 %s 重讀或返回選單。","Positions indisponibles. Rechargez (%s) ou revenez au menu."
 Resting here: %s,Resting here: %s,正在此床休息：%s,正在此床休息：%s,Se repose ici : %s
@@ -132,6 +133,7 @@ There is no route to that target,There is no route to that target,没有通往�
 "Another resident is heading there. Choose a nearby tile.","Another resident is heading there. Choose a nearby tile.","已有居民正前往此处，请点旁边的格子。","已有居民正前往此處，請點旁邊的格子。","Un autre résident se dirige ici. Choisissez une case voisine."
 Movement blocked. Issue a new move order.,Movement blocked. Issue a new move order.,路线已中断，请重新下达移动指令。,路線已中斷，請重新下達移動指令。,Déplacement bloqué. Donnez un nouvel ordre de déplacement.
 Trees are felled automatically by the chopping work,Trees are felled automatically by the chopping work,树木由伐木工作自动砍伐,樹木由伐木工作自動砍伐,Les arbres sont abattus automatiquement par le bûcheronnage
+"Assign chopping from a mature tree's menu (mouse: right-click), or let workers chop automatically.","Assign chopping from a mature tree's menu (mouse: right-click), or let workers chop automatically.",成树可从菜单指派伐木（鼠标右键），也可自动伐木。,成樹可從選單指派伐木（滑鼠右鍵），也可自動伐木。,"Pour un arbre adulte, ouvrez son menu (souris : clic droit) pour assigner la coupe, ou laissez les colons le couper automatiquement."
 Already marked for harvest,Already marked for harvest,已标记采收,已標記採收,Déjà marqué pour la récolte
 Mark for harvest,Mark for harvest,标记采收,標記採收,Marquer pour la récolte
 Prioritize berry harvest,Prioritize berry harvest,优先采收浆果,優先採收漿果,Récolter ces baies en priorité
@@ -873,6 +875,7 @@ Resume plank reserve,Resume plank reserve,恢复维持木板储备,恢復維持�
 Drop %d × %s at their feet,Drop %d × %s at their feet,在脚下放下 %d × %s,在腳下放下 %d × %s,Déposer %d × %s à ses pieds
 Carried stack changed. Open the menu again.,Carried stack changed. Open the menu again.,携带物品已变化，请重新打开菜单。,攜帶物品已變化，請重新開啟選單。,La pile portée a changé. Rouvrez le menu.
 Batch placement,Batch placement,批量放置,批量放置,Placement en série
+Drag on the map to place one batch. Click the batch button again for single placement.,Drag on the map to place one batch. Click the batch button again for single placement.,在地图上拖画一次即可批量放置。再点批量按钮可改回单格放置。,在地圖上拖畫一次即可批次放置。再點批次按鈕可切回單格放置。,Tracez un lot sur la carte. Cliquez de nouveau sur le bouton de lot pour revenir à la pose individuelle.
 Batch placement ready,Batch placement ready,批量已就绪，拖动放置,批量已就緒，拖動放置,Placement en série prêt
 "Click, then drag once to place a batch.","Click, then drag once to place a batch.",点击后拖动一次即可批量放置。,點擊後拖動一次即可批量放置。,"Cliquez, puis faites glisser une fois pour placer un lot."
 Pick up 1 × %s,Pick up 1 × %s,拾取 1 份%s,拾取 1 份%s,Ramasser 1 × %s
@@ -1010,3 +1013,5 @@ That destination is already queued,That destination is already queued,该目的�
 Default colony,Default colony,默认殖民地,預設殖民地,Colonie par défaut
 Colony %s,Colony %s,殖民地 %s,殖民地 %s,Colonie %s
 Saved: %s,Saved: %s,已保存：%s,已儲存：%s,Sauvegarde : %s
+"The blueprint is finished. Open the menu again to demolish it.","The blueprint is finished. Open the menu again to demolish it.","蓝图已完工。若要拆除，请重新打开菜单。","藍圖已完工。若要拆除，請重新開啟選單。","Le plan est terminé. Rouvrez le menu pour le démolir."
+This tile is a growing zone. Mark empty ground outside it.,This tile is a growing zone. Mark empty ground outside it.,这格是种植区。请在区外划选空地。,這格是種植區。請在區外劃選空地。,Cette case est cultivable. Marquez un terrain libre hors de cette zone.

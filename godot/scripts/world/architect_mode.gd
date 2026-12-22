@@ -436,10 +436,11 @@ func status_text() -> String:
 		if not bill.is_empty():
 			batch_status += "\n%d × %s → %s" % [count, PlayerTextScript.building_name(_type_id), bill]
 		return batch_status
-	if supports_drag():
+	if supports_drag() and not mouse_batch_armed():
 		head += "   " + tr("Shift+drag: batch build")
 	if bool(view.get("valid", false)):
-		head += "   " + tr("[LMB: place  RMB/Esc: back]")
+		if not mouse_batch_armed():
+			head += "   " + tr("[LMB: place  RMB/Esc: back]")
 		if _type_id == BuildingTypesScript.TYPE_DEEP_DRILLER:
 			head += "\n" + _drill_range_hint()
 		return head

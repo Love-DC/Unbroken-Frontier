@@ -5,10 +5,7 @@ const Scheduler := preload("res://scripts/world/work_scheduler.gd")
 const Buildings := preload("res://scripts/world/building_types.gd")
 const Items := preload("res://scripts/world/item_types.gd")
 
-class Actor extends Node:
-	var stable_id: String
-	func cancel_work() -> void:
-		pass
+const Actor := preload("res://scripts/dev/colonist.gd")
 
 func _initialize() -> void:
 	var w := World.new()

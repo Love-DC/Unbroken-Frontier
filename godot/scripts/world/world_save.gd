@@ -204,31 +204,41 @@ func get_official_mod_rules() -> Dictionary:
 ## for a null/keyless object or one outside a finite world. Staging never
 ## touches the disk and never clears the dirty flag.
 func save_modified_chunk(data: Object) -> bool:
-	if data == null:
+	if not _can_stage(data):
 		return false
-	if _finite_policy != null:
-		var coord: Variant = data.get("coord")
-		if not coord is Vector2i or not _finite_policy.contains_chunk(coord):
-			return false
-	var key: String = str(data.key)
-	if key == "":
-		return false
-	if data.has_method("set_plant_history_archive_source"):
-		data.call("set_plant_history_archive_source", _plant_history_archive_source, key)
-	_modified[key] = data
+	_stage_chunk(data)
 	return true
 
-func stage_chunks(chunks: Array) -> int:
-	if _finite_policy != null:
-		for item in chunks:
-			if not item is Object or not item.get("coord") is Vector2i \
-					or not _finite_policy.contains_chunk(item.get("coord")) or str(item.get("key")).is_empty():
-				return 0
-	var staged: int = 0
+
+func _can_stage(data: Variant) -> bool:
+	return data is ChunkDataScript and data.key == ChunkCoordsScript.chunk_key(data.coord) \
+		and (_finite_policy == null or _finite_policy.contains_chunk(data.coord))
+
+
+func _stage_chunk(data: ChunkDataScript) -> void:
+	data.set_plant_history_archive_source(_plant_history_archive_source, data.key)
+	_modified[data.key] = data
+
+
+## Validate before changing the session. Two different records for one
+## coordinate must not silently overwrite each other in the staging map.
+func _batch_error(chunks: Array) -> String:
+	var seen := {}
 	for item in chunks:
-		if item is Object and save_modified_chunk(item):
-			staged += 1
-	return staged
+		if not _can_stage(item):
+			return "Cannot stage chunk with invalid identity or outside world bounds"
+		if seen.has(item.key):
+			return "Duplicate chunk in save batch: " + item.key
+		seen[item.key] = true
+	return ""
+
+
+func stage_chunks(chunks: Array) -> int:
+	if not _batch_error(chunks).is_empty():
+		return 0
+	for item in chunks:
+		_stage_chunk(item)
+	return chunks.size()
 
 func has_modified_chunk(key: String) -> bool:
 	return _modified.has(key)
@@ -309,8 +319,13 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 		if not ecs_snapshot.is_empty():
 			return _fail("opaque ECS snapshots are not supported by the finite world")
 		write_version = FINITE_WORLD_VERSION
-	else:
-		stage_chunks(merge_modified_chunks)
+	var batch_error := _batch_error(merge_modified_chunks)
+	if not batch_error.is_empty():
+		return _fail(batch_error)
+	# Previously staged chunks are live references until commit.
+	for key in _modified:
+		if not _can_stage(_modified[key]) or _modified[key].key != key:
+			return _fail("Staged chunk identity changed: " + str(key))
 
 	var exploration_payload: Dictionary
 	if write_version == FINITE_WORLD_VERSION:
@@ -350,11 +365,7 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 		# pages until every pending record and position has passed validation.
 		var prospective := _modified.duplicate()
 		for item in merge_modified_chunks:
-			if not item is Object or not item.get("coord") is Vector2i \
-					or not _finite_policy.contains_chunk(item.get("coord")) \
-					or not item.has_method("serialize_for_save"):
-				return _fail("Cannot stage invalid or outside finite chunk")
-			prospective[str(item.get("key"))] = item
+			prospective[item.key] = item
 		chunk_records = _serialize_chunk_records(prospective)
 		var keys := {}
 		for row in chunk_records:
@@ -374,7 +385,8 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 		ActiveContent.swap(previous)
 		if not nested.ok:
 			return _fail(nested.error)
-		stage_chunks(merge_modified_chunks)
+	for item in merge_modified_chunks:
+		_stage_chunk(item)
 
 	if DirAccess.make_dir_recursive_absolute(slot_dir()) != OK:
 		return _fail("cannot create save directory: " + slot_dir())
