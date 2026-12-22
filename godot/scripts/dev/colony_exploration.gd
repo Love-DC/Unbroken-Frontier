@@ -1520,9 +1520,9 @@ func _evaluate_rest() -> void:
 			continue
 		if not bool(colony.call("should_rest", id)):
 			continue
-		# A player's direct order outranks the rest need, and an eat cycle that
-		# is already running outranks it too. Neither is interrupted here.
-		if _manual_command_active(c):
+		# Named workshop orders share automatic routing and reservations,
+		# but the requested batch, like direct movement, outranks ordinary rest.
+		if _manual_command_active(c) or _active_named_production(c, id):
 			continue
 		if bool(c.get("has_work_target")) and str(c.get("work_kind")) in ["eat", "emergency_forage"]:
 			continue
@@ -1535,6 +1535,15 @@ func _manual_command_active(colonist: Object) -> bool:
 	if str(colonist.get("work_source")) != "manual":
 		return false
 	return bool(colonist.get("has_move_target")) or bool(colonist.get("has_work_target"))
+
+
+func _active_named_production(actor: Object, id: String) -> bool:
+	var trip: Dictionary = _auto_assignments.get(id, {})
+	if not trip.get("named_production", false) or not bool(actor.get("has_work_target")):
+		return false
+	var key := "produce:" + str(actor.get("work_building_id"))
+	return str(actor.get("work_kind")) in ["produce_fetch", "produce"] and trip.get("key") == key \
+		and scheduler != null and str(scheduler.call("owner_of", key)) == id
 
 
 ## Interrupt ordinary automatic work and rest where the colonist stands.
@@ -5565,7 +5574,8 @@ func _research_candidates() -> Array:
 ## is still re-checked because another colonist may have taken the key in the
 ## meantime. Returns false so the caller can fall through to the next-cheapest
 ## sample.
-func _assign_work(colonist: Object, colonist_id: String, sample: Dictionary) -> bool:
+func _assign_work(colonist: Object, colonist_id: String, sample: Dictionary,
+		named_production := false) -> bool:
 	var target_tile: Vector2i = sample.get("tile", Vector2i.ZERO)
 	if sample.get("work_kind") == "pickup" and sample.get("item") in [ItemTypesScript.ID_WOOD_LOG, ItemTypesScript.ID_WOOD_PLANK]:
 		var pickup_item := str(sample.item)
@@ -5581,7 +5591,10 @@ func _assign_work(colonist: Object, colonist_id: String, sample: Dictionary) -> 
 		if started == WorkExecution.Start.REJECTED:
 			_note(colonist_id, "command rejected: %s" % str(colonist.get("path_failure")))
 		return false
-	_auto_assignments[colonist_id] = WorkExecution.assignment(sample, ground_pickup)
+	var trip := WorkExecution.assignment(sample, ground_pickup)
+	if named_production:
+		trip["named_production"] = true
+	_auto_assignments[colonist_id] = trip
 	_work_notes.erase(colonist_id)
 	colonist.set("auto_note", "")
 	return true
@@ -15536,6 +15549,17 @@ func command_set_production(building_id: String, enabled: bool, limit: int = -1)
 	return {"ok": true, "enabled": enabled, "error": ""}
 
 
+func _can_take_named_production(id: String) -> bool:
+	var actor := _colonist_by_id(id)
+	return is_instance_valid(actor) and not bool(actor.get("incapacitated")) \
+		and bool(colony.call("is_alive", id)) and not _combat_orders.has(id) \
+		and not bool(colony.call("should_seek_food", id)) and not _auto_assignments.has(id) \
+		and not _manual_claims.has(id) and not bool(actor.get("has_move_target")) \
+		and not bool(actor.get("has_work_target")) \
+		and str(actor.get("work_source")) not in [RECOVERY_BED_TRAVEL, RECOVERY_BED_REST] \
+		and work_priority_of(id, WorkSettings.JOB_PRODUCTION) > 0
+
+
 ## Input affordance only. No claim or shared-bill write happens while the
 ## menu is being drawn. The selected id is the same label as the resident card.
 ## Selecting one resident can claim the next unit of a finite timber bill.
@@ -15559,12 +15583,7 @@ func _named_plank_order(workshop: String, id: String, tile: Vector2i, fresh := f
 			return {}
 	elif not production_order_enabled(workshop) or remaining <= 0:
 		return {}
-	var actor := _colonist_by_id(id)
-	if not is_instance_valid(actor) or bool(actor.get("incapacitated")) \
-			or not bool(colony.call("is_alive", id)) or _combat_orders.has(id) \
-			or bool(colony.call("should_seek_food", id)) or _auto_assignments.has(id) \
-			or _manual_claims.has(id) or bool(actor.get("has_move_target")) or bool(actor.get("has_work_target")) \
-			or work_priority_of(id, WorkSettings.JOB_PRODUCTION) <= 0:
+	if not _can_take_named_production(id):
 		return {}
 	var cargo: Dictionary = colony.call("cargo_of", id)
 	if not cargo.is_empty() and str(cargo.get("item_type_id", "")) != ItemTypesScript.ID_WOOD_LOG:
@@ -15726,11 +15745,7 @@ func _named_authored_batch_offer(workshop: String, id: String, tile: Vector2i) -
 	var recipe := str(colony.call("production_recipe_of", workshop))
 	if RecipeTypesScript.input_of(recipe).size() != 1 or RecipeTypesScript.output_count(recipe) <= 0:
 		return {}
-	var actor := _colonist_by_id(id)
-	if not is_instance_valid(actor) or bool(actor.get("incapacitated")) \
-			or not bool(colony.call("is_alive", id)) or _is_busy(id) \
-			or bool(colony.call("should_seek_food", id)) or _auto_assignments.has(id) or _manual_claims.has(id) \
-			or work_priority_of(id, WorkSettings.JOB_PRODUCTION) <= 0:
+	if not _can_take_named_production(id):
 		return {}
 	var cargo: Dictionary = colony.call("cargo_of", id)
 	var count := RecipeTypesScript.input_count(recipe)
@@ -15757,7 +15772,7 @@ func _execute_named_authored_batch() -> Dictionary:
 		var current := _named_authored_batch_offer(str(offer.workshop), id, snap.get("tile", Vector2i.ZERO))
 		if current == offer:
 			var trip := _named_authored_batch_trip(current)
-			if not trip.is_empty() and _assign_work(_colonist_by_id(id), id, trip):
+			if not trip.is_empty() and _assign_work(_colonist_by_id(id), id, trip, true):
 				_auto_assignments[id]["named_authored_batch"] = offer
 				return {"ok": true, "error": ""}
 	var error := tr("The batch or its carried materials changed. Open the menu again.")
@@ -15790,11 +15805,7 @@ func _named_iron_order(workshop: String, id: String, tile: Vector2i, fresh := fa
 			return {}
 	elif remaining <= 0 or not production_order_enabled(workshop):
 		return {}
-	var actor := _colonist_by_id(id)
-	if not is_instance_valid(actor) or bool(actor.get("incapacitated")) \
-			or not bool(colony.call("is_alive", id)) or _is_busy(id) \
-			or bool(colony.call("should_seek_food", id)) or _auto_assignments.has(id) or _manual_claims.has(id) \
-			or work_priority_of(id, WorkSettings.JOB_PRODUCTION) <= 0:
+	if not _can_take_named_production(id):
 		return {}
 	var cargo: Dictionary = colony.call("cargo_of", id)
 	if not cargo.is_empty() and str(cargo.get("item_type_id", "")) != RecipeTypesScript.input_item(recipe):
@@ -15895,7 +15906,7 @@ func _execute_named_iron(fresh := false, recipe: String = RecipeTypesScript.RECI
 		if live == offer:
 			var trip := _named_iron_trip(live)
 			var actor := _colonist_by_id(id)
-			if not trip.is_empty() and _assign_work(actor, id, trip):
+			if not trip.is_empty() and _assign_work(actor, id, trip, true):
 				var fixed := offer.duplicate()
 				if fresh:
 					var started := command_set_production(str(offer.workshop), true, 1)
@@ -15944,7 +15955,7 @@ func _execute_named_plank(fresh := false) -> Dictionary:
 			# Standard production owns the reservation, consumes one input, then
 			# releases the ordinary claim after exactly one completed batch.
 			var actor := _colonist_by_id(id)
-			if _assign_work(actor, id, trip):
+			if _assign_work(actor, id, trip, true):
 				# Reserve the actual worker and source first. If starting the
 				# single bill refuses, release only that transient trip without
 				# consuming cargo or changing a pre-existing order.
@@ -16081,12 +16092,7 @@ func _selected_meal_entry_error(workshop: String, id: String, tile: Vector2i, sh
 			return tr("Personal cooking target changed. Open the menu again.")
 	elif not _can_start_inspected_meal(workshop) or not _selected_meal_at(workshop).is_empty():
 		return tr("Personal cooking needs a stove without an existing order")
-	var actor := _colonist_by_id(id)
-	if not is_instance_valid(actor) or bool(actor.get("incapacitated")) \
-			or not bool(colony.call("is_alive", id)) or _combat_orders.has(id) \
-			or bool(colony.call("should_seek_food", id)) or _auto_assignments.has(id) \
-			or _manual_claims.has(id) or bool(actor.get("has_move_target")) or bool(actor.get("has_work_target")) \
-			or work_priority_of(id, WorkSettings.JOB_PRODUCTION) <= 0:
+	if not _can_take_named_production(id):
 		return tr("%s cannot take a personal cooking order right now") % id
 	var cargo: Dictionary = colony.call("cargo_of", id)
 	if not cargo.is_empty() and str(cargo.get("item_type_id", "")) != RecipeTypesScript.input_item(
@@ -16192,14 +16198,12 @@ func _begin_selected_meal_trip(workshop: String, id: String, shared_bill := fals
 				return false
 		elif live.get("work_kind") != "produce":
 			return false
-	var actor := _colonist_by_id(id)
-	if _auto_assignments.has(id) or _manual_claims.has(id) \
-			or bool(actor.get("has_move_target")) or bool(actor.get("has_work_target")) \
-			or bool(colony.call("should_seek_food", id)):
+	if not _can_take_named_production(id):
 		return false
+	var actor := _colonist_by_id(id)
 	var sample: Dictionary = preview.sample.duplicate()
 	sample["plan"] = preview.plan
-	if not _assign_work(actor, id, sample):
+	if not _assign_work(actor, id, sample, true):
 		return false
 	var visible_source := str(preview.get("storage", ""))
 	if not visible_source.is_empty():
@@ -16293,7 +16297,7 @@ func _can_name_shared_meal_batch(building_id: String, actor_id: String = "") -> 
 			and int(held.get("count", 0)) >= count))
 	if remaining > 0:
 		return true
-	if remaining != 0 or actor_id.is_empty() or _is_busy(actor_id):
+	if remaining != 0 or actor_id.is_empty() or not _can_take_named_production(actor_id):
 		return false
 	var cargo: Dictionary = colony.call("cargo_of", actor_id)
 	var recipe: String = str(colony.call("production_recipe_of", building_id))
