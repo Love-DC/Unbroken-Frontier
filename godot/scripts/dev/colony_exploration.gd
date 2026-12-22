@@ -919,8 +919,6 @@ func _process(delta: float) -> void:
 			if bool(architect.call("dragging")) and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 				architect.call("cancel_drag")
 			architect.call("set_origin", _build_cursor_tile())
-		else:
-			architect.call("clear_deposit_preview")
 	# Issue #25: keyboard pan runs on the real frame delta, before the (disabled
 	# by default) follow snap, so holding a pan key with follow explicitly turned
 	# on pans first and switches follow off for that same frame.

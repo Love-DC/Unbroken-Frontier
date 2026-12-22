@@ -57,6 +57,7 @@ func _init() -> void:
 ## the session follows it rather than holding a stale one.
 func set_colony(colony: Object) -> void:
 	if colony != _colony:
+		clear_deposit_preview()
 		cancel_drag()
 		last_single_blueprint_id = ""
 	_colony = colony
@@ -91,6 +92,8 @@ func state() -> String:
 ## Opens the menu and keeps the previous category when it still has rows, so
 ## reopening after building a wall does not throw the player back to the top.
 func open_menu() -> void:
+	if placing():
+		clear_deposit_preview()
 	cancel_drag()
 	var categories: Array = ArchitectMenuScript.categories()
 	if categories.is_empty():
@@ -107,6 +110,7 @@ func open_menu() -> void:
 ## Fully closes the session. Clears the selected type so a later `placing()`
 ## cannot silently reuse it.
 func close() -> void:
+	clear_deposit_preview()
 	cancel_drag()
 	last_single_blueprint_id = ""
 	_state = STATE_CLOSED
@@ -202,6 +206,7 @@ func choose_type(type_id: String) -> Dictionary:
 	if not BuildingTypesScript.is_placeable(type_id):
 		last_error = "building type '%s' cannot be placed" % type_id
 		return {"ok": false, "error": last_error}
+	clear_deposit_preview()
 	var row_category: String = BuildingTypesScript.category(type_id)
 	if row_category != "":
 		_category = row_category
@@ -217,6 +222,7 @@ func choose_type(type_id: String) -> Dictionary:
 func back_to_menu() -> void:
 	cancel_drag()
 	if _state == STATE_PLACING:
+		clear_deposit_preview()
 		_state = STATE_MENU
 		_has_hover = false
 		last_error = ""
