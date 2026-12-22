@@ -322,6 +322,9 @@ var colony: Object = null:
 		if is_instance_valid(colony) and colony.is_connected("building_changed", _on_stockpile_building_changed):
 			colony.disconnect("building_changed", _on_stockpile_building_changed)
 		colony = value
+		# Bind the placement owner before input can resume on the new colony.
+		if architect != null:
+			architect.call("set_colony", colony)
 		_automatic_research_focus = ""
 		if is_instance_valid(colony):
 			colony.connect("building_changed", _on_stockpile_building_changed)
