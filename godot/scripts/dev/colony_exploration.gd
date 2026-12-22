@@ -17192,35 +17192,29 @@ func _add_ground_items(world_tile: Vector2i, item_type_id: String, count: int) -
 	return _streamer.call("add_ground_items_at", world_tile, item_type_id, count)
 
 
-## The finished storage building whose interaction cell is `tile`, or "". The
-## fetch leg re-reads this from the world instead of remembering a building id
-## in transient state: a demolished crate must stop the trip, not be trusted.
-func _storage_at(tile: Vector2i) -> String:
-	if colony == null or not colony.has_method("storage_ids"):
+## Both construction and production must arrive at the reserved building.
+## A replacement on the same tile cannot inherit a previous trip.
+func _reserved_storage_at(trip: Dictionary, tile: Vector2i, worker: String) -> String:
+	var storage := str(trip.get("storage", ""))
+	if storage.is_empty() or int(trip.get("reserved", 0)) <= 0 \
+			or scheduler.owner_of(str(trip.get("key", ""))) != worker \
+			or not colony.is_storage_building(storage) or not colony.is_complete(storage) \
+			or colony.building_interact_tile(storage) != tile:
 		return ""
-	for storage_v in (colony.call("storage_ids") as Array):
-		var storage: String = str(storage_v)
-		if not bool(colony.call("is_storage_building", storage)) \
-				or not bool(colony.call("is_complete", storage)):
-			continue
-		if (colony.call("building_interact_tile", storage) as Vector2i) == tile:
-			return storage
-	return ""
+	return storage
 
 
 func _apply_site_fetch_cycle(colonist: Node, tile: Vector2i) -> void:
 	var worker: String = colonist.get("stable_id")
 	var trip: Dictionary = _auto_assignments.get(worker, {})
 	var site: String = colonist.get("work_building_id")
-	var storage: String = trip.get("storage", "")
 	var item: String = trip.get("item", "")
 	var here: Vector2i = colonist.call("world_tile")
 	if trip.get("fixed_blueprint_logs", {}).has("ground_tile"):
 		_apply_named_blueprint_ground_logs(colonist, worker, site, tile, trip)
 		return
-	if here != tile or storage == "" or not colony.call("is_complete", storage) \
-			or colony.call("building_interact_tile", storage) != tile \
-			or colony.call("building_state", site) != "blueprint":
+	var storage := _reserved_storage_at(trip, tile, worker)
+	if here != tile or storage == "" or colony.call("building_state", site) != "blueprint":
 		_fail_work_target(colonist, "storage or build site changed", false)
 		return
 	var missing: Dictionary = colony.call("missing_materials", site)
@@ -17231,7 +17225,6 @@ func _apply_site_fetch_cycle(colonist: Node, tile: Vector2i) -> void:
 				and not _is_builtin_wood_storage(colony.call("get_building", storage) as Dictionary)) \
 			or int(missing.get(item, 0)) < int(fixed.count) \
 			or _free_stock(storage, item, worker) < int(fixed.count) \
-			or str(scheduler.call("owner_of", str(trip.get("key", "")))) != worker \
 			or int(trip.get("reserved", 0)) != int(fixed.count)):
 		_fail_work_target(colonist, tr("Materials or blueprint changed. Open the menu again."), false)
 		return
@@ -17319,7 +17312,7 @@ func _apply_production_fetch_cycle(colonist: Node, tile: Vector2i) -> void:
 	if here != tile and not _is_adjacent_to(here, tile):
 		_fail_work_target(colonist, "not standing at the storage building")
 		return
-	var storage: String = _storage_at(tile)
+	var storage := _reserved_storage_at(trip, tile, colonist_id)
 	if storage == "":
 		_fail_work_target(colonist, "the storage building is no longer usable", false)
 		return
@@ -17517,6 +17510,9 @@ func _continue_production_trip(colonist: Node, workshop: String, here: Vector2i,
 func _take_stock(colonist: Node, storage: String, item: String, need: int, purpose: String,
 		merge_same_item: bool = false) -> bool:
 	var colonist_id: String = colonist.get("stable_id")
+	if _free_stock(storage, item, colonist_id) < need:
+		_fail_work_target(colonist, tr("Storage contents changed. Open the menu again."), false)
+		return false
 	var result := StockWithdrawal.transfer(colony, colonist_id, storage, item, need,
 		merge_same_item, _inject_transfer_fault == purpose + "_storage",
 		_inject_transfer_fault == purpose + "_cargo")
