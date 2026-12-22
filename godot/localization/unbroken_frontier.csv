@@ -724,6 +724,10 @@ Construction order changed. Open the menu again.,Construction order changed. Ope
 Construction order canceled. Blueprint unchanged.,Construction order canceled. Blueprint unchanged.,已取消建造命令，蓝图保持不变。,已取消建造命令，藍圖保持不變。,Ordre de construction annulé. Le plan est conservé.
 Ctrl+Z: cancel last blueprint,Ctrl+Z: cancel last blueprint,Ctrl+Z：取消最后一个蓝图,Ctrl+Z：取消最後一個藍圖,Ctrl+Z : annuler le dernier plan
 Last blueprint canceled,Last blueprint canceled,已取消最后一个蓝图,已取消最後一個藍圖,Dernier plan annulé
+"Ctrl+Z: cancel last unsupplied blueprint batch","Ctrl+Z: cancel last unsupplied blueprint batch","Ctrl+Z：撤销最近一批未送料蓝图","Ctrl+Z：撤銷最近一批未送料藍圖","Ctrl+Z : annuler le dernier lot de plans non approvisionné"
+"Batch kept: a blueprint changed or has materials. Cancel it individually.","Batch kept: a blueprint changed or has materials. Cancel it individually.","有蓝图无法撤销或已收到材料，整批保留。可单独取消。","有藍圖無法撤銷或已收到材料，整批保留。可單獨取消。","Lot conservé : un plan a changé ou a des matériaux. Annulez-le individuellement."
+"Canceled %d blueprints from the last drag","Canceled %d blueprints from the last drag","已撤销最近一次拖拽放置的 %d 个蓝图","已撤銷最近一次拖曳放置的 %d 個藍圖","%d plans du dernier tracé annulés"
+"Canceled %d of %d blueprints. Check the remaining sites.","Canceled %d of %d blueprints. Check the remaining sites.","已撤销 %d/%d 个蓝图，请检查剩余工地。","已撤銷 %d/%d 個藍圖，請檢查剩餘工地。","%d plans sur %d annulés. Vérifiez les sites restants."
 Select one colonist to choose a bed,Select one colonist to choose a bed,请选择一名殖民者指定床位,請選擇一名殖民者指定床位,Sélectionnez un seul colon pour lui choisir un lit
 Select one colonist to research,Select one colonist to research,请单独选择一位居民进行研究,請單獨選擇一位居民進行研究,Sélectionnez un seul colon pour la recherche
 This colonist cannot research right now,This colonist cannot research right now,这位居民现在无法研究,這位居民現在無法研究,Ce colon ne peut pas faire de recherche maintenant
