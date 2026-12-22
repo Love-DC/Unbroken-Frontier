@@ -54,6 +54,11 @@ func verify() -> bool:
 	if not check(game.call("energy_state", a).get("in_bed", false) and game.call("energy_state", b).get("in_bed", false)
 			and energy_gains(a, b).is_equal_approx(standard), "a bare covered room keeps the old bonus"):
 		return false
+	game.call("_apply_world_inspection", {"kind": "building", "id": first, "tile": home}, false)
+	var hint := tr("%s → %s: +%d%% recovery when fully floored") % [
+		tr("Build"), PlayerText.building_name(FLOOR), roundi((Rest.FLOORED_SHELTERED_BED_RESTORE_MULTIPLIER - 1.0) * 100.0)]
+	if not check(PlayerText.inspection_lines(game.call("inspect_target")).contains(hint), "covered bed shows floor upgrade before construction"):
+		return false
 	var floor := place(FLOOR, home)
 	var draft := str((colony.call("place_blueprint", FLOOR, home + Vector2i.DOWN) as Dictionary).get("id", ""))
 	if not check(not floor.is_empty() and not draft.is_empty()
@@ -64,6 +69,7 @@ func verify() -> bool:
 	var complete: Dictionary = colony.call("advance_construction", draft, 10.0)
 	var comfortable := Vector2(covered * Rest.FLOORED_SHELTERED_BED_RESTORE_MULTIPLIER, base)
 	if not check(receipt.get("ok", false) and complete.get("completed", false)
+			and not PlayerText.inspection_lines(game.call("inspect_target")).contains(hint)
 			and energy_gains(a, b).is_equal_approx(comfortable), "finished floor boosts only the real sleeper inside"):
 		return false
 	if not check(colony.call("remove_building", floor)
@@ -83,5 +89,5 @@ func run() -> void:
 		quit(2)
 		return
 	var ok := await verify()
-	print("UF_BEDROOM_FLOOR_RECOVERY passed=%d/6" % checks)
-	quit(0 if ok and checks == 6 else 1)
+	print("UF_BEDROOM_FLOOR_RECOVERY passed=%d/7" % checks)
+	quit(0 if ok and checks == 7 else 1)

@@ -403,6 +403,10 @@ static func reason_label(reason: String) -> String:
 		return _t("the site does not need it any more")
 	if text.contains("nothing to deliver"):
 		return _t("nothing in hand to deliver")
+	if reason.ends_with(" disabled"):
+		var job := reason.trim_suffix(" disabled")
+		if job in WorkSettings.KNOWN_JOBS:
+			return "%s · %s" % [job_name(job), priority_level(0)]
 	if text.contains("all jobs off"):
 		return _t("every job is turned off")
 	if text.contains("no target") or text.contains("no work available"):
@@ -898,6 +902,9 @@ static func inspection_lines(target: Dictionary) -> String:
 					lines.append(_t("Sheltered bed: %d percent faster energy recovery") % int(target["bed_shelter_bonus"]))
 					if target.has("bed_floor_bonus"):
 						lines.append(_t("Fully floored room: %d percent additional energy recovery") % int(target["bed_floor_bonus"]))
+					else:
+						lines.append(_t("%s → %s: +%d%% recovery when fully floored") % [_t("Build"), building_name(Buildings.TYPE_WOOD_FLOOR),
+							roundi((RestConfig.FLOORED_SHELTERED_BED_RESTORE_MULTIPLIER - 1.0) * 100.0)])
 				elif str(target.get("type", "")) == Buildings.TYPE_WOOD_BED and bool(target.get("visible", false)):
 					# Inspection already gets the live room snapshot. No extra room scan.
 					var bed_room: Dictionary = target.get("room", {})

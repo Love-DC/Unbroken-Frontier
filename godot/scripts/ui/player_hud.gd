@@ -1955,6 +1955,11 @@ func open_context_menu(payload: Dictionary, screen_pos: Vector2 = Vector2.ZERO) 
 	_clear_context_rows()
 	for action_v in _context_actions:
 		var action: Dictionary = action_v as Dictionary
+		# Explain the existing discard action instead of guessing recipe eligibility.
+		if str(action.get("id", "")) == "discard_paused_batch" \
+				and _context_target.get("type", "") == BuildingTypes.TYPE_IRON_SMELTER \
+				and action.get("offer", {}).get("recipe", "") == RecipeTypes.RECIPE_IRON_INGOT:
+			_context_notes.append("Switch to copper: discard iron batch (finished ingots stay).")
 		var button: Button = Button.new()
 		button.theme = UI_THEME
 		button.text = tr(str(action.get("label", "")))
