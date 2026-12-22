@@ -5107,30 +5107,10 @@ func _production_candidates(ids: Array, only_dormant: String = "", visible_sourc
 			var missing: int = supply.missing
 			if not ownership.has(input_item):
 				ownership[input_item] = _crate_ownership(input_item, only_dormant, visible_sources_only)
-			var crates: Dictionary = ownership[input_item]
-			var eligible: Array = _crates_of_workshop(crates, workshop)
-			var offer := _production_stock_offer(eligible, input_item, missing)
-			if not shared_pool_offered.has(input_item) and (offer.is_empty()
-					or (int(offer.count) == missing and not offer.has("fallback"))):
-				# Do not take a crate assigned to another workshop. Hold the
-				# shared fragment pool for at most one offer this pass, even
-				# if the whole-depot route eventually makes fallback unneeded.
-				var extra := _unassigned_production_stock(crates, input_item)
-				if not extra.is_empty():
-					var combined := _production_stock_offer(eligible + extra, input_item, missing)
-					if offer.is_empty() and not combined.is_empty():
-						offer = combined
-						shared_pool_offered[input_item] = true
-					elif not offer.is_empty() and combined.has("fallback"):
-						offer["fallback"] = combined.fallback
-						shared_pool_offered[input_item] = true
-					elif not offer.is_empty() and not partial_carrier.is_empty():
-						# A formerly small crate may now finish a partial
-						# stack in one visit, without changing crate ownership.
-						var top_up := _production_stock_offer(extra, input_item, missing)
-						if not top_up.is_empty() and int(top_up.count) == missing:
-							offer["fallback"] = top_up
-							shared_pool_offered[input_item] = true
+			var offer := ProductionInput.workshop_stock_offer(ownership[input_item], workshop, missing,
+				_dispatch_passes, not partial_carrier.is_empty(), not shared_pool_offered.has(input_item))
+			if offer.has("uses_shared_pool"):
+				shared_pool_offered[input_item] = true
 			if not offer.is_empty():
 				head = ProductionInput.fetch_candidate(colony, workshop, key, input_item, offer.count, offer.storage, partial_carrier)
 				if offer.has("fallback"):
@@ -5314,31 +5294,6 @@ func _produce_candidate(workshop: String, key: String, input_item: String,
 	}
 
 
-## Read the current ledger once per crate. ProductionInput owns selection.
-func _production_stock_offer(crates: Array, item: String, missing: int) -> Dictionary:
-	var available: Dictionary = {}
-	for storage: String in crates:
-		var free: int = _free_stock(storage, item)
-		if free <= 0:
-			continue
-		available[storage] = free
-	return ProductionInput.stock_offer(available, missing, _dispatch_passes)
-
-
-## Full-quantity crate ownership is unchanged. Share only genuinely unowned
-## fragments that do not have another worker already reserving their stock.
-func _unassigned_production_stock(ownership: Dictionary, item: String) -> Array:
-	var owners: Dictionary = ownership.get("owner", {})
-	var out: Array = []
-	if owners.is_empty():
-		return out # the sole workshop already got every crate
-	for storage: String in ownership.get("crates", []):
-		var stock: int = colony.call("storage_total", storage, item)
-		if str(owners.get(storage, "")).is_empty() and stock > 0 and _free_stock(storage, item) == stock:
-			out.append(storage)
-	return out
-
-
 ## Named cooking may only reveal supply from a visible pantry and entrance.
 ## Existing automatic production keeps its own source policy.
 func _named_ingredient_storage_visible(storage: String) -> bool:
@@ -5386,8 +5341,12 @@ func _storages_holding(item_type_id: String, visible_sources_only := false) -> A
 func _crate_ownership(item_type_id: String, include_dormant: String = "", visible_sources_only := false) -> Dictionary:
 	var crates: Array = _storages_holding(item_type_id, visible_sources_only)
 	var owner: Dictionary = {}
+	var free: Dictionary = {}
+	var physical: Dictionary = {}
+	for storage: String in crates:
+		free[storage] = _free_stock(storage, item_type_id)
 	if colony == null or crates.is_empty():
-		return {"crates": crates, "owner": owner}
+		return {"free": free, "owner": owner, "physical": physical}
 	var benches: Array = []
 	for workshop_v in (colony.call("production_ids") as Array):
 		var other: String = str(workshop_v)
@@ -5407,15 +5366,17 @@ func _crate_ownership(item_type_id: String, include_dormant: String = "", visibl
 		var required: int = RecipeTypesScript.input_count(str(colony.call("production_recipe_of", other)))
 		benches.append([other, colony.call("building_interact_tile", other), required])
 	if benches.size() <= 1:
-		return {"crates": crates, "owner": owner}
+		return {"free": free, "owner": owner, "physical": physical}
 	for storage_v in crates:
 		var storage: String = str(storage_v)
 		var tile: Vector2i = colony.call("building_interact_tile", storage)
+		var stock := int(colony.call("storage_total", storage, item_type_id))
+		physical[storage] = stock
 		var best_owner: String = ""
 		var best: int = -1
 		for pair_v in benches:
 			var pair: Array = pair_v
-			if int(colony.call("storage_total", storage, item_type_id)) < int(pair[2]):
+			if stock < int(pair[2]):
 				continue
 			var bench: Vector2i = pair[1]
 			var distance: int = absi(bench.x - tile.x) + absi(bench.y - tile.y)
@@ -5426,21 +5387,7 @@ func _crate_ownership(item_type_id: String, include_dormant: String = "", visibl
 				best = distance
 				best_owner = str(pair[0])
 		owner[storage] = best_owner
-	return {"crates": crates, "owner": owner}
-
-
-## The crates of `ownership` that this workshop owns, in stable id order. With a
-## single bench the ownership map is empty and every crate belongs to it.
-func _crates_of_workshop(ownership: Dictionary, workshop: String) -> Array:
-	var crates: Array = ownership.get("crates", []) as Array
-	var owner: Dictionary = ownership.get("owner", {}) as Dictionary
-	if owner.is_empty():
-		return crates.duplicate()
-	var out: Array = []
-	for crate_v in crates:
-		if str(owner.get(str(crate_v), "")) == workshop:
-			out.append(str(crate_v))
-	return out
+	return {"free": free, "owner": owner, "physical": physical}
 
 
 ## The runnable benches this pass should offer, at most `width` of them, turning

@@ -55,6 +55,43 @@ static func stock_offer(available: Dictionary, missing: int, pass_index: int) ->
 	return offer
 
 
+## Select from the same ordered, per-pass crate facts. Empty owner map means
+## one eligible workshop; an empty owner within the map means an unassigned crate.
+static func workshop_stock_offer(sources: Dictionary, workshop: String, missing: int,
+		pass_index: int, partial: bool, allow_shared: bool) -> Dictionary:
+	var own := {}
+	var extra := {}
+	var owners: Dictionary = sources.owner
+	for storage: String in sources.free:
+		var available: int = sources.free[storage]
+		if available <= 0:
+			continue
+		if owners.is_empty() or owners[storage] == workshop:
+			own[storage] = available
+		elif allow_shared and owners[storage] == "" and available == int(sources.physical[storage]):
+			extra[storage] = available
+	var offer := stock_offer(own, missing, pass_index)
+	if extra.is_empty() or (not offer.is_empty() and (offer.count != missing or offer.has("fallback"))):
+		return offer
+	# Preserve primary ordering: unassigned fragments come after this bench's crates.
+	own.merge(extra)
+	var combined := stock_offer(own, missing, pass_index)
+	if offer.is_empty():
+		offer = combined
+	elif combined.has("fallback"):
+		offer["fallback"] = combined.fallback
+	elif partial:
+		var top_up := stock_offer(extra, missing, pass_index)
+		if top_up.is_empty() or top_up.count != missing:
+			return offer
+		offer["fallback"] = top_up
+	else:
+		return offer
+	if not offer.is_empty():
+		offer["uses_shared_pool"] = true
+	return offer
+
+
 static func fetch_candidate(colony: Object, workshop: String, key: String, input_item: String,
 		input_count: int, storage: String, carrier: String = "") -> Dictionary:
 	return {
