@@ -61,7 +61,7 @@ func run() -> void:
 	stream.set_process(false)
 	stream.set_disk_provider(provider)
 	stream.set_simulation_chunks([out])
-	stream.call("_ensure_chunk", out)
+	stream.call("_ensure_chunk", out, out_key)
 	stream.call("_process", 0.0)
 	expect(stream.get_active_chunk(out) == provider.pages[out_key] and provider.reads == [out_key],
 		"default infinite restores exact stored page")
@@ -71,11 +71,12 @@ func run() -> void:
 	var finite: Rules.Finite = Rules.finite(Vector2i(-1, -1), Vector2i(1, 1)).bounds
 	var target := PageProvider.new()
 	target.pages[out_key] = provider.pages[out_key]
+	var staged := stream.stage_modified_chunks()
 	var rebound: Dictionary = stream.rebind_disk_provider(target, false, finite)
 	expect(rebound.get("dropped_outside_bounds") == 1 and not stream.is_chunk_active(out)
 		and int(stream.get_debug_stats().generation_epoch) == before + 1, "finite rebind evicts old exterior and invalidates workers")
 	expect(not stream.is_pinned_chunk(out) and provider.reads == [out_key]
-		and provider.writes == [out_key] and rebound.preserved_to_previous_session == 1,
+		and provider.writes == [out_key] and staged.staged == 1,
 		"drop exterior pin, stage old dirty page only to its original provider")
 	stream.set_simulation_chunks([out, near])
 	expect(stream.pinned_chunk_count() == 1 and stream.is_pinned_chunk(near),
