@@ -38,6 +38,7 @@ var _index: int = 0
 var _type_id: String = ""
 var _origin: Vector2i = Vector2i.ZERO
 var _has_hover: bool = false
+var _deposit_preview_origin: Variant = null
 var _colony: Object = null
 var _tile_is_visible: Callable
 var _dragging: bool = false
@@ -242,6 +243,34 @@ func set_origin(tile: Vector2i) -> void:
 
 ## Shift-drag builds rectangular floors or an axis-aligned line of walls.
 ## Keeping the normal click path unchanged preserves precision placement.
+## A deposit context action aims the drill before the pointer leaves its menu.
+## Normal pointer motion clears this override.
+func aim_at_deposit(tile: Vector2i) -> void:
+	_deposit_preview_origin = tile
+	set_origin(tile)
+
+
+func clear_deposit_preview() -> void:
+	_deposit_preview_origin = null
+
+
+func deposit_preview_origin() -> Variant:
+	return _deposit_preview_origin if _type_id == BuildingTypesScript.TYPE_DEEP_DRILLER else null
+
+
+## A press elsewhere only retargets the pinned ghost. A press at its anchor
+## releases the override and continues through the normal placement path.
+func retarget_deposit_preview(tile: Vector2i) -> bool:
+	if _deposit_preview_origin == null:
+		return false
+	var anchored: bool = tile == _deposit_preview_origin
+	clear_deposit_preview()
+	if anchored:
+		return false
+	set_origin(tile)
+	return true
+
+
 func supports_drag() -> bool:
 	return placing() and _type_id in [BuildingTypesScript.TYPE_WOOD_FLOOR, BuildingTypesScript.TYPE_WOOD_WALL,
 		BuildingTypesScript.TYPE_WOOD_ROOF, BuildingTypesScript.TYPE_THATCH_ROOF, BuildingTypesScript.TYPE_POWER_CONDUIT]
