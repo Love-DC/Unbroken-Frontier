@@ -182,9 +182,6 @@ var _blueprint_preview: Node2D = null
 ## input event. Play never sets this.
 var _architect_cursor: Vector2i = Vector2i.ZERO
 var _architect_cursor_pinned: bool = false
-# An existing deposit menu can initialize the normal ghost before the mouse
-# leaves its action button. The first world movement restores ordinary control.
-var _deposit_preview_origin: Variant = null
 var _power_cache_signature: String = ""
 var _power_cache: Dictionary = {}
 
@@ -923,7 +920,7 @@ func _process(delta: float) -> void:
 				architect.call("cancel_drag")
 			architect.call("set_origin", _build_cursor_tile())
 		else:
-			_deposit_preview_origin = null
+			architect.call("clear_deposit_preview")
 	# Issue #25: keyboard pan runs on the real frame delta, before the (disabled
 	# by default) follow snap, so holding a pan key with follow explicitly turned
 	# on pans first and switches follow off for that same frame.
@@ -6374,7 +6371,8 @@ func _input(event: InputEvent) -> void:
 		var motion := event as InputEventMouseMotion
 		_pointer_screen = motion.position
 		_pointer_seen = true
-		_deposit_preview_origin = null
+		if architect != null:
+			architect.call("clear_deposit_preview")
 		# Remember that this was a drag even if HUD consumes the movement.
 		# Only the world input path draws the box or commits the selection.
 		if _world_selection_pending and not _world_selection_crossed_threshold \
@@ -6559,18 +6557,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		# selection or a move order.
 		if architect != null and bool(architect.call("placing")):
 			if mb.button_index == MOUSE_BUTTON_LEFT:
-				if _deposit_preview_origin is Vector2i:
-					var hovered := ExplorationScript.world_pos_to_tile(screen_to_world(mb.position))
-					var was_aimed_here: bool = hovered == _deposit_preview_origin
-					_deposit_preview_origin = null
-					if not was_aimed_here:
-						# A camera change or an unmoved pointer cannot confirm a
-						# ghost on a different tile; resume the usual cursor.
-						architect.call("set_origin", hovered)
-						return
+				var hovered := ExplorationScript.world_pos_to_tile(screen_to_world(mb.position))
+				if bool(architect.call("retarget_deposit_preview", hovered)):
+					return
 				if bool(architect.call("supports_drag")) \
 						and (mb.shift_pressed or bool(architect.call("mouse_batch_armed"))):
-					architect.call("begin_drag", ExplorationScript.world_pos_to_tile(screen_to_world(mb.position)))
+					architect.call("begin_drag", hovered)
 					return
 				var placement: Dictionary = place_blueprint_at_cursor()
 				if bool(placement.get("ok", false)):
@@ -10441,8 +10433,7 @@ func execute_context_action(action_id: String) -> Dictionary:
 			return {"ok": false, "error": tr("Deposit or build site changed. Open the menu again.")}
 		var result := choose_building(BuildingTypesScript.TYPE_DEEP_DRILLER)
 		if bool(result.get("ok", false)):
-			_deposit_preview_origin = tile
-			architect.call("set_origin", tile)
+			architect.call("aim_at_deposit", tile)
 		return result
 	if action_id == "plan_from_ground_material":
 		var offer: Dictionary = _context_target.get("offered_ground_material_plan", {})
@@ -12040,10 +12031,8 @@ func _apply_research_cycle(colonist: Node, tile: Vector2i) -> void:
 func _build_cursor_tile() -> Vector2i:
 	if _architect_cursor_pinned:
 		return _architect_cursor
-	if _deposit_preview_origin is Vector2i and architect != null \
-			and str(architect.call("type_id")) == BuildingTypesScript.TYPE_DEEP_DRILLER:
-		return _deposit_preview_origin
-	return hover_tile()
+	var deposit: Variant = architect.call("deposit_preview_origin") if architect != null else null
+	return deposit if deposit is Vector2i else hover_tile()
 
 
 ## Pins the build preview to `tile` and moves the session there immediately, so a
@@ -12122,9 +12111,9 @@ func architect_status() -> Dictionary:
 ## Programmatic selection, shared by the menu hotkey and the tests. Returns the
 ## ArchitectMode answer so a caller can assert the refusal reason.
 func choose_building(type_id: String) -> Dictionary:
-	_deposit_preview_origin = null
 	if architect == null:
 		return {"ok": false, "error": "build session unavailable"}
+	architect.call("clear_deposit_preview")
 	return architect.call("choose_type", type_id)
 
 
