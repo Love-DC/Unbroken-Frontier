@@ -299,27 +299,41 @@ func _run_population_identity_checks() -> void:
 
 func _run_registry_checks() -> void:
 	var placeable: Array = BuildingTypesScript.placeable_types()
-	# MVP-03-A adds the two structural pieces next to the bench. Asserting the exact
-	# sorted list (not "contains") keeps a future type from slipping in unnoticed.
-	# MVP-05-A adds the first storage container, MVP-05-B the workshop,
-	# and MVP-05-C the plank-built storehouse.
+	# Exact built-in registry on this fresh, unmodded fixture. Keep additions
+	# explicit: the previous list predated the copper, reinforced and fence/roof types.
 	_check("registry_placeable_list",
-		placeable == [BuildingTypesScript.TYPE_BASIC_GENERATOR, BuildingTypesScript.TYPE_DEEP_DRILLER,
-			BuildingTypesScript.TYPE_IRON_SMELTER, BuildingTypesScript.TYPE_MINERAL_DEPOT,
-			BuildingTypesScript.TYPE_POWER_CONDUIT, BuildingTypesScript.TYPE_REINFORCED_STOREHOUSE, BuildingTypesScript.TYPE_RESEARCH_BENCH,
-			BuildingTypesScript.TYPE_UNDERGROUND_SCANNER, BuildingTypesScript.TYPE_WOOD_BED, BuildingTypesScript.TYPE_WOOD_CHAIR, BuildingTypesScript.TYPE_WOOD_COOKSTOVE, BuildingTypesScript.TYPE_WOOD_DOOR, BuildingTypesScript.TYPE_WOOD_FLOOR, BuildingTypesScript.TYPE_WOOD_FOOD_BIN, BuildingTypesScript.TYPE_WOOD_ROOF,
-			BuildingTypesScript.TYPE_WOOD_STORAGE, BuildingTypesScript.TYPE_WOOD_STOREHOUSE, BuildingTypesScript.TYPE_WOOD_TABLE, BuildingTypesScript.TYPE_WOOD_WALL,
-			BuildingTypesScript.TYPE_WOOD_WORKSHOP],
-		str(placeable))
+		placeable == [BuildingTypesScript.TYPE_BASIC_GENERATOR, BuildingTypesScript.TYPE_COPPER_ISOLATOR,
+			BuildingTypesScript.TYPE_COPPER_SAWBENCH, BuildingTypesScript.TYPE_COPPER_WORK_LAMP,
+			BuildingTypesScript.TYPE_DEEP_DRILLER, BuildingTypesScript.TYPE_IRON_SMELTER,
+			BuildingTypesScript.TYPE_MINERAL_DEPOT, BuildingTypesScript.TYPE_POWER_CONDUIT,
+			BuildingTypesScript.TYPE_REINFORCED_DOOR, BuildingTypesScript.TYPE_REINFORCED_STOREHOUSE,
+			BuildingTypesScript.TYPE_REINFORCED_WALL, BuildingTypesScript.TYPE_RESEARCH_BENCH,
+			BuildingTypesScript.TYPE_THATCH_ROOF, BuildingTypesScript.TYPE_UNDERGROUND_SCANNER,
+			BuildingTypesScript.TYPE_WOOD_BED, BuildingTypesScript.TYPE_WOOD_CHAIR,
+			BuildingTypesScript.TYPE_WOOD_COOKSTOVE, BuildingTypesScript.TYPE_WOOD_DOOR,
+			BuildingTypesScript.TYPE_WOOD_FLOOR, BuildingTypesScript.TYPE_WOOD_FOOD_BIN,
+			BuildingTypesScript.TYPE_WOOD_ROOF, BuildingTypesScript.TYPE_WOOD_STORAGE,
+			BuildingTypesScript.TYPE_WOOD_STOREHOUSE, BuildingTypesScript.TYPE_WOOD_TABLE,
+			BuildingTypesScript.TYPE_WOOD_WALL, BuildingTypesScript.TYPE_WOOD_WORKSHOP,
+			BuildingTypesScript.TYPE_WOVEN_FENCE], str(placeable))
 	_check("registry_categories",
 		BuildingTypesScript.CATEGORIES == ["structure", "function"]
 		and BuildingTypesScript.types_in_category(BuildingTypesScript.CATEGORY_STRUCTURE) == [
-			BuildingTypesScript.TYPE_POWER_CONDUIT, BuildingTypesScript.TYPE_WOOD_DOOR, BuildingTypesScript.TYPE_WOOD_FLOOR, BuildingTypesScript.TYPE_WOOD_ROOF, BuildingTypesScript.TYPE_WOOD_WALL]
-		and BuildingTypesScript.types_in_category(BuildingTypesScript.CATEGORY_FUNCTION) \
-			== [BuildingTypesScript.TYPE_BASIC_GENERATOR, BuildingTypesScript.TYPE_DEEP_DRILLER,
-				BuildingTypesScript.TYPE_IRON_SMELTER, BuildingTypesScript.TYPE_MINERAL_DEPOT, BuildingTypesScript.TYPE_REINFORCED_STOREHOUSE,
-				BuildingTypesScript.TYPE_RESEARCH_BENCH, BuildingTypesScript.TYPE_UNDERGROUND_SCANNER,
-				BuildingTypesScript.TYPE_WOOD_BED, BuildingTypesScript.TYPE_WOOD_CHAIR, BuildingTypesScript.TYPE_WOOD_COOKSTOVE, BuildingTypesScript.TYPE_WOOD_FOOD_BIN, BuildingTypesScript.TYPE_WOOD_STORAGE, BuildingTypesScript.TYPE_WOOD_STOREHOUSE, BuildingTypesScript.TYPE_WOOD_TABLE, BuildingTypesScript.TYPE_WOOD_WORKSHOP]
+			BuildingTypesScript.TYPE_COPPER_ISOLATOR, BuildingTypesScript.TYPE_POWER_CONDUIT,
+			BuildingTypesScript.TYPE_REINFORCED_DOOR, BuildingTypesScript.TYPE_REINFORCED_WALL,
+			BuildingTypesScript.TYPE_THATCH_ROOF, BuildingTypesScript.TYPE_WOOD_DOOR,
+			BuildingTypesScript.TYPE_WOOD_FLOOR, BuildingTypesScript.TYPE_WOOD_ROOF,
+			BuildingTypesScript.TYPE_WOOD_WALL, BuildingTypesScript.TYPE_WOVEN_FENCE]
+		and BuildingTypesScript.types_in_category(BuildingTypesScript.CATEGORY_FUNCTION) == [
+			BuildingTypesScript.TYPE_BASIC_GENERATOR, BuildingTypesScript.TYPE_COPPER_SAWBENCH,
+			BuildingTypesScript.TYPE_COPPER_WORK_LAMP, BuildingTypesScript.TYPE_DEEP_DRILLER,
+			BuildingTypesScript.TYPE_IRON_SMELTER, BuildingTypesScript.TYPE_MINERAL_DEPOT,
+			BuildingTypesScript.TYPE_REINFORCED_STOREHOUSE, BuildingTypesScript.TYPE_RESEARCH_BENCH,
+			BuildingTypesScript.TYPE_UNDERGROUND_SCANNER, BuildingTypesScript.TYPE_WOOD_BED,
+			BuildingTypesScript.TYPE_WOOD_CHAIR, BuildingTypesScript.TYPE_WOOD_COOKSTOVE,
+			BuildingTypesScript.TYPE_WOOD_FOOD_BIN, BuildingTypesScript.TYPE_WOOD_STORAGE,
+			BuildingTypesScript.TYPE_WOOD_STOREHOUSE, BuildingTypesScript.TYPE_WOOD_TABLE,
+			BuildingTypesScript.TYPE_WOOD_WORKSHOP]
 		and BuildingTypesScript.types_in_category("nonsense").is_empty(),
 		"structure=%s function=%s" % [
 			str(BuildingTypesScript.types_in_category(BuildingTypesScript.CATEGORY_STRUCTURE)),
@@ -351,9 +365,9 @@ func _run_registry_checks() -> void:
 	_check("registry_no_unlock_required", BuildingTypesScript.required_tech(BuildingTypesScript.TYPE_RESEARCH_BENCH) == "", "no tech gate")
 
 	var techs: Array = ResearchTreeScript.all_ids()
-	_check("research_ids", techs.size() == 2 and str(techs[0]) == ResearchTreeScript.TECH_DEEP_DRILLING and str(techs[1]) == ResearchTreeScript.TECH_SCANNER, str(techs))
+	_check("research_ids", techs == [ResearchTreeScript.TECH_DEEP_DRILLING, ResearchTreeScript.TECH_SCANNER, ResearchTreeScript.TECH_STOCK_PLANNING], str(techs))
 	_check("research_prereq_chain", ResearchTreeScript.prereqs(ResearchTreeScript.TECH_DEEP_DRILLING).is_empty() and ResearchTreeScript.prereqs(ResearchTreeScript.TECH_SCANNER) == [ResearchTreeScript.TECH_DEEP_DRILLING], "deep drilling first")
-	_check("research_seconds_config", ResearchTreeScript.required_seconds(ResearchTreeScript.TECH_DEEP_DRILLING) == 3.0 and ResearchTreeScript.required_seconds(ResearchTreeScript.TECH_SCANNER) == 4.0, "3.0 / 4.0")
+	_check("research_seconds_config", ResearchTreeScript.required_seconds(ResearchTreeScript.TECH_DEEP_DRILLING) == 100.0 and ResearchTreeScript.required_seconds(ResearchTreeScript.TECH_SCANNER) == 150.0 and ResearchTreeScript.required_seconds(ResearchTreeScript.TECH_STOCK_PLANNING) == 50.0, "100 / 150 / 50")
 
 
 func _run_placement_checks() -> void:
@@ -378,10 +392,12 @@ func _run_placement_checks() -> void:
 	_check("place_overlap_rejected", not bool(overlap.get("ok", false)) and str(overlap.get("error", "")).contains("overlaps"), str(overlap))
 	_check("place_overlap_keeps_counter", int(_controller.call("next_building_id")) == 2 and int(_controller.call("building_count")) == 1, "no id burned on rejection")
 
-	var generator: Dictionary = _controller.call("place_building", BuildingTypesScript.TYPE_BASIC_GENERATOR, Vector2i(18, 10))
+	var placement_colony: Object = _controller.call("colony_object")
+	var generator: Dictionary = placement_colony.call("place_blueprint", BuildingTypesScript.TYPE_BASIC_GENERATOR, Vector2i(18, 10))
 	var generator_id: String = str(generator.get("id", ""))
-	_check("place_generator_immediate", bool(generator.get("ok", false)) and generator_id == "building:2"
-		and str(_controller.call("building_state_of", generator_id)) == "complete", str(generator))
+	_check("place_generator_paid_blueprint", bool(generator.get("ok", false)) and generator_id == "building:2"
+		and str(_controller.call("building_state_of", generator_id)) == "blueprint"
+		and placement_colony.call("build_materials", generator_id) == {"wood.plank": 4}, str(generator))
 	_check("remove_generator_keeps_id_monotonic", bool(_controller.call("demolish_building", generator_id))
 		and int(_controller.call("next_building_id")) == 3, str(_controller.call("next_building_id")))
 	var unknown: Dictionary = _controller.call("place_building", "castle", Vector2i(18, 10))
@@ -449,7 +465,7 @@ func _run_research_checks() -> void:
 	var finished: Dictionary = _controller.call("debug_credit_research", ResearchTreeScript.TECH_DEEP_DRILLING, remaining)
 	_check("research_completion_reported", bool(finished.get("ok", false)) and bool(finished.get("completed", false)), str(finished))
 	_check("research_unlocked", (_controller.call("research_unlocked") as Array) == [ResearchTreeScript.TECH_DEEP_DRILLING], str(_controller.call("research_unlocked")))
-	_check("research_progress_clamped", absf(float(_controller.call("research_seconds", ResearchTreeScript.TECH_DEEP_DRILLING)) - 3.0) < 0.0001, "clamped to required")
+	_check("research_progress_clamped", absf(float(_controller.call("research_seconds", ResearchTreeScript.TECH_DEEP_DRILLING)) - ResearchTreeScript.required_seconds(ResearchTreeScript.TECH_DEEP_DRILLING)) < 0.0001, "clamped to required")
 	_check("research_scanner_now_available", (_controller.call("research_available") as Array) == [ResearchTreeScript.TECH_SCANNER], str(_controller.call("research_available")))
 
 	var repeat: Dictionary = _controller.call("command_selected_research", _bench_a, ResearchTreeScript.TECH_DEEP_DRILLING)
@@ -520,11 +536,11 @@ func _run_colony_validation_checks() -> void:
 	# The unlocked/progress relation has to hold both ways.
 	var no_progress: String = _colony_error(_mutated(base, "research", _research_state([ResearchTreeScript.TECH_DEEP_DRILLING], {ResearchTreeScript.TECH_DEEP_DRILLING: 0.0})))
 	_check("colony_unlock_without_progress_rejected", no_progress.contains("unlocked without the required progress"), no_progress)
-	var no_prereq: String = _colony_error(_mutated(base, "research", _research_state([ResearchTreeScript.TECH_SCANNER], {ResearchTreeScript.TECH_SCANNER: 4.0})))
+	var no_prereq: String = _colony_error(_mutated(base, "research", _research_state([ResearchTreeScript.TECH_SCANNER], {ResearchTreeScript.TECH_SCANNER: ResearchTreeScript.required_seconds(ResearchTreeScript.TECH_SCANNER)})))
 	_check("colony_scanner_without_prereq_rejected", no_prereq.contains("without its prerequisite"), no_prereq)
-	var locked_full: String = _colony_error(_mutated(base, "research", _research_state([], {ResearchTreeScript.TECH_DEEP_DRILLING: 3.0})))
+	var locked_full: String = _colony_error(_mutated(base, "research", _research_state([], {ResearchTreeScript.TECH_DEEP_DRILLING: ResearchTreeScript.required_seconds(ResearchTreeScript.TECH_DEEP_DRILLING)})))
 	_check("colony_locked_full_progress_rejected", locked_full.contains("has full progress but is not unlocked"), locked_full)
-	var locked_over: String = _colony_error(_mutated(base, "research", _research_state([], {ResearchTreeScript.TECH_DEEP_DRILLING: 4.5})))
+	var locked_over: String = _colony_error(_mutated(base, "research", _research_state([], {ResearchTreeScript.TECH_DEEP_DRILLING: ResearchTreeScript.required_seconds(ResearchTreeScript.TECH_DEEP_DRILLING) + 1.5})))
 	_check("colony_locked_over_progress_rejected", locked_over.contains("has full progress but is not unlocked"), locked_over)
 
 	# A node cannot accumulate even part of a second before its prerequisites are
@@ -538,15 +554,15 @@ func _run_colony_validation_checks() -> void:
 
 	# ...while the legal neighbours of those boundaries still pass, so the new rule
 	# cannot be "reject anything that looks odd".
-	_check("colony_locked_near_full_accepted", _colony_accepts(_mutated(base, "research", _research_state([], {ResearchTreeScript.TECH_DEEP_DRILLING: 2.999}))), "2.999s < 3.0s")
-	_check("colony_unlocked_full_accepted", _colony_accepts(_mutated(base, "research", _research_state([ResearchTreeScript.TECH_DEEP_DRILLING], {ResearchTreeScript.TECH_DEEP_DRILLING: 3.0}))), "finished node")
+	_check("colony_locked_near_full_accepted", _colony_accepts(_mutated(base, "research", _research_state([], {ResearchTreeScript.TECH_DEEP_DRILLING: ResearchTreeScript.required_seconds(ResearchTreeScript.TECH_DEEP_DRILLING) - 0.001}))), "just below the configured requirement")
+	_check("colony_unlocked_full_accepted", _colony_accepts(_mutated(base, "research", _research_state([ResearchTreeScript.TECH_DEEP_DRILLING], {ResearchTreeScript.TECH_DEEP_DRILLING: ResearchTreeScript.required_seconds(ResearchTreeScript.TECH_DEEP_DRILLING)}))), "finished node")
 	_check("colony_partial_progress_accepted", _colony_accepts(_mutated(base, "research", _research_state([], {ResearchTreeScript.TECH_DEEP_DRILLING: 1.25}))), "1.25s is legal")
 	# The mirror case: partially researched scanner is legal once deep drilling is
 	# unlocked. Without this, the new rule could be over-tightened into "a locked
 	# node can never hold progress", which would reject normal play.
 	_check("colony_unlocked_prereq_partial_progress_accepted", _colony_accepts(_mutated(base, "research", _research_state(
 		[ResearchTreeScript.TECH_DEEP_DRILLING],
-		{ResearchTreeScript.TECH_DEEP_DRILLING: 3.0, ResearchTreeScript.TECH_SCANNER: 1.0}
+		{ResearchTreeScript.TECH_DEEP_DRILLING: ResearchTreeScript.required_seconds(ResearchTreeScript.TECH_DEEP_DRILLING), ResearchTreeScript.TECH_SCANNER: 1.0}
 	))), "scanner 1.0s after deep drilling unlocked")
 	_check("colony_deposits_missing_rejected", not _colony_accepts(_mutated(base, "underground_deposits", null)))
 	_check("colony_deposits_nonempty_rejected", not _colony_accepts(_mutated(base, "underground_deposits", [{"deposit_id": "x"}])))
@@ -592,7 +608,7 @@ func _run_persistence_checks() -> void:
 	_check("save_colony_buildings", (colony.get("buildings", []) as Array).size() == 2, "2 benches")
 	_check("save_colony_next_id", int(colony.get("next_building_id", -1)) == 6, "next=6")
 	_check("save_colony_unlocked", (colony.get("research", {}).get("unlocked", []) as Array).size() == 2, str(colony.get("research", {}).get("unlocked", [])))
-	_check("save_colony_progress", absf(float(colony.get("research", {}).get("progress", {}).get(ResearchTreeScript.TECH_DEEP_DRILLING, -1.0)) - 3.0) < 0.0001, "deep drilling = 3.0")
+	_check("save_colony_progress", absf(float(colony.get("research", {}).get("progress", {}).get(ResearchTreeScript.TECH_DEEP_DRILLING, -1.0)) - ResearchTreeScript.required_seconds(ResearchTreeScript.TECH_DEEP_DRILLING)) < 0.0001, "deep drilling completed at current requirement")
 	_check("save_colony_deposits_empty", (colony.get("underground_deposits", [null]) as Array).is_empty(), "02C-A keeps the ledger empty")
 	_check("save_chunks_present", (raw.get("modified_chunks", []) as Array).size() >= 1, "%d chunks" % (raw.get("modified_chunks", []) as Array).size())
 	_check("save_exploration_v2", int((raw.get("exploration", {}) as Dictionary).get("version", -1)) == ExplorationScript.STATE_VERSION, "exploration v2")
@@ -607,7 +623,7 @@ func _run_persistence_checks() -> void:
 		var c: Object = loaded_colony
 		_check("reload_building_ids", c.call("building_ids") == _controller.call("building_ids"), str(c.call("building_ids")))
 		_check("reload_next_id", int(c.get("next_building_id")) == 6, "next=6")
-		_check("reload_research", (c.call("unlocked_ids") as Array).size() == 2 and absf(float(c.call("progress_of", ResearchTreeScript.TECH_DEEP_DRILLING)) - 3.0) < 0.0001, "research restored")
+		_check("reload_research", (c.call("unlocked_ids") as Array).size() == 2 and absf(float(c.call("progress_of", ResearchTreeScript.TECH_DEEP_DRILLING)) - ResearchTreeScript.required_seconds(ResearchTreeScript.TECH_DEEP_DRILLING)) < 0.0001, "research restored")
 		_check("reload_interact_tile", (c.call("building_interact_tile", _bench_a) as Vector2i) == BENCH_A_INTERACT, str(c.call("building_interact_tile", _bench_a)))
 
 
@@ -1230,7 +1246,7 @@ func _prepare_broken_slot() -> void:
 		"overlap":
 			(payload["colony_state"] as Dictionary)["buildings"] = _buildings_overlap()
 		"bad-research":
-			(payload["colony_state"] as Dictionary)["research"] = _research_state([ResearchTreeScript.TECH_SCANNER], {ResearchTreeScript.TECH_SCANNER: 4.0})
+			(payload["colony_state"] as Dictionary)["research"] = _research_state([ResearchTreeScript.TECH_SCANNER], {ResearchTreeScript.TECH_SCANNER: ResearchTreeScript.required_seconds(ResearchTreeScript.TECH_SCANNER)})
 		"id-rollback":
 			(payload["colony_state"] as Dictionary)["next_building_id"] = 1
 		"missing-progress":
@@ -1312,7 +1328,7 @@ func _colony_without_progress(tech_id: String) -> Dictionary:
 ## unlock, which the runtime can never produce.
 func _colony_at_full_progress_but_locked() -> Dictionary:
 	var state: Dictionary = _valid_colony_payload()
-	state["research"] = _research_state([], {ResearchTreeScript.TECH_DEEP_DRILLING: 3.0})
+	state["research"] = _research_state([], {ResearchTreeScript.TECH_DEEP_DRILLING: ResearchTreeScript.required_seconds(ResearchTreeScript.TECH_DEEP_DRILLING)})
 	return state
 
 

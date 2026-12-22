@@ -86,13 +86,13 @@ const GUIDE_STEPS: Array = [
 	{"id": "move", "action": "move", "title": "Look around and move",
 		"detail": "WASD / arrow keys pan, the wheel zooms. Right click open ground to move the selected colonist."},
 	{"id": "mine", "action": "mine", "title": "Mine visible ore",
-		"detail": "Right-click visible ore and choose Mine. Tip: right-click a mature tree to assign chopping, or a ripe berry bush to mark it for harvest."},
+		"detail": "Start with food and wood: right-click ripe berries to mark harvest and mature trees to chop. Mine visible ore or skip this step."},
 	{"id": "priority", "action": "priority", "title": "Set work priorities",
 		"detail": "0-4 sets mining priority, Shift+0-4 research. H and C toggle hauling and construction for the selected colonist."},
 	{"id": "blueprint", "action": "blueprint", "title": "Place a blueprint",
 		"detail": "Click Build or press B. Choose a building, then left-click a valid tile. The panel explains blocked spots."},
 	{"id": "build", "action": "build", "title": "Watch the materials arrive",
-		"detail": "Haulers and builders work on their own once their jobs are switched on."},
+		"detail": "Enable hauling, construction and production in Work. Store berries, then right-click the cookstove to order meals. Colonists eat and rest by themselves."},
 	{"id": "research", "action": "research", "title": "Research at a bench",
 		"detail": "With a finished bench under the cursor, press R to start the next available research."},
 ]
@@ -532,11 +532,11 @@ static func guide_detail(index: int) -> String:
 			return _t("%s: pan; wheel: zoom. Right-click visible ground to move, or choose Explore toward here when offered.") % _camera_pan_hint()
 		3:
 			var digits: String = _digit_range_hint(0, 4)
-			return _t("%s sets mining priority; Shift+%s sets research priority. %s and %s toggle hauling and construction for the selected colonist.") % [
+			return _t("In Work: 0 is off, 1 is highest. %s mining; Shift+%s research. %s toggles hauling; %s toggles construction.") % [
 				digits, digits, _shortcut("toggle_selected_hauling", "H"),
 				_shortcut("toggle_selected_construction", "C")]
 		4:
-			return _t("Click Build or press %s. Choose a building, then left-click a valid tile. The panel explains blocked spots.") % _shortcut("open_architect", "B")
+			return _t("Click Build or press %s. For survival, start with a food bin, cookstove and beds. Left-click a valid tile.") % _shortcut("open_architect", "B")
 		6:
 			return _t("With a finished bench under the cursor, press %s to start the next available research.") % _shortcut("start_research", "R")
 	return _t(str((GUIDE_STEPS[index] as Dictionary).get("detail", "")))
