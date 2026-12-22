@@ -3398,7 +3398,7 @@ func _guide_docks_at_right() -> bool:
 func _layout_guide_panel() -> void:
 	var docked := _guide_docks_at_right()
 	var body := _guide_panel.get_node("Body") as Label
-	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if docked else TextServer.AUTOWRAP_OFF
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_guide_panel.anchor_left = 1.0 if docked else 0.5
 	_guide_panel.anchor_right = _guide_panel.anchor_left
 	_guide_panel.anchor_top = 0.0 if docked else 0.5
@@ -3413,10 +3413,13 @@ func _layout_guide_panel() -> void:
 		_guide_panel.offset_top = top
 		_guide_panel.offset_bottom = top + 200.0
 	else:
-		_guide_panel.offset_left = -300.0
-		_guide_panel.offset_right = 300.0
-		_guide_panel.offset_top = -150.0
-		_guide_panel.offset_bottom = 150.0
+		var bounds := get_viewport().get_visible_rect().size
+		var half_width := minf(300.0, maxf(1.0, (bounds.x - 32.0) * 0.5))
+		var half_height := minf(150.0, maxf(1.0, (bounds.y - 24.0) * 0.5))
+		_guide_panel.offset_left = -half_width
+		_guide_panel.offset_right = half_width
+		_guide_panel.offset_top = -half_height
+		_guide_panel.offset_bottom = half_height
 
 
 func _fill_guide() -> void:
