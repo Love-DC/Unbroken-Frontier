@@ -294,12 +294,18 @@ func run() -> void:
 		return
 	await frames(8)
 	hud.call("_refresh")
-	await click(batch.get_global_rect().get_center())
+	# Use the center the player first saw, not a new coordinate after the hint wraps.
+	var before_hover := batch.get_global_rect()
+	var intended_center := before_hover.get_center()
+	await motion(intended_center, at(old_end))
+	var stayed_put := batch.get_global_rect().position.is_equal_approx(before_hover.position)
+	await button(intended_center, MOUSE_BUTTON_LEFT, true)
+	await button(intended_center, MOUSE_BUTTON_LEFT, false)
 	await motion(at(old_end), at(old_end))
 	await frames(2)
 	status = game.call("architect_status")
 	var blocked_text := hint_text()
-	if not check(bool(status.get("mouse_batch_armed", false)) and blocked_text.contains("此处不可放置") \
+	if not check(stayed_put and bool(status.get("mouse_batch_armed", false)) and blocked_text.contains("此处不可放置") \
 			and blocked_text.contains("在地图上拖画一次"), "armed occupied tile retains refusal plus batch guidance"):
 		finish()
 		return

@@ -332,12 +332,13 @@ func _ready() -> void:
 	_architect_placement_hint.name = "PlacementHint"
 	_architect_placement_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_architect_placement_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_architect_placement_box.add_child(_architect_placement_hint)
 	_architect_batch_button = _management_button("MouseBatchPlacement", "Batch placement", Vector2(148, 32))
 	_architect_batch_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_architect_batch_button.toggle_mode = true
 	_architect_batch_button.pressed.connect(_on_architect_batch_pressed)
 	_architect_placement_box.add_child(_architect_batch_button)
+	# Keep the click target above feedback that reflows as the pointer leaves the map.
+	_architect_placement_box.add_child(_architect_placement_hint)
 
 	_architect_menu = VBoxContainer.new()
 	_architect_menu.name = "Menu"
