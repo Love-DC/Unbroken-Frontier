@@ -27,6 +27,16 @@ func _initialize() -> void:
 	check(Supply.stock_offer(stock, 0, 0).is_empty(), "already supplied")
 	check(not Supply.stock_offer({"A": 1, "B": 3}, 3, 0).has("fallback"), "short split")
 
+	var sources := {"free":{"own":2,"left":1,"right":1,"other":4},
+		"owner":{"own":"w","left":"","right":"","other":"r"},
+		"physical":{"own":2,"left":1,"right":1,"other":4}}
+	var combined := Supply.workshop_stock_offer(sources,"w",2,0,false,true)
+	check(combined == {"storage":"own","count":2,"fallback":{"storage":"left","count":1},"uses_shared_pool":true}, "one full crate or complete free fragment pool")
+	check(Supply.workshop_stock_offer(sources,"w",2,0,false,false) == {"storage":"own","count":2}, "next bench cannot reuse shared offer")
+	sources.physical.left = 2
+	check(Supply.workshop_stock_offer(sources,"w",2,0,false,true) == {"storage":"own","count":2}, "exclude reserved fragment and rival crate")
+	check(Supply.workshop_stock_offer(sources,"w",1,0,true,true) == {"storage":"own","count":1,"fallback":{"storage":"right","count":1},"uses_shared_pool":true}, "one free fragment may finish partial carry")
+
 	var ledger := Ledger.new()
 	var store: String = ledger.place_building(Buildings.TYPE_WOOD_STORAGE, Vector2i.ZERO).id
 	var bench: String = ledger.place_building(Buildings.TYPE_WOOD_WORKSHOP, Vector2i(0, 8)).id
