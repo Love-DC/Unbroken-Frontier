@@ -4460,7 +4460,7 @@ func _site_sources(site_tile: Vector2i, item: String, builtin_wood_only := false
 ## the storage ledger's physical acceptance and retrieval capabilities.
 func _automatic_storage_allows(storage: String, item: String) -> bool:
 	return bool(colony.call("wood_intake_allows", storage, item)) \
-		and not (FoodConfigScript.restore_for(item) > 0.0 and bool(colony.call("pantry_intake_paused", storage))) \
+		and not bool(colony.call("pantry_intake_paused", storage)) \
 		and (item == FoodConfigScript.MEAL_ITEM_ID or not bool(colony.call("pantry_meals_only", storage)))
 
 
@@ -7395,6 +7395,8 @@ func inspect_target() -> Dictionary:
 						colony.call("building_interact_tile", id), str(production.get("input_item", "")))
 				if bool(colony.call("meal_reserve", id)):
 					target["production"]["reserve"] = _meal_reserve_feedback(id)
+				if record.has("output_reserve"):
+					target["production"]["output_reserve"] = (record["output_reserve"] as Dictionary).duplicate(true)
 				if str(orders[0].get("status", "")) == "waiting for worker":
 					target["production_staffing_needed"] = _production_disabled_for_living_colonists()
 		"item":
