@@ -1,11 +1,16 @@
 # Player next-action feedback, observed normal colony play
 
-This update proposes two display-only improvements on the existing authority:
+This update proposes display-only improvements on the existing authority:
 - A worker who stopped because a specific job category was turned off shows
   the localized job name and "off", instead of an untranslated diagnostic.
 - A visible sheltered bed without a completed floor bonus explains the next
   existing build-menu action and its configured benefit. The hint vanishes
   when the room has the bonus. No extra room scan, floor placement or cost.
+- An iron smelter menu that already offers the existing action to discard a
+  paused iron batch explains that it must be used to change to copper and
+  that finished ingots are kept. The action itself still describes clearing
+  unfinished progress. This simply explains an offered action, and neither
+  claims copper is available nor changes recipes, orders or their validity.
 
 ## Normal-play findings that still need a domain projection
 
@@ -41,6 +46,15 @@ selection 4 then 8. The original playthrough is not the later combined head.
    reserve target. The special cooked-meal presentation must remain intact.
    The observed successful change to 8 is not by itself evidence of automatic
    restocking.
+
+3. **A paused food bin can still receive raw meat.** A controlled main run
+   used the actual menu to switch between mixed, cooked-only, paused and
+   resumed storage. The pause correctly blocked berries/meals, but a worker
+   carrying raw meat still received a haul task and deposited it. The
+   existing automatic-storage predicate should reject all automatic receipt
+   when the authoritative food-bin pause is true, regardless of whether the
+   item is directly edible. Reuse the same candidate/arrival predicate;
+   do not add an inventory path or change existing withdrawals.
 
 These are requests for the existing shared-core owner, not new UI heuristics.
 No shared controller, resource rules, save format or routing changes are
