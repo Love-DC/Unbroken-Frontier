@@ -1018,3 +1018,8 @@ Colony %s,Colony %s,殖民地 %s,殖民地 %s,Colonie %s
 Saved: %s,Saved: %s,已保存：%s,已儲存：%s,Sauvegarde : %s
 "The blueprint is finished. Open the menu again to demolish it.","The blueprint is finished. Open the menu again to demolish it.","蓝图已完工。若要拆除，请重新打开菜单。","藍圖已完工。若要拆除，請重新開啟選單。","Le plan est terminé. Rouvrez le menu pour le démolir."
 This tile is a growing zone. Mark empty ground outside it.,This tile is a growing zone. Mark empty ground outside it.,这格是种植区。请在区外划选空地。,這格是種植區。請在區外劃選空地。,Cette case est cultivable. Marquez un terrain libre hors de cette zone.
+Select as assignment target,Select as assignment target,设为分配目标,設為分配目標,Choisir comme cible d’affectation
+Assign %d to %s,Assign %d to %s,将 %d 人分配到 %s,將 %d 人分配到 %s,Affecter %d à %s
+Resident assignment,Resident assignment,居民绑定,居民綁定,Affectation des colons
+Identity priorities,Identity priorities,身份优先级,身分優先級,Priorités des identités
+"Select residents below, choose their work identity, then confirm.","Select residents below, choose their work identity, then confirm.",在下方选中居民，再选择工作身份并确认分配。,在下方選中居民，再選擇工作身分並確認分配。,Sélectionner les colons ci-dessous puis choisir leur identité et confirmer.
