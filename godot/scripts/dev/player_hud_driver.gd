@@ -1201,6 +1201,11 @@ func _run_manual_move_gui_check() -> void:
 		_check("issue50_gui_colonist_present", false, "Colonist0")
 		return
 	var start_tile: Vector2i = colonist.call("world_tile")
+	# The preceding build-site shot uses a different camera anchor. At 900x600
+	# that can leave the actor under the left HUD, where a click must not select.
+	# Frame the actor and its eastward destination in the open world instead.
+	_focus(start_tile - Vector2i(3, 4), 2.0)
+	await _wait_frames(4)
 	var goal_tile: Vector2i = _find_open_move_tile(start_tile)
 	_check("issue50_gui_open_move_goal_found", goal_tile != Vector2i(-1, -1), str(goal_tile))
 	if goal_tile == Vector2i(-1, -1):
