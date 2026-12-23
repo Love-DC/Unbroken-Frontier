@@ -1018,3 +1018,4 @@ Colony %s,Colony %s,殖民地 %s,殖民地 %s,Colonie %s
 Saved: %s,Saved: %s,已保存：%s,已儲存：%s,Sauvegarde : %s
 "The blueprint is finished. Open the menu again to demolish it.","The blueprint is finished. Open the menu again to demolish it.","蓝图已完工。若要拆除，请重新打开菜单。","藍圖已完工。若要拆除，請重新開啟選單。","Le plan est terminé. Rouvrez le menu pour le démolir."
 This tile is a growing zone. Mark empty ground outside it.,This tile is a growing zone. Mark empty ground outside it.,这格是种植区。请在区外划选空地。,這格是種植區。請在區外劃選空地。,Cette case est cultivable. Marquez un terrain libre hors de cette zone.
+A resident not taking new automatic jobs is carrying the required material.,A resident not taking new automatic jobs is carrying the required material.,所需原料在暂不接新自动工作的居民手上。,所需原料在暫不接新自動工作的居民手上。,Un habitant qui n’accepte pas de nouvelles tâches automatiques porte le matériau requis.
