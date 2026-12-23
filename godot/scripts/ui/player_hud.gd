@@ -352,6 +352,7 @@ func _ready() -> void:
 	_architect_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_architect_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	_architect_scroll.mouse_force_pass_scroll_events = false
+	_architect_scroll.scroll_deadzone = 8
 	_architect_scroll.visible = false
 	_architect_menu.add_child(_architect_scroll)
 	_architect_choices = VBoxContainer.new()
@@ -1656,12 +1657,12 @@ func _refresh_architect_choices() -> void:
 		_architect_categories.add_child(button)
 	if status.get("category") == "zones":
 		for erase in [false, true]:
-			var button := _management_button("ClearStockpile" if erase else "MarkStockpile",
+			var button := _architect_scroll_button("ClearStockpile" if erase else "MarkStockpile",
 				tr("Clear stockpile zone") if erase else tr("Stockpile zone"), Vector2(0, 30))
 			button.pressed.connect(func(): _controller.call("begin_stockpile_order", erase))
 			_architect_choices.add_child(button)
 		for erase in [false, true]:
-			var button := _management_button("ClearTimberPriority" if erase else "MarkTimberPriority",
+			var button := _architect_scroll_button("ClearTimberPriority" if erase else "MarkTimberPriority",
 				tr("Clear timber priority") if erase else tr("Prioritize timber"), Vector2(0, 30))
 			button.pressed.connect(func(): _controller.call("begin_timber_order", erase))
 			_architect_choices.add_child(button)
@@ -1680,7 +1681,7 @@ func _refresh_architect_choices() -> void:
 		for step in [-1, 1]:
 			var target: int = first + step * PAGE_SIZE
 			var caption := "‹" if step < 0 else "›"
-			var nav := _management_button("Previous" if step < 0 else "Next", caption, Vector2(60, 36))
+			var nav := _architect_scroll_button("Previous" if step < 0 else "Next", caption, Vector2(60, 36))
 			nav.disabled = target < 0 or target >= rows.size()
 			nav.pressed.connect(_on_architect_page.bind(target))
 			pages.add_child(nav)
@@ -1691,7 +1692,7 @@ func _refresh_architect_choices() -> void:
 	for i in range(first, end):
 		var row: Dictionary = rows[i] as Dictionary
 		var type_id: String = str(row.get("type_id", ""))
-		var button: Button = _management_button("Building_" + type_id, _architect_row_label(i, row), Vector2(0, 30))
+		var button: Button = _architect_scroll_button("Building_" + type_id, _architect_row_label(i, row), Vector2(0, 30))
 		button.set_meta("building_id", type_id)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.toggle_mode = true
@@ -1706,6 +1707,14 @@ func _refresh_architect_choices() -> void:
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_architect_choices.add_child(hint)
+
+
+func _architect_scroll_button(node_name: String, label: String, minimum: Vector2) -> Button:
+	var button := _management_button(node_name, label, minimum)
+	# Let the ScrollContainer receive the drag from any row. Its scroll-begin
+	# notification cancels the button press when the drag passes its deadzone.
+	button.mouse_filter = Control.MOUSE_FILTER_PASS
+	return button
 
 
 const PAGE_SIZE := 24
