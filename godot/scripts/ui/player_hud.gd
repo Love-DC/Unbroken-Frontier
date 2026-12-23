@@ -849,6 +849,15 @@ func _build_time_controls() -> void:
 		_time_speed_buttons[speed_label] = speed_button
 		row.add_child(speed_button)
 
+	# Full pause/save menu is separate from the colony's simulation clock.
+	var pause_menu := get_parent().get_node_or_null("PauseMenuController")
+	if pause_menu != null and pause_menu.has_method("pause"):
+		var menu_button := _management_button("GameMenuButton", "Game menu", Vector2(92, 44))
+		# Keep the source key so Godot retranslates it after a locale change.
+		menu_button.text = "Game menu"
+		menu_button.pressed.connect(Callable(pause_menu, &"pause"))
+		row.add_child(menu_button)
+
 
 func _time_pause_allowed() -> bool:
 	return _controller != null and _controller.has_method("set_simulation_paused") \
