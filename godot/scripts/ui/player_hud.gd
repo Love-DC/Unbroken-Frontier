@@ -130,6 +130,11 @@ var _roster_feedback: String = ""
 ## a blind keypress.
 var _roster_scroll: ScrollContainer = null
 var _roster_rows: VBoxContainer = null
+var _roster_contents: VBoxContainer
+var _roster_modes: HBoxContainer
+var _roster_work_header: VBoxContainer
+var _roster_farm_orders: VBoxContainer
+var _roster_farm_mode := false
 var _roster_row_labels: Array = []
 var _work_mouse_scope: Label
 var _work_priority_hint: Label
@@ -918,6 +923,7 @@ func _layout_responsive_panels() -> void:
 	_roster_panel.offset_left = -roster_width - 16.0
 	_roster_panel.offset_right = -16.0
 	_roster_panel.offset_bottom = maxf(216.0, minf(640.0, view_size.y - 16.0))
+	_layout_roster_mode(view_size.y < 520.0)
 	# Use the theme's measured heights, including translated button labels,
 	# before positioning the next panel. Fixed offsets clipped the second
 	# summary line and covered the bottom of the management buttons.
@@ -2586,6 +2592,7 @@ func toggle_roster() -> void:
 		return
 	if _controller == null or not _controller.has_method("work_profile_report"):
 		return
+	_roster_farm_mode = false
 	_roster_open = true
 	_controller.cancel_berry_order()
 	_roster_panel.visible = true
@@ -2996,6 +3003,7 @@ func _roster_row_label(index: int) -> Label:
 		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		label.gui_input.connect(_on_work_roster_row_input.bind(label))
+		label.visible = not _roster_farm_mode
 		_roster_rows.add_child(label)
 		_roster_row_labels.append(label)
 	return _roster_row_labels[index] as Label
@@ -3093,16 +3101,20 @@ func _attach_roster_scroll(panel: PanelContainer) -> void:
 	_roster_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	_roster_scroll.follow_focus = false
 	_roster_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var contents := VBoxContainer.new()
-	panel.add_child(contents)
-	_build_work_mouse_controls(contents)
-	contents.add_child(_roster_scroll)
+	_roster_contents = VBoxContainer.new()
+	panel.add_child(_roster_contents)
+	_build_roster_mode_buttons()
+	_roster_work_header = VBoxContainer.new()
+	_roster_work_header.name = "RosterWorkHeader"
+	_roster_contents.add_child(_roster_work_header)
+	_build_work_mouse_controls(_roster_work_header)
+	_roster_contents.add_child(_roster_scroll)
 	# Keep targeting and close shortcuts visible while the list scrolls.
 	_roster_shortcut_footer = Label.new()
 	_roster_shortcut_footer.name = "RosterShortcutFooter"
 	_roster_shortcut_footer.theme = UI_THEME
 	_roster_shortcut_footer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	contents.add_child(_roster_shortcut_footer)
+	_roster_contents.add_child(_roster_shortcut_footer)
 	_roster_rows = VBoxContainer.new()
 	_roster_rows.theme = UI_THEME
 	_roster_rows.name = "Rows"
@@ -3112,35 +3124,87 @@ func _attach_roster_scroll(panel: PanelContainer) -> void:
 	_roster_scroll.add_child(_roster_rows)
 	# The same standing orders exposed by G/H in the roster are also available
 	# to mouse players. Keep these separate from the cursor-controlled rows.
-	var orders := VBoxContainer.new()
-	orders.name = "FarmOrders"
-	_roster_rows.add_child(orders)
+	_roster_farm_orders = VBoxContainer.new()
+	_roster_farm_orders.name = "FarmOrders"
+	_roster_rows.add_child(_roster_farm_orders)
 	for group in [
 		[["GrowZone", "Create growing zone", KEY_H, false], ["RemoveZone", "Remove growing zone", KEY_H, true]],
 		[["Harvest", "Mark berry harvest", KEY_G, false], ["UnmarkHarvest", "Cancel berry harvest", KEY_G, true]],
 	]:
 		var row := HBoxContainer.new()
-		orders.add_child(row)
+		_roster_farm_orders.add_child(row)
 		for spec in group:
 			var label: String = str(spec[1])
 			var button: Button = _management_button(str(spec[0]), label, Vector2(0, 30))
 			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			button.clip_text = true
 			button.tooltip_text = button.text
+			button.mouse_filter = Control.MOUSE_FILTER_PASS
 			button.pressed.connect(_on_farm_order_pressed.bind(int(spec[2]), bool(spec[3])))
 			row.add_child(button)
 			_farm_order_buttons[label] = button
 	_emergency_forage_button = _management_button("ToggleEmergencyForaging", "Y: emergency foraging OFF", Vector2(0, 30))
 	_emergency_forage_button.clip_text = true
 	_emergency_forage_button.pressed.connect(func() -> void: press_roster_key(KEY_Y, false))
-	orders.add_child(_emergency_forage_button)
+	_emergency_forage_button.mouse_filter = Control.MOUSE_FILTER_PASS
+	_roster_farm_orders.add_child(_emergency_forage_button)
 	_sowing_pause_button = _management_button("ToggleAutomaticSowing", "Colony: pause automatic sowing", Vector2(0, 30))
 	_sowing_pause_button.clip_text = true
 	_sowing_pause_button.pressed.connect(_on_sowing_pause_pressed)
-	orders.add_child(_sowing_pause_button)
+	_sowing_pause_button.mouse_filter = Control.MOUSE_FILTER_PASS
+	_roster_farm_orders.add_child(_sowing_pause_button)
 	_sowing_pause_hint = Label.new()
 	_sowing_pause_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	orders.add_child(_sowing_pause_hint)
+	_roster_farm_orders.add_child(_sowing_pause_hint)
+
+
+func _build_roster_mode_buttons() -> void:
+	_roster_modes = HBoxContainer.new()
+	_roster_modes.name = "CompactRosterModes"
+	_roster_modes.hide()
+	_roster_contents.add_child(_roster_modes)
+	for option in [
+		["WorkOrdersView", "Colonists / Work", _set_roster_farm_mode.bind(false)],
+		["FarmOrdersView", "Harvest and Field Orders", _set_roster_farm_mode.bind(true)],
+		["CloseWorkPanel", "Close work panel", close_roster],
+	]:
+		var item := _management_button(option[0], option[1], Vector2(0, 44))
+		item.text = option[1]
+		_roster_modes.add_child(item)
+		item.pressed.connect(option[2])
+
+
+func _layout_roster_mode(compact: bool) -> void:
+	_roster_modes.visible = compact
+	if not compact:
+		_roster_farm_mode = false
+	# On a short screen the existing header must scroll too, or it takes
+	# virtually the entire roster. Larger windows keep the original layout.
+	var host := _roster_rows if compact else _roster_contents
+	if _roster_work_header.get_parent() != host:
+		_roster_work_header.reparent(host, false)
+		host.move_child(_roster_work_header, 0 if compact else 1)
+	var show_work := not _roster_farm_mode
+	if _roster_work_header.visible != show_work:
+		_roster_work_header.visible = show_work
+		for label: Label in _roster_row_labels:
+			label.visible = show_work
+	_roster_shortcut_footer.visible = not _roster_farm_mode
+	_roster_farm_orders.visible = not compact or _roster_farm_mode
+	_roster_scroll.scroll_deadzone = 8 if compact else 0
+
+
+func _set_roster_farm_mode(show_orders: bool) -> void:
+	if not _roster_open or _renaming or not _roster_modes.visible or _roster_farm_mode == show_orders:
+		return
+	_roster_farm_mode = show_orders
+	_layout_roster_mode(true)
+	_reset_roster_scroll()
+	_fill_roster()
+	# Return to the work header without a reveal scroll to a resident below it.
+	_roster_reveal_line = -1
+	_roster_reveal_frames = 0
+	_roster_scroll.scroll_vertical = 0
 
 
 func _build_work_mouse_controls(parent: VBoxContainer) -> void:
@@ -3311,6 +3375,8 @@ func _on_farm_order_pressed(key: int, erase: bool) -> void:
 ## cursor or the body length changed keeps a wheel scroll from being undone by the
 ## next quarter-second refresh.
 func _reveal_roster_row(rows: Array) -> void:
+	if _roster_farm_mode:
+		return
 	var index: int = _roster_reveal_index(rows)
 	if index < 0:
 		_roster_reveal_line = -1
