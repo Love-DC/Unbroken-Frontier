@@ -528,6 +528,15 @@ static func guide_detail(index: int) -> String:
 	if index < 0 or index >= GUIDE_STEPS.size():
 		return ""
 	match index:
+		0:
+			return "\n".join([
+				_t("Select a colonist, or choose %s for your first meal:") % _t("Start playing"),
+				_t("1. %s → %s (if shown)") % [_t("Colonists / Work"), _t("Harvest and Field Orders")],
+				_t("   %s, then tap ripe berries.") % _t("Mark berry harvest"),
+				"2. %s → %s: %s + %s" % [_t("Build"), _t("Function"), _t("Food Bin"), _t("Cooking Stove")],
+				_t("3. Select the finished stove: %s → %s") % [_t("Target actions"), _t("Cook 4 meals")],
+				"%s → %s" % [_t("Game menu"), _t("Save and return to main menu")],
+			])
 		1:
 			return _t("%s: pan; wheel: zoom. Right-click visible ground to move, or choose Explore toward here when offered.") % _camera_pan_hint()
 		3:

@@ -26,6 +26,7 @@ B build   F5 save   F1 help,B build   F5 save   F1 help,B 建造   F5 保存   F
 "B: Architect menu - 1-9 pick, Tab category, Enter choose","B: Architect menu - 1-9 pick, Tab category, Enter choose",B：建筑菜单 - 1-9 选择，Tab 切换分类，Enter 确认,B：建築選單 - 1-9 選擇，Tab 切換分類，Enter 確認,"B : menu Architecte - 1-9 choisir, Tab catégorie, Entrée valider"
 BUILD SITES,BUILD SITES,建筑工地,建築工地,CHARIANTS
 Build,Build,建造,建造,Construire
+Game menu,Game menu,游戏菜单,遊戲選單,Menu du jeu
 Pause,Pause,暂停,暫停,Pause
 Resume,Resume,继续,繼續,Reprendre
 Simulation speed,Simulation speed,模拟速度,模擬速度,Vitesse de simulation
@@ -35,6 +36,10 @@ Building,Building,建造中,建造中,Construction
 Building %s,Building %s,正在建造 %s,正在建造 %s,Construction de %s
 CONTROLS,CONTROLS,操作说明,操作說明,COMMANDES
 Can place here - left click to place,Can place here - left click to place,此处可放置 - 左键确认,此處可放置 - 左鍵確認,Placement possible - clic gauche pour placer
+Back to building list,Back to building list,返回建筑列表,返回建築清單,Revenir aux bâtiments
+Close,Close,关闭,關閉,Fermer
+Tap the map to place,Tap the map to place,点地图放置蓝图,點地圖放置藍圖,Touchez la carte pour placer le plan
+"Choose a category, then a building.","Choose a category, then a building.",先点分类，再点要建的建筑。,先點分類，再點要建的建築。,Choisissez une catégorie puis un bâtiment.
 Cancel,Cancel,取消,取消,Annuler
 Cannot place here,Cannot place here,此处不可放置,此處不可放置,Placement impossible ici
 Carrying %d %s,Carrying %d %s,携带 %d %s,攜帶 %d %s,Transporte %d %s
@@ -321,6 +326,8 @@ Research options changed. Open the menu again.,Research options changed. Open th
 Production order changed. Open the menu again.,Production order changed. Open the menu again.,生产订单已变化。请重新打开菜单。,生產訂單已變化。請重新開啟選單。,L'ordre de production a changé. Rouvrez le menu.
 Demolish,Demolish,拆除,拆除,Démolir
 Not currently visible,Not currently visible,当前不可见,目前不可見,Pas visible actuellement
+Target actions,Target actions,目标操作,目標操作,Actions sur la cible
+No actions available,No actions available,目前没有可用操作,目前沒有可用操作,Aucune action disponible
 "Esc, then right-click visible open ground to scout closer","Esc, then right-click visible open ground to scout closer","按 Esc 关闭提示，再右键点击可见且可通行的空地，走近后再试","按 Esc 關閉提示，再右鍵點擊可見且可通行的空地，走近後再試","Échap, puis clic droit sur une case libre et visible"
 No direct action here,No direct action here,此处没有直接操作,此處沒有直接操作,Aucune action directe ici
 LMB: inspect object / select a colonist,LMB: inspect object / select a colonist,左键：检查对象 / 选择殖民者,左鍵：檢查物件 / 選擇殖民者,LMB : inspecter un objet / sélectionner un colon
@@ -699,6 +706,8 @@ Movement or selection changed. Open the menu again.,Movement or selection change
 Tactical movement changed. Open the menu again.,Tactical movement changed. Open the menu again.,战术移动已变化。请重新打开菜单。,戰術移動已變化。請重新打開選單。,Le déplacement tactique a changé. Rouvrez le menu.
 Selected residents now hold position: %d,Selected residents now hold position: %d,原地坚守的已选居民：%d,原地堅守的已選居民：%d,Colons sélectionnés qui tiennent la position : %d
 Cancel trip to this bed,Cancel trip to this bed,取消前往这张床,取消前往這張床,Annuler le trajet vers ce lit
+Harvest and Field Orders,Harvest and Field Orders,采集与农事,採集與農事,Récolte et cultures
+Close work panel,Close work panel,关闭工作面板,關閉工作面板,Fermer le panneau de travail
 Cancel berry harvest designation,Cancel berry harvest designation,撤销浆果采收标记,撤銷漿果採收標記,Retirer la marque de récolte des baies
 Remove this stockpile tile (keep items),Remove this stockpile tile (keep items),清除此储存区格（保留物品）,清除此儲存區格（保留物品）,Retirer cette case de stockage (garder les objets)
 Stockpile: tile blocked,Stockpile: tile blocked,储存区：此格被占用,儲存區：此格被占用,Stockage : case bloquée
@@ -1018,3 +1027,7 @@ Colony %s,Colony %s,殖民地 %s,殖民地 %s,Colonie %s
 Saved: %s,Saved: %s,已保存：%s,已儲存：%s,Sauvegarde : %s
 "The blueprint is finished. Open the menu again to demolish it.","The blueprint is finished. Open the menu again to demolish it.","蓝图已完工。若要拆除，请重新打开菜单。","藍圖已完工。若要拆除，請重新開啟選單。","Le plan est terminé. Rouvrez le menu pour le démolir."
 This tile is a growing zone. Mark empty ground outside it.,This tile is a growing zone. Mark empty ground outside it.,这格是种植区。请在区外划选空地。,這格是種植區。請在區外劃選空地。,Cette case est cultivable. Marquez un terrain libre hors de cette zone.
+"Select a colonist, or choose %s for your first meal:","Select a colonist, or choose %s for your first meal:",点选居民，或点「%s」去做第一餐：,點選居民，或點「%s」去做第一餐：,Sélectionnez un colon ou choisissez « %s » pour préparer un repas :
+1. %s → %s (if shown),1. %s → %s (if shown),1. %s → %s（若显示）,1. %s → %s（若顯示）,1. %s → %s (si affiché)
+"   %s, then tap ripe berries.","   %s, then tap ripe berries.",   「%s」，再点成熟的浆果丛。,   「%s」，再點成熟的漿果叢。,"   « %s », puis sélectionnez un buisson mûr."
+3. Select the finished stove: %s → %s,3. Select the finished stove: %s → %s,3. 点已完工的烹饪台：%s → %s,3. 點已完工的烹飪台：%s → %s,3. Fourneau terminé : %s → %s
