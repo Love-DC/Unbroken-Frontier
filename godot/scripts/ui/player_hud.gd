@@ -328,6 +328,10 @@ func _ready() -> void:
 	_architect_placement_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_architect_placement_box.visible = false
 	_architect_panel.add_child(_architect_placement_box)
+	var back := _management_button("ArchitectBack", "Back to building list", Vector2(132, 44))
+	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	back.pressed.connect(_on_architect_back_pressed)
+	_architect_placement_box.add_child(back)
 	_architect_placement_hint = _architect_panel.get_node("Body").duplicate() as Label
 	_architect_placement_hint.name = "PlacementHint"
 	_architect_placement_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1612,9 +1616,11 @@ func _refresh_architect_choices() -> void:
 	var menu_open: bool = str(status.get("state", "")) == "menu"
 	var body: Label = _architect_panel.get_node("Body") as Label
 	var show_batch: bool = bool(status.get("supports_batch", false))
-	body.visible = not menu_open and not show_batch
+	var placing: bool = str(status.get("state", "")) == "placing"
+	body.visible = not menu_open and not placing
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_architect_placement_box.visible = show_batch
+	_architect_placement_box.visible = placing
+	_architect_batch_button.visible = show_batch
 	var armed: bool = bool(status.get("mouse_batch_armed", false))
 	_architect_batch_button.set_pressed_no_signal(armed)
 	_architect_batch_button.disabled = bool(status.get("batch_dragging", false))
@@ -1654,6 +1660,9 @@ func _refresh_architect_choices() -> void:
 		button.set_pressed_no_signal(category_id == str(status.get("category", "")))
 		button.pressed.connect(_on_architect_category_pressed.bind(category_id))
 		_architect_categories.add_child(button)
+	var close_menu := _management_button("ArchitectClose", "Close", Vector2(76, 44))
+	close_menu.pressed.connect(_on_architect_back_pressed)
+	_architect_categories.add_child(close_menu)
 	if status.get("category") == "zones":
 		for erase in [false, true]:
 			var button := _management_button("ClearStockpile" if erase else "MarkStockpile",
@@ -1701,8 +1710,7 @@ func _refresh_architect_choices() -> void:
 		if i == int(status.get("selected_index", 0)):
 			_reveal_architect_button.call_deferred(button)
 	var hint := Label.new()
-	hint.text = tr("Architect menu: %s pick   Tab category   Enter choose   %s/Esc close") % [
-		Text._digit_range_hint(1, mini(rows.size(), 9)) + " / ↑↓", Text._shortcut("open_architect", "B")]
+	hint.text = tr("Choose a category, then a building.")
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_architect_choices.add_child(hint)
@@ -1734,6 +1742,11 @@ func _on_architect_category_pressed(category_id: String) -> void:
 	_controller.call("set_architect_category", category_id)
 	_architect_choice_signature = ""
 	_refresh()
+
+
+func _on_architect_back_pressed() -> void:
+	if _controller != null and _controller.call("consume_architect_escape"):
+		refresh_now()
 
 
 func _on_architect_batch_pressed() -> void:
@@ -1819,7 +1832,7 @@ func _architect_text() -> String:
 		var valid := _architect_can_place(status_line, report)
 		var preview_error := str(report.get("error", ""))
 		if drag_feedback.is_empty() or not valid:
-			lines.append(tr("Can place here - left click to place") if valid else tr("Cannot place here"))
+			lines.append(tr("Tap the map to place") if valid else tr("Cannot place here"))
 		if preview_error != "" and not status_line.contains(preview_error):
 			lines.append(tr("Reason: %s") % Text.feedback(preview_error))
 		if not drag_feedback.is_empty():

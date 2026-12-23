@@ -35,6 +35,10 @@ Building,Building,建造中,建造中,Construction
 Building %s,Building %s,正在建造 %s,正在建造 %s,Construction de %s
 CONTROLS,CONTROLS,操作说明,操作說明,COMMANDES
 Can place here - left click to place,Can place here - left click to place,此处可放置 - 左键确认,此處可放置 - 左鍵確認,Placement possible - clic gauche pour placer
+Back to building list,Back to building list,返回建筑列表,返回建築清單,Revenir aux bâtiments
+Close,Close,关闭,關閉,Fermer
+Tap the map to place,Tap the map to place,点地图放置蓝图,點地圖放置藍圖,Touchez la carte pour placer le plan
+"Choose a category, then a building.","Choose a category, then a building.",先点分类，再点要建的建筑。,先點分類，再點要建的建築。,Choisissez une catégorie puis un bâtiment.
 Cancel,Cancel,取消,取消,Annuler
 Cannot place here,Cannot place here,此处不可放置,此處不可放置,Placement impossible ici
 Carrying %d %s,Carrying %d %s,携带 %d %s,攜帶 %d %s,Transporte %d %s
