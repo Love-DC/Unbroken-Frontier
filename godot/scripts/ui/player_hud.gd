@@ -95,6 +95,10 @@ var _inspect_action_target: Variant = null
 var _inspect_pause_building: String = ""
 var _inspect_cook_building: String = ""
 var _context_panel: PanelContainer = null
+var _context_scroll: ScrollContainer
+var _context_anchor := Vector2.ZERO
+var _context_view_rect := Rect2()
+var _context_left_capture := false
 var _context_rows: VBoxContainer = null
 var _context_actions: Array = []
 var _context_notes: Array = []
@@ -281,7 +285,17 @@ func _ready() -> void:
 	# Wheel ticks must not bubble out of the menu to the world camera. The root
 	# panel swallows them, so a scroll over a Button cannot zoom the map.
 	_context_panel.mouse_force_pass_scroll_events = false
+	_context_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_context_scroll = ScrollContainer.new()
+	_context_scroll.name = "Scroll"
+	_context_scroll.theme = UI_THEME
+	_context_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_context_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_context_scroll.scroll_deadzone = 8
+	_context_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+	_context_scroll.mouse_force_pass_scroll_events = false
 	_context_rows = VBoxContainer.new()
+	_context_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_context_rows.theme = UI_THEME
 	_context_rows.name = "Rows"
 	_context_rows.add_theme_constant_override("separation", 4)
@@ -289,7 +303,9 @@ func _ready() -> void:
 	if old_body != null:
 		_context_panel.remove_child(old_body)
 		old_body.queue_free()
-	_context_panel.add_child(_context_rows)
+	_context_panel.add_child(_context_scroll)
+	_context_scroll.add_child(_context_rows)
+	get_viewport().size_changed.connect(_layout_context_menu)
 	_guide_panel = _make_panel("FirstEntryGuide")
 	var guide_body := _guide_panel.get_node("Body") as Label
 	guide_body.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
@@ -1308,6 +1324,7 @@ func _notification(what: int) -> void:
 					if note_index >= 0 and note_index < _context_notes.size():
 						(child as Label).text = Text.context_note(
 							str(_context_notes[note_index]))
+			_layout_context_menu()
 		_refresh()
 
 
@@ -1358,22 +1375,24 @@ func _input(event: InputEvent) -> void:
 			return
 		if event is InputEventMouseButton:
 			var menu_mb: InputEventMouseButton = event as InputEventMouseButton
-			# A wheel tick arrives as a `pressed` button event. It is neither a
-			# menu action nor an outside click, so it is consumed here: the menu
-			# stays open and the world camera never sees a zoom request.
-			if menu_mb.button_index == MOUSE_BUTTON_WHEEL_UP \
-					or menu_mb.button_index == MOUSE_BUTTON_WHEEL_DOWN \
-					or menu_mb.button_index == MOUSE_BUTTON_WHEEL_LEFT \
-					or menu_mb.button_index == MOUSE_BUTTON_WHEEL_RIGHT:
-				get_viewport().set_input_as_handled()
+			var inside_scroll := _context_scroll.get_global_rect().has_point(menu_mb.position)
+			if menu_mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN,
+					MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT]:
+				# The scroll view consumes wheel input, even at its bounds. The map
+				# must never zoom behind a menu, including when wheeling outside it.
+				if not inside_scroll:
+					get_viewport().set_input_as_handled()
 				return
-			# GUI input is delivered AFTER _input in Godot 4. Marking the left
-			# button ON a menu Button as handled here would stop its `pressed`
-			# signal, so exactly that one case is left alone. Any other button -
-			# right, middle, extra - is consumed even over a Button, otherwise
-			# `_context_button_at` would let it reach the world controller.
-			if menu_mb.button_index == MOUSE_BUTTON_LEFT and _context_button_at(menu_mb.position):
-				return
+			if menu_mb.button_index == MOUSE_BUTTON_LEFT:
+				if menu_mb.pressed:
+					_context_left_capture = inside_scroll
+					if inside_scroll:
+						return
+				elif _context_left_capture:
+					# A drag can end off the menu. Let the original GUI focus
+					# receive this release so the scroll view can finish it.
+					_context_left_capture = false
+					return
 			if menu_mb.pressed and not _context_panel.get_global_rect().has_point(menu_mb.position):
 				close_context_menu()
 			get_viewport().set_input_as_handled()
@@ -2024,15 +2043,6 @@ func colonist_card_rect() -> Rect2:
 	return _colonist_label.get_global_rect() if _colonist_label != null and _colonist_label.visible else Rect2()
 
 
-func _context_button_at(point: Vector2) -> bool:
-	if _context_rows == null:
-		return false
-	for child in _context_rows.get_children():
-		if child is Button and (child as Button).get_global_rect().has_point(point):
-			return true
-	return false
-
-
 ## Opens the menu from the controller's read-only payload. `screen_pos` is only
 ## used to place the panel; the actions themselves carry stable target ids.
 func open_context_menu(payload: Dictionary, screen_pos: Vector2 = Vector2.ZERO) -> void:
@@ -2053,6 +2063,9 @@ func open_context_menu(payload: Dictionary, screen_pos: Vector2 = Vector2.ZERO) 
 		button.theme = UI_THEME
 		button.text = tr(str(action.get("label", "")))
 		button.name = "Action_%s" % str(action.get("id", ""))
+		# Let the scroll view see drags on buttons. Scroll begin cancels the
+		# button press through Godot's existing BaseButton notification.
+		button.mouse_filter = Control.MOUSE_FILTER_PASS
 		button.pressed.connect(_on_context_action.bind(str(action.get("id", ""))))
 		_context_rows.add_child(button)
 	for note_v in _context_notes:
@@ -2061,33 +2074,64 @@ func open_context_menu(payload: Dictionary, screen_pos: Vector2 = Vector2.ZERO) 
 		label.text = Text.context_note(str(note_v))
 		label.add_theme_font_size_override("font_size", 13)
 		label.add_theme_color_override("font_color", DIM_COLOR)
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_context_rows.add_child(label)
+	_context_anchor = screen_pos
+	_context_left_capture = false
+	_context_scroll.scroll_vertical = 0
 	_context_panel.visible = true
 	_context_menu_open = true
 	_refresh_management_controls()
-	# Size from the rows that were just built: one Mine button must not occupy
-	# the 600x300 generic panel, and a two-action menu grows only as needed.
-	var view: Rect2 = get_viewport().get_visible_rect()
-	var content: Vector2 = _context_rows.get_combined_minimum_size()
-	var width: float = clampf(content.x + 32.0, 150.0, maxf(view.size.x - 16.0, 150.0))
-	var height: float = clampf(content.y + 32.0, 56.0, maxf(view.size.y - 16.0, 56.0))
-	_context_panel.anchor_left = 0.0
-	_context_panel.anchor_right = 0.0
-	_context_panel.anchor_top = 0.0
-	_context_panel.anchor_bottom = 0.0
-	_context_panel.offset_left = 0.0
-	_context_panel.offset_top = 0.0
-	_context_panel.offset_right = width
-	_context_panel.offset_bottom = height
-	var pos: Vector2 = screen_pos + Vector2(12, 12)
+	_layout_context_menu()
+	refresh_now()
+
+
+func _layout_context_menu() -> void:
+	if not _context_menu_open:
+		return
+	# Measure natural rows before clipping. Short menus retain the original
+	# pointer-relative size; the scroll viewport, not the rows, bounds the panel.
+	for child in _context_rows.get_children():
+		if child is Button:
+			child.clip_text = false
+		elif child is Label:
+			child.autowrap_mode = TextServer.AUTOWRAP_OFF
+	var view := get_viewport().get_visible_rect()
+	var limit := (view.size - Vector2(16, 16)).max(Vector2.ONE)
+	var content := _context_rows.get_combined_minimum_size()
+	var wanted := content + Vector2(32, 32)
+	# AUTO can briefly reserve its gutter before the rows settle. Account for it
+	# when clamping near the right edge even if the final bar is hidden.
+	var bar_width := _context_scroll.get_v_scroll_bar().get_combined_minimum_size().x
+	var width := clampf(wanted.x + bar_width, minf(150.0, limit.x), limit.x)
+	var height := limit.y if wanted.x > limit.x else clampf(wanted.y, minf(56.0, limit.y), limit.y)
+	for child in _context_rows.get_children():
+		if child is Button:
+			child.clip_text = wanted.x + bar_width > limit.x
+			child.tooltip_text = child.text if child.clip_text else ""
+		elif child is Label:
+			child.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wanted.x + bar_width > limit.x else TextServer.AUTOWRAP_OFF
+	var pos := _context_anchor + Vector2(12, 12)
 	pos.x = clampf(pos.x, view.position.x + 4.0, maxf(view.end.x - width - 4.0, view.position.x + 4.0))
 	pos.y = clampf(pos.y, view.position.y + 4.0, maxf(view.end.y - height - 4.0, view.position.y + 4.0))
-	_context_panel.position = pos
-	refresh_now()
+	_context_view_rect = Rect2(pos, Vector2(width, height))
+	_apply_context_menu_rect()
+	# After wrapping/clipping, Godot recomputes each row's minimum deferred.
+	# Reapply the same desired box once so the earlier minimum cannot widen it.
+	_apply_context_menu_rect.call_deferred()
+
+
+func _apply_context_menu_rect() -> void:
+	if not _context_menu_open:
+		return
+	_context_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_context_panel.size = _context_view_rect.size
+	_context_panel.position = _context_view_rect.position
 
 
 func close_context_menu() -> void:
 	_context_menu_open = false
+	_context_left_capture = false
 	if _context_panel != null:
 		_context_panel.visible = false
 	_context_actions.clear()
