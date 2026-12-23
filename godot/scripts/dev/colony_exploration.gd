@@ -10075,7 +10075,20 @@ func _construction_preference_offer(target: Dictionary) -> Dictionary:
 
 
 func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
-	var hit: Dictionary = world_hit_at_screen(screen_pos)
+	return _offer_context_actions(world_hit_at_screen(screen_pos))
+
+
+func context_actions_for_inspection(expected_id: String) -> Dictionary:
+	if not _world_context_available() or expected_id.is_empty():
+		return {}
+	var hit := inspect_target()
+	if hit.get("id") != expected_id or hit.get("kind") not in ["colonist", "building"] \
+			or not hit.get("visible", false):
+		return {}
+	return _offer_context_actions(hit)
+
+
+func _offer_context_actions(hit: Dictionary) -> Dictionary:
 	_context_target = hit
 	var payload := context_actions_for_target(hit)
 	for action: Dictionary in (payload.get("actions", []) as Array):
@@ -11337,18 +11350,18 @@ func cancel_combat_position() -> void:
 
 ## An off-camera portrait is only a mouse shortcut, not a fog bypass or
 ## a full world inspection. This menu can affect exactly the named resident.
-func _portrait_context_available() -> bool:
+func _world_context_available() -> bool:
 	return not (_load_failed or _actor_location_plan != null or _actor_location_restore_failed or get_tree().paused \
 		or _world_map_open() or not _combat_pending.is_empty() or (architect != null and bool(architect.call("active"))))
 
 
 func _can_follow_portrait(id: String) -> bool:
-	return _portrait_context_available() and selected_colonist_ids() == [id] and _can_world_select(_selected) \
+	return _world_context_available() and selected_colonist_ids() == [id] and _can_world_select(_selected) \
 		and tile_state(_selected.call("world_tile")) == ExplorationScript.VISIBLE
 
 
 func movement_portrait_context(clicked_id: String) -> Dictionary:
-	if not _portrait_context_available():
+	if not _world_context_available():
 		return {}
 	var payload := _portrait_work_or_movement_context(clicked_id)
 	var group := _selected_walk_stop_offer(clicked_id)
