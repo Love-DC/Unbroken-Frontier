@@ -723,7 +723,7 @@ func _run_hud_checks() -> void:
 			"the selected colonist remains visible in the strip without left-column overlap")
 		_hud.call("refresh_now")
 		await _wait_frames(3)
-		var category_button: Button = _hud.get_node_or_null("ArchitectPanel/Scroll/Choices/Categories/Category_function") as Button
+		var category_button: Button = _hud.get_node_or_null("ArchitectPanel/Menu/Categories/Category_function") as Button
 		_check("hud_architect_has_clickable_category", category_button != null and category_button.is_visible_in_tree(), "Function category")
 		if category_button != null:
 			var before_zoom: float = float(_controller.call("camera_zoom"))
@@ -735,10 +735,10 @@ func _run_hud_checks() -> void:
 			_check("hud_architect_mouse_changes_category",
 				str(category_status.get("category", "")) == "function" and str(category_status.get("state", "")) == "menu", str(category_status))
 			await _wait_frames(3)
-			var workshop_button: Button = _hud.get_node_or_null("ArchitectPanel/Scroll/Choices/Building_wood_workshop") as Button
+			var workshop_button: Button = _hud.get_node_or_null("ArchitectPanel/Menu/Scroll/Choices/Building_wood_workshop") as Button
 			_check("hud_architect_has_clickable_building", workshop_button != null and workshop_button.is_visible_in_tree(), "Wood Workshop")
 			if workshop_button != null:
-				var scroll: ScrollContainer = _hud.get_node("ArchitectPanel/Scroll") as ScrollContainer
+				var scroll: ScrollContainer = _hud.get_node("ArchitectPanel/Menu/Scroll") as ScrollContainer
 				scroll.ensure_control_visible(workshop_button)
 				await _wait_frames(3)
 				_check("hud_architect_bottom_row_is_inside_scroll_view",
@@ -788,11 +788,16 @@ func _run_hud_checks() -> void:
 		_check("hud_colonist_strip_hides_behind_roster",
 			not bool((_hud.get_node("ColonistStripPanel") as Control).visible),
 			"no overlap with the right-side roster")
+		var roster_scroll: ScrollContainer = _hud.get_node("RosterPanel").find_child("Scroll", true, false) as ScrollContainer
 		# Mouse orders must use the real roster buttons and enter the same drag
 		# mode as the existing G/H keyboard commands, without editing the map yet.
 		for spec in [["GrowZone", true, false], ["RemoveZone", true, true], ["Harvest", false, false], ["UnmarkHarvest", false, true]]:
-			var order_button: Button = _hud.find_child(str(spec[0]), true, false) as Button
-			_check("hud_order_button_exists_" + str(spec[0]), order_button != null and order_button.is_visible_in_tree(), "visible order button")
+			await _wait_frames(4)
+			var order_button: Button = roster_scroll.find_child(str(spec[0]), true, false) as Button
+			if order_button != null and order_button.is_visible_in_tree():
+				roster_scroll.ensure_control_visible(order_button)
+				await _wait_frames(2)
+			_check("hud_order_button_exists_" + str(spec[0]), order_button != null and order_button.is_visible_in_tree() and roster_scroll.get_global_rect().has_point(order_button.get_global_rect().get_center()), "clickable order button")
 			if order_button == null:
 				continue
 			var before_farm: Dictionary = _controller.work_settings.farm_marks.duplicate()
@@ -810,6 +815,18 @@ func _run_hud_checks() -> void:
 			not bool(_hud.call("roster_visible")), "roster closed")
 		_hud.call("refresh_now")
 
+		await _wait_frames(3)
+		var strip_panel: PanelContainer = _hud.get_node("ColonistStripPanel") as PanelContainer
+		var strip_scroll: ScrollContainer = strip_panel.find_child("Scroll", true, false) as ScrollContainer
+		var second_portrait: Button = null
+		for item in strip_scroll.get_node("Rows").get_children():
+			if item.get_meta("colonist_id", "") == "Colonist1":
+				second_portrait = item as Button
+				break
+		_check("hud_colonist_strip_has_second_portrait", second_portrait != null, "live second resident")
+		if second_portrait != null:
+			strip_scroll.ensure_control_visible(second_portrait)
+			await _wait_frames(3)
 		var camera_before_select: Vector2 = _controller.call("camera_position")
 		var zoom_before_select: float = float(_controller.call("camera_zoom"))
 		var follow_before_select: bool = bool(_controller.call("camera_follow_enabled"))
@@ -818,7 +835,7 @@ func _run_hud_checks() -> void:
 		await _click_at(second_colonist_rect.get_center())
 		_check("hud_colonist_strip_selects_clicked_colonist",
 			str(_controller.call("selected_colonist_id")) == "Colonist1",
-			str(_controller.call("selected_colonist_id")))
+			str(_controller.call("selected_colonist_id")) + " portrait=" + str(second_colonist_rect) + " scroller=" + str(strip_scroll.get_global_rect()))
 		var camera_after_select: Vector2 = _controller.call("camera_position")
 		_check("hud_colonist_selection_does_not_move_camera",
 			camera_after_select.distance_to(camera_before_select) < 0.01
@@ -833,25 +850,25 @@ func _run_hud_checks() -> void:
 			is_equal_approx(float(_controller.call("camera_zoom")), zoom_before_strip_wheel),
 			"wheel over strip stays out of the world camera")
 
-		# Force the same two real entries into a one-entry viewport. This proves
-		# the strip scrolls when content is wider than the visible width without
-		# adding fake colonists to the live simulation.
-		var strip_panel: PanelContainer = _hud.get_node("ColonistStripPanel") as PanelContainer
-		var strip_scroll: ScrollContainer = strip_panel.get_node("Scroll") as ScrollContainer
-		var original_strip_right: float = strip_panel.offset_right
-		strip_panel.offset_right = 180.0
-		await _wait_frames(4)
-		var max_scroll: float = strip_scroll.get_h_scroll_bar().max_value
-		_check("hud_colonist_strip_scrolls_when_narrow",
-			max_scroll > 0.0, "horizontal scroll max=%d" % int(max_scroll))
-		if max_scroll > 0.0:
-			strip_scroll.scroll_horizontal = int(max_scroll)
-			await _wait_frames(2)
-			second_colonist_rect = _hud.call("colonist_strip_button_rect", "Colonist1")
-			_check("hud_colonist_strip_scroll_reveals_later_entry",
-				strip_scroll.get_global_rect().has_point(second_colonist_rect.get_center()),
-				"second entry reaches the visible strip")
-		strip_panel.offset_right = original_strip_right
+		# A long portrait simulates overflow without setting panel offsets
+		# that normal responsive layout recalculates on every refresh.
+		if second_portrait != null:
+			var original_minimum: Vector2 = second_portrait.custom_minimum_size
+			second_portrait.custom_minimum_size.x = strip_scroll.size.x * 1.2
+			strip_scroll.scroll_horizontal = 0
+			await _wait_frames(4)
+			var horizontal_bar: HScrollBar = strip_scroll.get_h_scroll_bar()
+			var max_scroll: float = horizontal_bar.max_value - horizontal_bar.page
+			_check("hud_colonist_strip_scrolls_when_narrow", max_scroll > 0.0,
+				"horizontal scroll range=%d" % int(max_scroll))
+			if max_scroll > 0.0:
+				strip_scroll.scroll_horizontal = int(max_scroll)
+				await _wait_frames(2)
+				second_colonist_rect = _hud.call("colonist_strip_button_rect", "Colonist1")
+				_check("hud_colonist_strip_scroll_reveals_later_entry",
+					strip_scroll.get_global_rect().has_point(second_colonist_rect.get_center()),
+					"second entry reaches the visible strip")
+			second_portrait.custom_minimum_size = original_minimum
 		strip_scroll.scroll_horizontal = 0
 		await _wait_frames(3)
 
