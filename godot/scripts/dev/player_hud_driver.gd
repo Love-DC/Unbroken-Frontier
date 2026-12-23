@@ -297,10 +297,12 @@ func _run_wording_checks() -> void:
 		PlayerTextScript.site_status("paused") == "Paused"
 		and PlayerTextScript.site_status("waiting for materials") == "Waiting for materials"
 		and PlayerTextScript.site_status("building") == "Under construction", "paused/waiting/building")
+	var build_guide: String = PlayerTextScript.guide_detail(4)
 	_check("guide_is_short_and_concrete",
 		PlayerTextScript.guide_lines().size() == PlayerTextScript.GUIDE_STEPS.size()
-		and PlayerTextScript.guide_detail(4).contains("B")
-		and PlayerTextScript.guide_detail(4).contains("1-9"), "real action steps")
+		and build_guide.contains("Click Build or press B")
+		and build_guide.contains("food bin") and build_guide.contains("cookstove")
+		and build_guide.contains("valid tile"), build_guide)
 	_check("help_lists_the_jobs",
 		"C" in "\n".join(PlayerTextScript.help_lines())
 		and "F1" in "\n".join(PlayerTextScript.help_lines()), "construction and help")
@@ -320,6 +322,12 @@ func _run_wording_checks() -> void:
 		PlayerTextScript.ground_line([{"item_type_id": "wood.log", "count": 0}]) == ""
 		and PlayerTextScript.ground_line([]) == "",
 		"no pile, no line")
+
+
+func _architect_help_line() -> String:
+	var matching := PlayerTextScript.help_lines().filter(
+		func(line: String) -> bool: return line.contains(": Architect menu -"))
+	return str(matching[0]) if matching.size() == 1 else ""
 
 
 ## Exercise the inspector card across the same content swaps used by new worlds.
@@ -389,21 +397,21 @@ func _run_input_map_checks() -> void:
 	_check("inputmap_old_build_key_stops_matching",
 		not _input_test_key(KEY_B).is_action_pressed("open_architect"),
 		"old default is no longer active after remapping")
-	var remapped_architect_help: Array = PlayerTextScript.help_lines()
+	var remapped_architect_help := _architect_help_line()
 	var remapped_architect_label: String = PlayerTextScript._shortcut("open_architect", "B")
 	_check("inputmap_help_shows_remapped_build_key",
-		remapped_architect_label == "K" and str(remapped_architect_help[2]).begins_with("K"),
-		"label=%s line=%s" % [remapped_architect_label, str(remapped_architect_help[2])])
+		remapped_architect_label == "K" and remapped_architect_help.begins_with("K: Architect menu -"),
+		"label=%s line=%s" % [remapped_architect_label, remapped_architect_help])
 	_check("inputmap_guide_shows_remapped_build_key",
 		remapped_architect_label == "K" and PlayerTextScript.guide_detail(4).contains("K"),
 		"label=%s guide=%s" % [remapped_architect_label, PlayerTextScript.guide_detail(4)])
 	InputMap.action_erase_events("open_architect")
-	var unbound_architect_help: Array = PlayerTextScript.help_lines()
+	var unbound_architect_help := _architect_help_line()
 	var translated_unbound: String = PlayerTextScript._t("Unbound")
 	_check("inputmap_help_marks_empty_binding_unbound",
 		PlayerTextScript._shortcut("open_architect", "B") == translated_unbound
-			and str(unbound_architect_help[2]).begins_with(translated_unbound),
-		"expected=%s line=%s" % [translated_unbound, str(unbound_architect_help[2])])
+			and unbound_architect_help.begins_with("%s: Architect menu -" % translated_unbound),
+		"expected=%s line=%s" % [translated_unbound, unbound_architect_help])
 	InputMap.action_add_event("open_architect", _input_test_key(KEY_K, false))
 	_controller.call("_unhandled_input", remapped_build)
 	var architect: Object = _controller.get("architect") as Object
