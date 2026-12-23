@@ -125,6 +125,8 @@ var _camera_dragging: bool = false
 var _camera_drag_origin: Vector2 = Vector2.ZERO
 var _camera_drag_crossed_threshold: bool = false
 const CAMERA_DRAG_CHORD_PX: float = 8.0
+const WorldTouchGesture = preload("res://scripts/ui/world_touch_gesture.gd")
+var _world_touch := WorldTouchGesture.new()
 var _colonists: Array = []
 ## UX-01 keeps the command actor and the inspected object apart. `_selected` is
 ## the colonist that receives direct orders; `_inspect_target` is only what the
@@ -6352,9 +6354,18 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		# A release while another window owns the pointer may never arrive.
 		_camera_dragging = false
+	if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_PAUSED]:
+		_world_touch.reset()
 
 
 func _input(event: InputEvent) -> void:
+	if _world_touch.index != -1 and event is InputEventScreenTouch:
+		if event.canceled or (event.pressed and event.index != _world_touch.index):
+			_world_touch.reset()
+		elif not event.pressed and event.index == _world_touch.index:
+			# A release over GUI may not reach the world. Let GUI run first,
+			# then clean up any matching gesture still left unfinished.
+			_end_world_touch.call_deferred(_world_touch.generation)
 	if _camera_dragging:
 		# GUI receives releases before _unhandled_input. End the old camera
 		# gesture here without consuming the GUI's event or starting a drag.
@@ -6416,7 +6427,63 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 
 
+func _end_world_touch(generation: int) -> void:
+	if _world_touch.generation == generation:
+		_world_touch.reset()
+
+
+func _world_touch_mode() -> String:
+	if get_tree().paused or _load_failed or _actor_location_plan != null \
+			or _actor_location_restore_failed or _world_map_open() or _berry_overlay.active \
+			or not _ground_rest_tool_actor.is_empty() or not _combat_pending.is_empty() or _camera_dragging:
+		return ""
+	if architect != null and bool(architect.call("active")):
+		# Keep explicit box placement and zone tools on their existing paths.
+		if bool(architect.call("placing")) and not bool(architect.call("dragging")) \
+				and not bool(architect.call("mouse_batch_armed")):
+			return "place:" + str(architect.call("type_id"))
+		return ""
+	return "inspect"
+
+
+func _unhandled_world_touch(event: InputEvent) -> bool:
+	if event is InputEventMouseButton and event.device == InputEvent.DEVICE_ID_EMULATION \
+			and event.button_index == MOUSE_BUTTON_LEFT:
+		if _world_touch_mode().is_empty() and _world_touch.index == -1:
+			return false
+		if event.pressed:
+			_world_touch.pending_mouse = event.position
+			# Godot dispatches the matching screen press in the same input pass.
+			_end_world_touch.call_deferred(_world_touch.generation)
+		return true
+	if not (event is InputEventScreenTouch or event is InputEventScreenDrag):
+		return false
+	var mode := _world_touch_mode()
+	if event is InputEventScreenTouch and event.pressed:
+		return _world_touch.begin(event, mode)
+	if event.index != _world_touch.index:
+		return false
+	if mode != _world_touch.mode or _world_pointer_blocks_selection(event.position):
+		_world_touch.reset()
+		return true
+	if event is InputEventScreenDrag:
+		var delta := _world_touch.drag(event.position)
+		if delta != Vector2.ZERO and _camera != null:
+			pan_camera(-(delta / _camera.zoom))
+	elif _world_touch.finish(event):
+		if mode == "inspect":
+			inspect_at_screen(event.position)
+		else:
+			_pointer_screen = event.position
+			_pointer_seen = true
+			_confirm_pointer_blueprint(event.position, false)
+	return true
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if _unhandled_world_touch(event):
+		get_viewport().set_input_as_handled()
+		return
 	if _world_map_open():
 		_cancel_ground_rest_tool()
 		_cancel_world_selection_gesture()
@@ -6559,24 +6626,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		# selection or a move order.
 		if architect != null and bool(architect.call("placing")):
 			if mb.button_index == MOUSE_BUTTON_LEFT:
-				if _deposit_preview_origin is Vector2i:
-					var hovered := ExplorationScript.world_pos_to_tile(screen_to_world(mb.position))
-					var was_aimed_here: bool = hovered == _deposit_preview_origin
-					_deposit_preview_origin = null
-					if not was_aimed_here:
-						# A camera change or an unmoved pointer cannot confirm a
-						# ghost on a different tile; resume the usual cursor.
-						architect.call("set_origin", hovered)
-						return
-				if bool(architect.call("supports_drag")) \
-						and (mb.shift_pressed or bool(architect.call("mouse_batch_armed"))):
-					architect.call("begin_drag", ExplorationScript.world_pos_to_tile(screen_to_world(mb.position)))
-					return
-				var placement: Dictionary = place_blueprint_at_cursor()
-				if bool(placement.get("ok", false)):
-					architect.set("last_single_blueprint_id", str(placement.get("id", "")))
-					var type_id: String = str(architect.call("type_id"))
-					show_toast(tr("Placed %s") % PlayerTextScript.building_name(type_id))
+				_confirm_pointer_blueprint(mb.position, mb.shift_pressed or bool(architect.call("mouse_batch_armed")))
 				return
 			if mb.button_index == MOUSE_BUTTON_RIGHT:
 				architect.call("back_to_menu")
@@ -6607,6 +6657,27 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not _camera_drag_crossed_threshold and _camera_drag_origin.distance_squared_to(mm.position) >= CAMERA_DRAG_CHORD_PX * CAMERA_DRAG_CHORD_PX:
 			_camera_drag_crossed_threshold = true
 		pan_camera(-(mm.relative / _camera.zoom))
+
+
+## The existing preview/placement path is used by mouse press and touch tap.
+func _confirm_pointer_blueprint(position: Vector2, batch: bool) -> void:
+	if _deposit_preview_origin is Vector2i:
+		var hovered := ExplorationScript.world_pos_to_tile(screen_to_world(position))
+		var was_aimed_here: bool = hovered == _deposit_preview_origin
+		_deposit_preview_origin = null
+		if not was_aimed_here:
+			# A camera change or an unmoved pointer cannot confirm a
+			# ghost on a different tile; resume the usual cursor.
+			architect.call("set_origin", hovered)
+			return
+	if batch and bool(architect.call("supports_drag")):
+		architect.call("begin_drag", ExplorationScript.world_pos_to_tile(screen_to_world(position)))
+		return
+	var placement: Dictionary = place_blueprint_at_cursor()
+	if bool(placement.get("ok", false)):
+		architect.set("last_single_blueprint_id", str(placement.get("id", "")))
+		var type_id: String = str(architect.call("type_id"))
+		show_toast(tr("Placed %s") % PlayerTextScript.building_name(type_id))
 
 
 ## Keyboard ownership for the build session. Returns true when the key was
