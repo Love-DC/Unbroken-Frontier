@@ -1037,3 +1037,8 @@ This tile is a growing zone. Mark empty ground outside it.,This tile is a growin
 1. %s → %s (if shown),1. %s → %s (if shown),1. %s → %s（若显示）,1. %s → %s（若顯示）,1. %s → %s (si affiché)
 "   %s, then tap ripe berries.","   %s, then tap ripe berries.",   「%s」，再点成熟的浆果丛。,   「%s」，再點成熟的漿果叢。,"   « %s », puis sélectionnez un buisson mûr."
 3. Select the finished stove: %s → %s,3. Select the finished stove: %s → %s,3. 点已完工的烹饪台：%s → %s,3. 點已完工的烹飪台：%s → %s,3. Fourneau terminé : %s → %s
+Select as assignment target,Select as assignment target,设为分配目标,設為分配目標,Choisir comme cible d’affectation
+Assign %d to %s,Assign %d to %s,将 %d 人分配到 %s,將 %d 人分配到 %s,Affecter %d à %s
+Resident assignment,Resident assignment,居民绑定,居民綁定,Affectation des colons
+Identity priorities,Identity priorities,身份优先级,身分優先級,Priorités des identités
+"Select residents below, choose their work identity, then confirm.","Select residents below, choose their work identity, then confirm.",在下方选中居民，再选择工作身份并确认分配。,在下方選中居民，再選擇工作身分並確認分配。,Sélectionner les colons ci-dessous puis choisir leur identité et confirmer.
