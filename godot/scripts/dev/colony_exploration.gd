@@ -3852,7 +3852,7 @@ func work_note_contains(colonist_id: String, text: String) -> bool:
 ## Only dispatch may cancel a stale shelter order. Inspection treats it as
 ## reserved until the next simulation pass, even while the game is paused.
 func _stationed_for_safety(id: String, reconcile_shelter: bool) -> bool:
-	if combat_mode(id) in ["hold", "hold_until_clear"]:
+	if combat_mode(id) in ["hold", "hold_until_clear", "draft"]:
 		return true
 	var actor := _colonist_by_id(id)
 	if not is_instance_valid(actor) or not actor.has_meta(SHELTER_ORDER_META):
@@ -6812,7 +6812,10 @@ func _dispatch_selected_walk(tiles: Array, world_pos: Vector2, goal_tile: Vector
 	if moved:
 		var id := str((_selected as Object).get("stable_id"))
 		_clear_walk_waypoints(id, false)
-		_combat_orders.erase(id)
+		if combat_mode(id) == "draft":
+			_combat_orders[id]["anchor"] = goal_tile
+		else:
+			_combat_orders.erase(id)
 		_record_player_action("move")
 	return moved
 
@@ -7225,7 +7228,7 @@ func command_formation_move(ids: Array, ground_tile: Vector2i) -> Dictionary:
 		if not is_instance_valid(actor) or bool(actor.get("incapacitated")):
 			continue
 		var id := str(actor.get("stable_id"))
-		if not requested.has(id) or not bool(colony.call("is_alive", id)):
+		if not requested.has(id) or not bool(colony.call("is_alive", id)) or combat_mode(id) == "draft":
 			continue
 		var from: Vector2i = actor.call("world_tile")
 		# A colonist already in the formation keeps that place and its current
@@ -9043,7 +9046,9 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		var monster: Dictionary = colony.call("monster_record", id) if colony != null else {}
 		if not monster.is_empty() and int(monster.get("hp", 0)) > 0:
 			var at := Vector2i(int(monster["x"]), int(monster["y"]))
-			if actor_id != "" and tile_state(at) == ExplorationScript.VISIBLE:
+			if combat_mode(actor_id) == "draft":
+				notes.append(tr("Undraft to use tactical orders."))
+			elif actor_id != "" and tile_state(at) == ExplorationScript.VISIBLE:
 				actions.append({"id": "attack", "label": "Attack monster", "monster_id": id})
 			else:
 				notes.append("no colonist selected" if actor_id == "" else "out of sight")
@@ -11444,12 +11449,61 @@ func combat_mode(id: String) -> String:
 	return str((_combat_orders.get(id, {}) as Dictionary).get("mode", ""))
 
 
+## Draft is a session-only tactical stance. Moving is still the actor's
+## existing path state, not a separate order or saved worker profile.
+func selected_draft_status() -> Dictionary:
+	var id := selected_colonist_id()
+	if id.is_empty() or selected_colonist_ids() != [id] or not _can_world_select(_selected):
+		return {}
+	var mode := combat_mode(id)
+	var drafted := mode == "draft"
+	return {"id": id, "drafted": drafted,
+		"available": drafted or (mode.is_empty() and not _draft_needs_release(_selected, id))}
+
+
+func _draft_needs_release(actor: Object, id: String) -> bool:
+	# An empty food bar is already the colony's starvation boundary, unlike
+	# ordinary low energy. Do not interrupt an active recovery or survival trip.
+	return colony == null or bool(actor.get("incapacitated")) \
+		or str(actor.get("work_source")) in [RECOVERY_BED_TRAVEL, RECOVERY_BED_REST] \
+		or str(actor.get("work_kind")) in ["eat", "emergency_forage"] \
+		or float(colony.call("food_value", id)) <= 0.0
+
+
+func toggle_selected_draft(expected_id: String, expected_drafted: bool) -> bool:
+	if not _world_context_available():
+		return false
+	var status := selected_draft_status()
+	if not bool(status.get("available", false)) or str(status.get("id", "")) != expected_id \
+			or bool(status.get("drafted", false)) != expected_drafted:
+		return false
+	if expected_drafted:
+		_release_draft(expected_id, _selected)
+		return true
+	_selected.call("stop")
+	_detach_auto(_selected, "drafted")
+	_release_manual(expected_id)
+	_clear_walk_waypoints(expected_id, false)
+	_combat_orders[expected_id] = {"mode": "draft", "anchor": _selected.call("world_tile")}
+	return true
+
+
+func _release_draft(id: String, actor: Object) -> void:
+	var order: Dictionary = _combat_orders[id]
+	# Do not cancel later recovery or food work when a stance is released.
+	if bool(actor.get("has_move_target")) and not bool(actor.get("has_work_target")) \
+			and str(actor.get("work_source")) == "manual" and actor.get("path_goal_tile") == order.anchor:
+		actor.call("stop")
+	_combat_orders.erase(id)
+
+
 func combat_pending() -> String:
 	return _combat_pending
 
 
 func prepare_combat_position(mode: String) -> bool:
-	if mode not in ["rally", "hold", "retreat"] or colony == null or (mode != "rally" and _selected == null):
+	if mode not in ["rally", "hold", "retreat"] or colony == null \
+			or (mode != "rally" and (_selected == null or combat_mode(selected_colonist_id()) == "draft")):
 		return false
 	_combat_pending = mode
 	show_toast(tr("Right-click visible ground for combat order"))
@@ -11635,7 +11689,7 @@ func issue_combat_position(mode: String, tile: Vector2i) -> int:
 	for id_v in actors:
 		var id: String = str(id_v)
 		var worker: Object = _colonist_by_id(id)
-		if worker == null or not colony.call("is_alive", id):
+		if worker == null or not colony.call("is_alive", id) or combat_mode(id) == "draft":
 			continue
 		var here: Vector2i = worker.call("world_tile")
 		var plan: Dictionary = {}
@@ -11718,6 +11772,14 @@ func _tick_combat_orders() -> void:
 			continue
 		var order: Dictionary = _combat_orders[id]
 		var mode: String = str(order["mode"])
+		if mode == "draft":
+			if _draft_needs_release(worker, id):
+				_release_draft(id, worker)
+				show_toast(tr("Draft ended for urgent needs."))
+			elif not bool(worker.get("has_move_target")):
+				order["anchor"] = worker.call("world_tile")
+			# A drafted resident waits here; unlike Hold, it never auto-attacks.
+			continue
 		if mode != "attack" and bool(worker.get("has_work_target")):
 			_combat_orders.erase(id)
 			continue
@@ -11863,7 +11925,7 @@ func command_selected_attack(id: String) -> bool:
 	if _selected == null or colony == null:
 		return false
 	var actor_id: String = str(_selected.get("stable_id"))
-	if not colony.call("is_alive", actor_id):
+	if not colony.call("is_alive", actor_id) or combat_mode(actor_id) == "draft":
 		return false
 	if not _attack_route(_selected, id):
 		return false

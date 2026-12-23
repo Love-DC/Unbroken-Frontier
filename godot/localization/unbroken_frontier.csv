@@ -1011,6 +1011,11 @@ Another resident is using this bed,Another resident is using this bed,另一位�
 
 Explore toward here,Explore toward here,往此探索,往此探索,Explorer dans cette direction
 Move here,Move here,移动到这里,移動到這裡,Se déplacer ici
+Draft,Draft,征召,徵召,Mobiliser
+Undraft,Undraft,解除征召,解除徵召,Démobiliser
+Drafted · manual orders only,Drafted · manual orders only,已征召 · 仅执行手动指令,已徵召 · 僅執行手動指令,Mobilisé · ordres manuels uniquement
+Draft ended for urgent needs.,Draft ended for urgent needs.,因紧急需求已解除征召。,因緊急需求已解除徵召。,Démobilisé pour un besoin urgent.
+Undraft to use tactical orders.,Undraft to use tactical orders.,先解除征召再使用战术指令。,先解除徵召再使用戰術指令。,Démobilisez pour utiliser les ordres tactiques.
 No visible route toward this area,No visible route toward this area,没有可见的探索路线,沒有可見的探索路線,Aucun chemin visible pour explorer par ici
 Choose Explore to approach the visible edge,Choose Explore to approach the visible edge,点「往此探索」，尝试走向视野边缘,點「往此探索」，嘗試走向視野邊緣,Choisissez Explorer pour approcher la limite visible
 Carrying %s — this blueprint does not need it.,Carrying %s — this blueprint does not need it.,正携带%s；此蓝图不需要它。,正攜帶%s；此藍圖不需要它。,Transporte : %s. Ce plan n’en a pas besoin.

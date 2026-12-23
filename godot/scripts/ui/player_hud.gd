@@ -51,6 +51,8 @@ var _ground_label: Label = null
 ## existing controller/HUD methods.
 var _combat_panel: PanelContainer = null
 var _combat_label: Label = null
+var _draft_button: Button = null
+var _draft_view: Dictionary = {}
 var _management_panel: PanelContainer = null
 var _management_build_button: Button = null
 var _management_work_button: Button = null
@@ -582,9 +584,17 @@ func _build_combat_controls() -> void:
 			button.tooltip_text = tr("Ends tactical orders for the whole colony. Does not cancel priority work.")
 		button.pressed.connect(_on_combat_button.bind(mode))
 		row.add_child(button)
+	var status_row := HBoxContainer.new()
+	column.add_child(status_row)
+	_draft_button = _management_button("DraftButton", "Draft", Vector2(106, 44))
+	_draft_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_draft_button.pressed.connect(_on_draft_pressed)
+	status_row.add_child(_draft_button)
 	_combat_label = Label.new()
 	_combat_label.add_theme_font_size_override("font_size", 12)
-	column.add_child(_combat_label)
+	_combat_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_combat_label.clip_text = true
+	status_row.add_child(_combat_label)
 
 
 func _on_combat_button(mode: String) -> void:
@@ -597,6 +607,12 @@ func _on_combat_button(mode: String) -> void:
 	_refresh()
 
 
+func _on_draft_pressed() -> void:
+	if _controller != null and _draft_button.is_visible_in_tree() and not _draft_button.disabled:
+		_controller.call("toggle_selected_draft", str(_draft_view.get("id", "")), bool(_draft_view.get("drafted", false)))
+		_refresh()
+
+
 func _refresh_combat_controls() -> void:
 	if _combat_panel == null or _controller == null:
 		return
@@ -606,8 +622,13 @@ func _refresh_combat_controls() -> void:
 	var id: String = str(_controller.call("selected_colonist_id"))
 	var mode: String = str(_controller.call("combat_mode", id))
 	var pending: String = str(_controller.call("combat_pending"))
+	_draft_view = _controller.call("selected_draft_status") if _controller.has_method("selected_draft_status") else {}
+	_draft_button.disabled = not bool(_draft_view.get("available", false)) or not pending.is_empty()
+	_draft_button.text = tr("Undraft") if bool(_draft_view.get("drafted", false)) else tr("Draft")
 	if pending != "":
 		_combat_label.text = tr("%s: right-click visible ground · Esc cancels") % tr(COMBAT_BUTTON_LABELS.get(pending, pending))
+	elif mode == "draft":
+		_combat_label.text = tr("Drafted · manual orders only")
 	elif mode != "":
 		_combat_label.text = tr("Combat: %s") % tr(mode)
 	else:
