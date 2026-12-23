@@ -868,6 +868,9 @@ static func inspection_lines(target: Dictionary) -> String:
 	if not bool(target.get("visible", false)):
 		lines.append(_t("Harvest mark kept. Bring a colonist back to see this tile.") \
 			if bool(target.get("hidden_harvest_mark", false)) else _t("Not currently visible - no live details"))
+		if kind in ["tile", "plant"] and not actor.is_empty() and not target.has("ground_context_action") \
+				and not bool(target.get("hidden_harvest_mark", false)):
+			lines.append(_t("Tap visible ground, then Target actions to move closer."))
 		return "\n".join(lines)
 	match kind:
 		"colonist":

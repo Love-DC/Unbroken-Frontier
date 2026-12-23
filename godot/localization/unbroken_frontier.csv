@@ -284,6 +284,7 @@ Inspect: %s,Inspect: %s,检查：%s,檢查：%s,Inspection : %s
 Command actor: %s,Command actor: %s,命令执行者：%s,命令執行者：%s,Colonne exécutante : %s
 "Tile: %d,%d","Tile: %d,%d","地块：%d,%d","地塊：%d,%d","Case : %d,%d"
 Not currently visible - no live details,Not currently visible - no live details,当前不可见——不显示实时信息,目前不可見——不顯示即時資訊,Pas visible actuellement - aucun détail en direct
+"Tap visible ground, then Target actions to move closer.","Tap visible ground, then Target actions to move closer.",先点可见空地，再用「目标操作」靠近。,先點可見空地，再用「目標操作」靠近。,"Touchez un sol visible, puis Actions pour approcher."
 Colonist: %s,Colonist: %s,殖民者：%s,殖民者：%s,Colon : %s
 Building: %s,Building: %s,建筑：%s,建築：%s,Bâtiment : %s
 Blueprint,Blueprint,蓝图,藍圖,Blueprint

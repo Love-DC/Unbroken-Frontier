@@ -10,6 +10,7 @@ var game: Node
 var hud: Node
 var passed := 0
 var total := 0
+const APPROACH_HINT := "先点可见空地，再用「目标操作」靠近。"
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -171,7 +172,7 @@ func run() -> void:
 	if Guard.exact_home("uf-ground-touch.") == "" or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
-	root.size = Vector2i(900, 600) if "--desktop" in args else Vector2i(844, 390)
+	root.size = Vector2i(900, 600) if "--desktop" in args else (Vector2i(740, 416) if "--small" in args else Vector2i(844, 390))
 	TranslationServer.set_locale("zh_CN")
 	change_scene_to_file(MENU)
 	await frames(32)
@@ -264,7 +265,7 @@ func run() -> void:
 	check(bool(person.get("has_move_target")) and person.get("path_goal_tile") == next.tile,
 		"desktop ground right click still commands exact destination")
 	var fog := await probe("fog", person)
-	if not check(not fog.is_empty() and await tap_and_submit(fog.at, "explore_frontier"),
+	if not check(not fog.is_empty() and not str(hud.call("inspect_text")).contains(APPROACH_HINT) and await tap_and_submit(fog.at, "explore_frontier"),
 			"explicit touch Explore uses the established scout command"):
 		finish(total)
 		return
@@ -286,13 +287,31 @@ func run() -> void:
 	check((game.call("selected_colonist_ids") as Array).size() == 2 and not (await probe("tile", person)).is_empty()
 		and not action_button_visible() and path_state(person) == last and path_state(other) == prior_other,
 		"a group sees no new single-resident ground command and neither order changes")
+	# Remember one formerly unseen tile without changing actual terrain or
+	# moving a resident. The production fog refresh restores current visibility.
+	var memory = game.get("fog").state
+	memory.mark_visible(fog.tile, -1)
+	game.get("fog").call("refresh_visible")
+	game.call("select_colonist", first_index)
+	await frames(12)
+	await tap(fog.at)
+	var panel: Rect2 = hud.call("inspect_panel_rect")
+	check(game.call("tile_state", fog.tile) == World.EXPLORED
+		and game.call("inspect_target").get("tile") == fog.tile and not action_button_visible(),
+		"the remembered but hidden ground still exposes no live action")
+	check(str(hud.call("inspect_text")).contains(APPROACH_HINT) and root.get_visible_rect().encloses(panel)
+		and path_state(person) == last and path_state(other) == prior_other,
+		"the touch card shows the approach hint without issuing an order")
 	if not check(await press(hud, "DeselectResidentsButton") and game.call("selected_colonist_ids").is_empty(),
 			"deselect through the real UI"):
 		finish(total)
 		return
+	await tap(fog.at)
+	check(not str(hud.call("inspect_text")).contains(APPROACH_HINT) and not action_button_visible(),
+		"with no resident selected the hidden tile has no command hint")
 	check(not (await probe("tile", person)).is_empty() and not action_button_visible() and path_state(person) == last,
 		"ground remains inspection-only with no selected resident")
-	finish(total)
+	finish(25)
 
 
 func tap_and_submit(at: Vector2, id: String) -> bool:
