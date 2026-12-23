@@ -7564,6 +7564,9 @@ func inspect_target() -> Dictionary:
 				target["animal_breeding"] = int(animal.get("phase", FaunaTypesScript.PHASE_IDLE)) == FaunaTypesScript.PHASE_BREEDING
 	if bool(target.get("visible", false)) and colony != null and kind != "monster":
 		target["room"] = colony.call("room_at", target.get("tile", tile))
+	var ground_action := _inspection_ground_action(kind, tile)
+	if not ground_action.is_empty():
+		target["ground_context_action"] = ground_action
 	return target
 
 
@@ -10149,14 +10152,50 @@ func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
 	return _offer_context_actions(world_hit_at_screen(screen_pos))
 
 
-func context_actions_for_inspection(expected_id: String) -> Dictionary:
-	if not _world_context_available() or expected_id.is_empty():
+func _inspection_ground_action(kind: String, tile: Vector2i) -> String:
+	if kind not in ["tile", "plant"] or not is_instance_valid(_selected) or colony == null \
+			or bool(_selected.get("incapacitated")):
+		return ""
+	var actor := selected_colonist_id()
+	if actor.is_empty() or selected_colonist_ids() != [actor]:
+		return ""
+	if kind == "tile" and _can_offer_explore(tile, actor):
+		return "explore_frontier"
+	if _walk_waypoint_ground_ok(tile) and not _ordinary_click_goal_taken(tile):
+		return "move_to_tile"
+	return ""
+
+
+func context_actions_for_inspection(expected: Variant) -> Dictionary:
+	if not _world_context_available():
 		return {}
 	var hit := inspect_target()
-	if hit.get("id") != expected_id or hit.get("kind") not in ["colonist", "building"] \
-			or not hit.get("visible", false):
+	if expected is Vector2i:
+		var action := str(hit.get("ground_context_action", ""))
+		if action.is_empty() or hit.get("tile") != expected:
+			return {}
+		_context_target = hit
+		var label := "Explore toward here" if action == "explore_frontier" else "Move here"
+		return {"target": hit, "actions": [{"id": action, "label": label}], "notes": []}
+	if not expected is String or expected.is_empty() or hit.get("id") != expected \
+			or hit.get("kind") not in ["colonist", "building"] or not hit.get("visible", false):
 		return {}
 	return _offer_context_actions(hit)
+
+
+func _execute_inspected_ground_action(action_id: String) -> Dictionary:
+	var shown := _context_target
+	_context_target = {}
+	var live := inspect_target()
+	if not _world_context_available() or shown.get("ground_context_action") != action_id \
+			or live.get("ground_context_action") != action_id or live.get("actor_id") != shown.get("actor_id") \
+			or live.get("tile") != shown.get("tile") or live.get("kind") != shown.get("kind"):
+		return {"ok": false, "error": tr("Movement or selection changed. Open the menu again.")}
+	var tile: Vector2i = shown.tile
+	if action_id == "explore_frontier":
+		return _execute_frontier_explore(tile, str(shown.actor_id))
+	var ok := command_selected_move(ExplorationScript.tile_center_world(tile))
+	return {"ok": ok, "error": "" if ok else tr("There is no route to that target")}
 
 
 func _offer_context_actions(hit: Dictionary) -> Dictionary:
@@ -10481,6 +10520,8 @@ func _right_click_at_screen(screen_pos: Vector2, shift: bool = false) -> void:
 func execute_context_action(action_id: String) -> Dictionary:
 	if _context_target.is_empty():
 		return {"ok": false, "error": "no context target"}
+	if _context_target.has("ground_context_action"):
+		return _execute_inspected_ground_action(action_id)
 	if action_id.begins_with("alternate_recipe:") or action_id.begins_with("alternate_recipe_4:"):
 		var snapshot := _context_target
 		_context_target = {}

@@ -89,7 +89,7 @@ var _inspect_contents: VBoxContainer = null
 var _inspect_cook_button: Button = null
 var _inspect_pause_button: Button = null
 var _inspect_actions_button: Button = null
-var _inspect_action_target_id: String = ""
+var _inspect_action_target: Variant = null
 var _inspect_pause_building: String = ""
 var _inspect_cook_building: String = ""
 var _context_panel: PanelContainer = null
@@ -1911,9 +1911,12 @@ func _update_inspection(target: Dictionary) -> void:
 	_inspect_pause_building = str(target.get("id", "")) if bool(target.get("can_pause_production", false)) else ""
 	_inspect_pause_button.text = tr("Pause production order")
 	_inspect_pause_button.visible = _inspect_panel.visible and not _inspect_pause_building.is_empty()
-	_inspect_action_target_id = str(target.get("id", "")) if kind in ["colonist", "building"] \
-		and bool(target.get("visible", false)) else ""
-	_inspect_actions_button.visible = _inspect_panel.visible and not _inspect_action_target_id.is_empty() \
+	_inspect_action_target = null
+	if kind in ["colonist", "building"] and bool(target.get("visible", false)) and not str(target.get("id", "")).is_empty():
+		_inspect_action_target = str(target.id)
+	elif target.has("ground_context_action"):
+		_inspect_action_target = target.tile
+	_inspect_actions_button.visible = _inspect_panel.visible and _inspect_action_target != null \
 		and not (_context_menu_open or _roster_open or _guide_open or _help_open or _renaming or world_map_open())
 	if _inspect_panel.visible:
 		_layout_inspect_panel()
@@ -1929,7 +1932,7 @@ func _open_inspection_actions() -> void:
 	if not _inspect_actions_button.is_visible_in_tree() or _context_menu_open or _roster_open \
 			or _guide_open or _help_open or _renaming or world_map_open() or _controller == null:
 		return
-	var payload: Dictionary = _controller.call("context_actions_for_inspection", _inspect_action_target_id)
+	var payload: Dictionary = _controller.call("context_actions_for_inspection", _inspect_action_target)
 	if payload.is_empty():
 		show_controller_toast(tr("Not currently visible"))
 		refresh_now()
