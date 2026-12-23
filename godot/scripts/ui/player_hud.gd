@@ -1012,7 +1012,10 @@ func _layout_responsive_panels() -> void:
 		_combat_panel.offset_bottom = top + maxf(60.0, _combat_panel.get_combined_minimum_size().y)
 	if is_instance_valid(_architect_panel):
 		_architect_panel.offset_right = right
-		_architect_panel.offset_top = top
+		# Only the compact catalog may use the portrait row's space. Keep
+		# desktop and placement in the same position as before.
+		var compact_catalog := view_size.y < 520.0 and is_instance_valid(_architect_menu) and _architect_menu.visible
+		_architect_panel.offset_top = _management_panel.offset_bottom + 6.0 if compact_catalog else top
 		_architect_panel.offset_bottom = minf(518.0, view_size.y - 16.0)
 	if is_instance_valid(_time_controls_panel):
 		# Anchor from measured button width so every speed preset stays clickable.
@@ -1068,7 +1071,9 @@ func _refresh_management_controls() -> void:
 	var modal_open: bool = _context_menu_open or _guide_open or _help_open or _renaming
 	_management_panel.visible = not modal_open
 	_refresh_center_view_button(modal_open or _roster_open or world_map_open())
-	if modal_open or _roster_open:
+	var compact_catalog := get_viewport().get_visible_rect().size.y < 520.0 \
+		and is_instance_valid(_architect_menu) and _architect_menu.visible
+	if modal_open or _roster_open or compact_catalog:
 		# The modal (including the full Work roster) owns the interface.
 		# Keep time controls current, but rebuild strip rows only when shown.
 		_colonist_strip_panel.visible = false

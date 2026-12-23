@@ -61,7 +61,7 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_SCROLL ", checks-failures, "/", checks, " viewport=", root.size)
-	quit(0 if failures == 0 and checks == 11 else 1)
+	quit(0 if failures == 0 and checks == 14 else 1)
 
 func controls_inside(scroll: ScrollContainer, rows: VBoxContainer) -> Array[Button]:
 	var controls: Array[Button] = []
@@ -104,6 +104,9 @@ func run() -> void:
 	var scroller := hud.get_node("ArchitectPanel/Menu/Scroll") as ScrollContainer
 	var rows := scroller.get_node("Choices") as VBoxContainer
 	await frames(12)
+	var strip := hud.get_node("ColonistStripPanel") as Control
+	check(scroller.get_global_rect().size.y >= 140 and not strip.is_visible_in_tree(),
+		"compact catalog reuses portrait space and shows at least 140px of choices")
 	var initial := controls_inside(scroller,rows)
 	if not check(not initial.is_empty() and scroller.get_v_scroll_bar().max_value > scroller.get_v_scroll_bar().page, "existing directory is long and has selectable rows"):
 		finish()
@@ -146,4 +149,10 @@ func run() -> void:
 	await finger(center + Vector2(0,-2),false)
 	check(game.call("architect_status").get("type_id") == chosen and game.call("architect_status").get("state") == "placing","tap with slight finger motion chooses that exact row")
 	check((game.call("blueprint_ids") as Array).size() == before_sites,"selecting a building starts preview without placing")
+	check(strip.is_visible_in_tree(), "portraits return for placement")
+	await tap(hud.find_child("ArchitectBack",true,false))
+	await tap(hud.find_child("ArchitectClose",true,false))
+	check(game.call("architect_status").get("state") == "closed" and strip.is_visible_in_tree()
+		and (game.call("blueprint_ids") as Array).size() == before_sites,
+		"touch closes catalog, restores portraits and places nothing")
 	finish()
