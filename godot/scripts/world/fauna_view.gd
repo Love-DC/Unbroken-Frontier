@@ -71,18 +71,28 @@ func _build_tileset() -> void:
 		if species != FaunaTypesScript.HERBIVORE:
 			_species_columns[species] = _species_columns.size() * ATLAS_COLUMNS
 	var columns := _species_columns.size() * ATLAS_COLUMNS
-	var img := Image.create(TILE * columns, TILE, false, Image.FORMAT_RGBA8)
+	var img := Image.create(TILE * columns, TILE * 2, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	for species: int in _species_columns:
 		var offset: int = _species_columns[species]
 		for kind in range(1, KIND_COUNT):
 			_draw_kind(img, kind, false, offset + kind, species)
 			_draw_kind(img, kind, true, offset + kind + DIM_OFFSET, species)
+			_draw_kind(img, kind, false, offset + kind, species, true)
 	var tex := ImageTexture.create_from_image(img)
 	var source := TileSetAtlasSource.new()
 	source.texture = tex
 	for i in columns:
-		source.create_tile(Vector2i(i, 0))
+		var cell := Vector2i(i, 0)
+		source.create_tile(cell)
+		# Live creatures can move their ears without changing tiles. Remembered
+		# creatures are static silhouettes; don't make a fog memory look alive.
+		if i % ATLAS_COLUMNS in [KIND_YOUNG, KIND_FEMALE, KIND_MALE]:
+			source.set_tile_animation_columns(cell, 1)
+			source.set_tile_animation_frames_count(cell, 2)
+			source.set_tile_animation_frame_duration(cell, 0, 1.10)
+			source.set_tile_animation_frame_duration(cell, 1, 0.30)
+			source.set_tile_animation_mode(cell, TileSetAtlasSource.TILE_ANIMATION_MODE_RANDOM_START_TIMES)
 	var ts := TileSet.new()
 	ts.add_source(source, 0)
 	tile_set = ts
@@ -95,8 +105,8 @@ func _ensure_species_atlas() -> void:
 	_build_tileset()
 
 
-func _draw_kind(img: Image, kind: int, dim: bool, column: int, species: int) -> void:
-	var ox: int = column * TILE
+func _draw_kind(img: Image, kind: int, dim: bool, column: int, species: int, twitch: bool = false) -> void:
+	var origin := Vector2i(column * TILE, TILE if twitch else 0)
 	var body: Color = FaunaTypesScript.color_for(species)
 	if species == FaunaTypesScript.HERBIVORE:
 		if kind == KIND_MALE:
@@ -107,7 +117,7 @@ func _draw_kind(img: Image, kind: int, dim: bool, column: int, species: int) -> 
 		body = body.darkened(0.22)
 	elif kind == KIND_YOUNG:
 		body = body.lightened(0.17)
-	_paint_animal(img, ox, body, dim, kind != KIND_YOUNG)
+	_paint_animal(img, origin, body, dim, kind != KIND_YOUNG, twitch)
 
 
 func _apply_dim(c: Color, dim: bool) -> Color:
@@ -120,7 +130,7 @@ func _apply_dim(c: Color, dim: bool) -> Color:
 ## legs, drawn as an outline-first shape. Placeholder art on purpose -- the
 ## acceptance criterion is "a moving animal is visible and a hidden one is not" --
 ## but it still has to read as a creature on green ground, not as a log.
-func _paint_animal(img: Image, ox: int, color: Color, dim: bool, adult: bool) -> void:
+func _paint_animal(img: Image, origin: Vector2i, color: Color, dim: bool, adult: bool, twitch: bool) -> void:
 	var body: Color = _apply_dim(color, dim)
 	var edge: Color = _apply_dim(color.darkened(0.32), dim)
 	var outline: Color = _apply_dim(OUTLINE_COLOR, dim)
@@ -137,7 +147,9 @@ func _paint_animal(img: Image, ox: int, color: Color, dim: bool, adult: bool) ->
 	for y in range(by - 1, by + 2):
 		for x in range(bx + bw, bx + bw + 3):
 			shape[Vector2i(x, y)] = true
-	shape[Vector2i(bx + bw, by - 2)] = true          # ear
+	shape[Vector2i(bx + bw + int(twitch), by - 2)] = true # ear
+	if twitch:
+		shape[Vector2i(bx + bw + 1, by - 3)] = true
 	shape[Vector2i(bx - 1, by)] = true               # tail
 	shape[Vector2i(bx - 2, by - 1)] = true
 	var leg_top: int = by + bh
@@ -152,22 +164,22 @@ func _paint_animal(img: Image, ox: int, color: Color, dim: bool, adult: bool) ->
 			for dx in [-1, 0, 1]:
 				var neighbour := Vector2i(cell.x + dx, cell.y + dy)
 				if not shape.has(neighbour):
-					_put(img, ox, neighbour.x, neighbour.y, outline)
+					_put(img, origin, neighbour.x, neighbour.y, outline)
 	for cell_v in shape.keys():
 		var cell: Vector2i = cell_v
-		_put(img, ox, cell.x, cell.y, body)
+		_put(img, origin, cell.x, cell.y, body)
 	# Back highlight and a shaded muzzle end.
 	for x in range(bx + 1, bx + bw - 1):
-		_put(img, ox, x, by, highlight)
+		_put(img, origin, x, by, highlight)
 	for y in range(by - 1, by + 2):
-		_put(img, ox, bx + bw + 2, y, edge)
-	_put(img, ox, bx + bw - 1, by - 1, edge)
+		_put(img, origin, bx + bw + 2, y, edge)
+	_put(img, origin, bx + bw - 1, by - 1, edge)
 
 
-func _put(img: Image, ox: int, x: int, y: int, color: Color) -> void:
+func _put(img: Image, origin: Vector2i, x: int, y: int, color: Color) -> void:
 	if x < 0 or x >= TILE or y < 0 or y >= TILE:
 		return
-	img.set_pixel(ox + x, y, color)
+	img.set_pixel(origin.x + x, origin.y + y, color)
 
 
 func _atlas_for(species: int, mature: bool, male: bool, dim: bool) -> int:
