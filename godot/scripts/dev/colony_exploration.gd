@@ -13099,6 +13099,12 @@ func _switch_slot_and_save(slot: String) -> bool:
 		if not _prepare_work_settings(target_work):
 			_last_switch_error = "target slot '%s' could not prepare work settings" % slot
 			return false
+		# Like a menu-created world, the blank slot needs its own founder
+		# ledgers before its first save, not defaults filled in on reload.
+		var needs_error := _prepare_colony_needs(target_colony)
+		if not needs_error.is_empty():
+			_last_switch_error = "target slot '%s' could not prepare colony: %s" % [slot, needs_error]
+			return false
 
 	# 3) A finite transition writes the detached target state first. The
 	# source was already saved, but its active chunks and pins must survive
