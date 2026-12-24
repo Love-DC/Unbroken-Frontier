@@ -15607,11 +15607,7 @@ func _stockpile_plank_candidate(workshop: String, resident: String, shared: bool
 	if _streamer == null or work_settings == null:
 		return {}
 	var finish_at: Vector2i = colony.call("building_interact_tile", workshop)
-	var stack := _marked_plank_input_source(finish_at)
-	var loose := false
-	if stack.is_empty() and shared:
-		stack = _visible_loose_plank_source(workshop, finish_at)
-		loose = not stack.is_empty()
+	var stack := _plank_ground_source(workshop, finish_at, shared)
 	if stack.is_empty():
 		return {}
 	var source: Vector2i = stack.tile
@@ -15619,7 +15615,7 @@ func _stockpile_plank_candidate(workshop: String, resident: String, shared: bool
 		"work_kind": "produce_fetch", "item": ItemTypesScript.ID_WOOD_LOG, "count": 1,
 		"tile": source, "building": workshop, "destination": finish_at, "carrier": resident,
 		"ground_pickup": _ground_pickup_key(source), "stockpile_plank_source": true,
-		"shared_stockpile_plank": shared, "loose_plank_source": loose, "needs_empty_cargo": true}
+		"shared_stockpile_plank": shared, "loose_plank_source": stack.loose, "needs_empty_cargo": true}
 
 
 ## Shared marked input query: no path search, claim or inventory write.
@@ -15630,26 +15626,23 @@ func _marked_plank_input_source(finish_at: Vector2i) -> Dictionary:
 		HAUL_SEARCH_CHUNK_RADIUS, [], Callable(self, "_named_plank_stockpile_source"))
 
 
-## Match the dispatch fallback without assigning a worker, reserving or routing.
-## Check at most thirteen nearby tiles per selected finite workshop.
-func _visible_loose_plank_source(workshop: String, finish_at: Vector2i) -> Dictionary:
-	if _streamer == null or work_settings == null or scheduler == null \
-			or not _loose_plank_order_available(workshop, finish_at):
-		return {}
-	for distance in range(3):
-		for y in range(-distance, distance + 1):
-			for x in range(-distance, distance + 1):
-				if absi(x) + absi(y) != distance:
-					continue
-				var tile := finish_at + Vector2i(x, y)
-				if not _stockpile_ground(tile) or work_settings.stockpile_tiles.has(tile) \
-						or not _loose_log_on_workshop_path(finish_at, tile) \
-						or ground_item_count(tile, ItemTypesScript.ID_WOOD_LOG) <= 0 \
-						or not _blueprint_ground_log_unclaimed(tile) \
-						or (_wood_batch_enabled and _wood_batch_taken_by_other(tile, "")):
-					continue
-				return {"tile": tile}
-	return {}
+## Supply current world facts to the production chooser; neither caller claims stock here.
+func _plank_ground_source(workshop: String, finish_at: Vector2i, allow_loose: bool) -> Dictionary:
+	return ProductionInput.plank_ground_source(finish_at, _marked_plank_input_source(finish_at), allow_loose,
+		_loose_plank_fallback_open.bind(workshop, finish_at), _loose_plank_tile_available.bind(finish_at))
+
+
+func _loose_plank_fallback_open(workshop: String, finish_at: Vector2i) -> bool:
+	return _streamer != null and work_settings != null and scheduler != null \
+		and _loose_plank_order_available(workshop, finish_at)
+
+
+func _loose_plank_tile_available(tile: Vector2i, finish_at: Vector2i) -> bool:
+	return _stockpile_ground(tile) and not work_settings.stockpile_tiles.has(tile) \
+		and _loose_log_on_workshop_path(finish_at, tile) \
+		and ground_item_count(tile, ItemTypesScript.ID_WOOD_LOG) > 0 \
+		and _blueprint_ground_log_unclaimed(tile) \
+		and (not _wood_batch_enabled or not _wood_batch_taken_by_other(tile, ""))
 
 
 ## A two-cell local shortcut only uses logs visibly connected to the bench.
@@ -16536,8 +16529,7 @@ func _focused_plank_input_fact(workshop: String, recipe: String, item: String, c
 	var finish_at: Vector2i = colony.call("building_interact_tile", workshop)
 	if tile_state(finish_at) != ExplorationScript.VISIBLE:
 		return ""
-	if not _marked_plank_input_source(finish_at).is_empty() \
-			or not _visible_loose_plank_source(workshop, finish_at).is_empty():
+	if not _plank_ground_source(workshop, finish_at, true).is_empty():
 		return "ground_available"
 	if not bool(colony.call("has_output_reserve", workshop)) and _paused_carrier_can_supply(item, count):
 		return "off_duty_carrier"
