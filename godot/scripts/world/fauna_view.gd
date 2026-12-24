@@ -229,6 +229,36 @@ func _paint(world_tile: Vector2i, atlas: int) -> void:
 	_drawn[world_tile] = atlas
 	_set_ops += 1
 
+## Snapshot only live, visible animal positions before a simulation advance.
+## Used to clear vacated cells without scanning the terrain or fog mask.
+func visible_herd_tiles(data: Object) -> Dictionary[Vector2i, bool]:
+	var tiles: Dictionary[Vector2i, bool] = {}
+	if _fog_state == null or _active_data.get(str(data.key)) != data:
+		return tiles
+	for animal: Dictionary in data.fauna_animals:
+		var pos: Array = animal.get("pos", [])
+		if pos.size() != 2:
+			continue
+		var tile := Vector2i(int(pos[0]), int(pos[1]))
+		if int(_fog_state.get_state(tile)) == 2:
+			tiles[tile] = true
+	return tiles
+
+
+## Project the committed herd, keeping the same stable-ID overlap rule as
+## the rest of the view. _paint only writes when the atlas actually changes.
+func refresh_advanced_herd(data: Object, before: Dictionary[Vector2i, bool]) -> void:
+	if _fog_state == null or _active_data.get(str(data.key)) != data:
+		return
+	var after := FaunaEcologyScript.index_herd(data)
+	for tile: Vector2i in before:
+		if int(_fog_state.get_state(tile)) == 2 and not after.has(tile):
+			_paint(tile, -1)
+	for tile: Vector2i in after:
+		if int(_fog_state.get_state(tile)) == 2:
+			_paint(tile, _live_atlas(after[tile]))
+
+
 func apply_chunk(data: Object) -> int:
 	_ensure_species_atlas()
 	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)

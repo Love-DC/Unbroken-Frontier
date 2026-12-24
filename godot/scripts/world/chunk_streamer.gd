@@ -2505,6 +2505,7 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 			stats["backlog"] = int(stats.get("backlog", 0)) + int(floor(
 				(world_time - held_cursor) / FaunaEcologyScript.SLICE_SECONDS))
 		return
+	var view := _fauna_view as FaunaView
 	var raw_fauna_cursor: float = float(data.get("fauna_next_update"))
 	if raw_fauna_cursor < 0.0:
 		var initial_context: Dictionary = {
@@ -2513,6 +2514,9 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 		var initial: Dictionary = FaunaEcologyScript.advance(
 			data, world_time, CoordsScript.SEED, initial_context,
 			FaunaEcologyScript.MAX_SLICES_PER_TICK)
+		if view != null and int(initial.get("initialized", 0)) > 0:
+			var empty: Dictionary[Vector2i, bool] = {}
+			view.refresh_advanced_herd(data, empty)
 		stats["chunks"] = int(stats.get("chunks", 0)) + 1
 		stats["initialized"] = int(stats.get("initialized", 0)) + int(initial.get("initialized", 0))
 		stats["animals"] = int(stats.get("animals", 0)) + FaunaEcologyScript.count(data)
@@ -2569,6 +2573,9 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 		"_prepare_fixed_timed_food_scan": Callable(self, "_prepare_fauna_food_scan").bind(data, owner_key, owner_coord),
 		"graze_at": Callable(self, "_fauna_graze_at").bind(data),
 	}
+	var old_tiles: Dictionary[Vector2i, bool] = {}
+	if view != null and fauna_cursor + FaunaEcologyScript.SLICE_SECONDS <= world_time + 0.0001:
+		old_tiles = view.visible_herd_tiles(data)
 	var result: Dictionary = FaunaEcologyScript.advance(
 		data, world_time, CoordsScript.SEED, ctx, FaunaEcologyScript.MAX_SLICES_PER_TICK)
 	# Land the transfers in the same synchronous call that produced them: the
@@ -2577,6 +2584,8 @@ func _tick_fauna_chunk(data: Object, world_time: float, stats: Dictionary) -> vo
 	for animal_v in (result.get("transfers", []) as Array):
 		if not _land_fauna_transfer(animal_v as Dictionary, data, world_time):
 			_return_fauna_transfer(animal_v as Dictionary, data)
+	if view != null and int(result.get("slices", 0)) > 0:
+		view.refresh_advanced_herd(data, old_tiles)
 	stats["chunks"] = int(stats["chunks"]) + 1
 	for field in ["slices", "backlog", "coarse_slices", "initialized", "fed",
 			"born", "died", "moved", "paired", "aborted", "capped"]:
