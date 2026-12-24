@@ -92,6 +92,25 @@ static func workshop_stock_offer(sources: Dictionary, workshop: String, missing:
 	return offer
 
 
+## Marked logs take priority for either order mode. Only shared orders may use
+## the nearby loose fallback; check the gate lazily and inspect at most 13 cells.
+## World facts are supplied by the caller. This offers a source, not a route or claim.
+static func plank_ground_source(bench: Vector2i, marked: Dictionary, allow_loose: bool,
+		loose_open: Callable, loose_available: Callable) -> Dictionary:
+	if not marked.is_empty():
+		return {"tile": marked.tile, "loose": false}
+	if not allow_loose or not bool(loose_open.call()):
+		return {}
+	for distance in range(3):
+		for y in range(-distance, distance + 1):
+			for x in range(-distance, distance + 1):
+				if absi(x) + absi(y) == distance:
+					var tile := bench + Vector2i(x, y)
+					if bool(loose_available.call(tile)):
+						return {"tile": tile, "loose": true}
+	return {}
+
+
 static func fetch_candidate(colony: Object, workshop: String, key: String, input_item: String,
 		input_count: int, storage: String, carrier: String = "") -> Dictionary:
 	return {

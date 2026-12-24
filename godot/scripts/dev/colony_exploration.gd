@@ -3860,9 +3860,9 @@ func _stationed_for_safety(id: String, reconcile_shelter: bool) -> bool:
 	return not reconcile_shelter or not _valid_shelter_order(actor).is_empty()
 
 
-func _accepts_ordinary_automatic_work(id: String, reconcile_shelter: bool) -> bool:
+func _accepts_ordinary_automatic_work(id: String, reconcile_shelter: bool, ignore_pause := false) -> bool:
 	# Dispatch must still process any stale shelter state before this opt-out.
-	return not _stationed_for_safety(id, reconcile_shelter) and not _off_duty_workers.has(id)
+	return not _stationed_for_safety(id, reconcile_shelter) and (ignore_pause or not _off_duty_workers.has(id))
 
 
 func _dispatch_pass() -> void:
@@ -15794,14 +15794,7 @@ func _stockpile_plank_candidate(workshop: String, resident: String, shared: bool
 	if _streamer == null or work_settings == null:
 		return {}
 	var finish_at: Vector2i = colony.call("building_interact_tile", workshop)
-	var stack: Dictionary = {}
-	if not work_settings.stockpile_tiles.is_empty():
-		stack = _streamer.call("find_ground_stack", ItemTypesScript.ID_WOOD_LOG, finish_at,
-			HAUL_SEARCH_CHUNK_RADIUS, [], Callable(self, "_named_plank_stockpile_source"))
-	var loose := false
-	if stack.is_empty() and shared:
-		stack = _visible_loose_plank_source(workshop, finish_at)
-		loose = not stack.is_empty()
+	var stack := _plank_ground_source(workshop, finish_at, shared)
 	if stack.is_empty():
 		return {}
 	var source: Vector2i = stack.tile
@@ -15809,29 +15802,34 @@ func _stockpile_plank_candidate(workshop: String, resident: String, shared: bool
 		"work_kind": "produce_fetch", "item": ItemTypesScript.ID_WOOD_LOG, "count": 1,
 		"tile": source, "building": workshop, "destination": finish_at, "carrier": resident,
 		"ground_pickup": _ground_pickup_key(source), "stockpile_plank_source": true,
-		"shared_stockpile_plank": shared, "loose_plank_source": loose, "needs_empty_cargo": true}
+		"shared_stockpile_plank": shared, "loose_plank_source": stack.loose, "needs_empty_cargo": true}
 
 
-## Match the dispatch fallback without assigning a worker, reserving or routing.
-## Check at most thirteen nearby tiles per selected finite workshop.
-func _visible_loose_plank_source(workshop: String, finish_at: Vector2i) -> Dictionary:
-	if _streamer == null or work_settings == null or scheduler == null \
-			or not _loose_plank_order_available(workshop, finish_at):
+## Shared marked input query: no path search, claim or inventory write.
+func _marked_plank_input_source(finish_at: Vector2i) -> Dictionary:
+	if _streamer == null or work_settings == null or work_settings.stockpile_tiles.is_empty():
 		return {}
-	for distance in range(3):
-		for y in range(-distance, distance + 1):
-			for x in range(-distance, distance + 1):
-				if absi(x) + absi(y) != distance:
-					continue
-				var tile := finish_at + Vector2i(x, y)
-				if not _stockpile_ground(tile) or work_settings.stockpile_tiles.has(tile) \
-						or not _loose_log_on_workshop_path(finish_at, tile) \
-						or ground_item_count(tile, ItemTypesScript.ID_WOOD_LOG) <= 0 \
-						or not _blueprint_ground_log_unclaimed(tile) \
-						or (_wood_batch_enabled and _wood_batch_taken_by_other(tile, "")):
-					continue
-				return {"tile": tile}
-	return {}
+	return _streamer.call("find_ground_stack", ItemTypesScript.ID_WOOD_LOG, finish_at,
+		HAUL_SEARCH_CHUNK_RADIUS, [], Callable(self, "_named_plank_stockpile_source"))
+
+
+## Supply current world facts to the production chooser; neither caller claims stock here.
+func _plank_ground_source(workshop: String, finish_at: Vector2i, allow_loose: bool) -> Dictionary:
+	return ProductionInput.plank_ground_source(finish_at, _marked_plank_input_source(finish_at), allow_loose,
+		_loose_plank_fallback_open.bind(workshop, finish_at), _loose_plank_tile_available.bind(finish_at))
+
+
+func _loose_plank_fallback_open(workshop: String, finish_at: Vector2i) -> bool:
+	return _streamer != null and work_settings != null and scheduler != null \
+		and _loose_plank_order_available(workshop, finish_at)
+
+
+func _loose_plank_tile_available(tile: Vector2i, finish_at: Vector2i) -> bool:
+	return _stockpile_ground(tile) and not work_settings.stockpile_tiles.has(tile) \
+		and _loose_log_on_workshop_path(finish_at, tile) \
+		and ground_item_count(tile, ItemTypesScript.ID_WOOD_LOG) > 0 \
+		and _blueprint_ground_log_unclaimed(tile) \
+		and (not _wood_batch_enabled or not _wood_batch_taken_by_other(tile, ""))
 
 
 ## A two-cell local shortcut only uses logs visibly connected to the bench.
@@ -16608,6 +16606,7 @@ func production_report(only_id: String = "") -> Array:
 			working = node != null and bool(node.call("is_working"))
 		var available: int = -1
 		var status: String = "not finished"
+		var input_wait_reason := ""
 		if complete:
 			if not enabled:
 				status = "order off"
@@ -16637,10 +16636,15 @@ func production_report(only_id: String = "") -> Array:
 				status = "waiting for worker" if supply.missing == 0 or available >= supply.missing else "waiting for input"
 				# Only a focused workshop report checks marked ground. The colony-wide
 				# HUD projection keeps its existing warehouse-only loop and cost.
-				if status == "waiting for input" and only_id == workshop and supply.carrier.is_empty() \
-						and (_visible_marked_smelter_input_available(workshop, input_item, input_count) \
-							or _visible_loose_plank_input_available(workshop, recipe)):
-					status = "waiting for worker"
+				if status == "waiting for input" and only_id == workshop and supply.carrier.is_empty():
+					if _visible_marked_smelter_input_available(workshop, input_item, input_count):
+						status = "waiting for worker"
+					else:
+						var fact := _focused_plank_input_fact(workshop, recipe, input_item, input_count)
+						if fact == "ground_available":
+							status = "waiting for worker"
+						elif fact == "off_duty_carrier":
+							input_wait_reason = fact
 		var row := {
 			"id": workshop,
 			"type": type_id,
@@ -16663,6 +16667,8 @@ func production_report(only_id: String = "") -> Array:
 			"seconds": float(colony.call("production_seconds", workshop)),
 			"fraction": float(colony.call("production_fraction", workshop)),
 		}
+		if not input_wait_reason.is_empty():
+			row["input_wait_reason"] = input_wait_reason
 		# A named single serving holds the existing claim but does not turn
 		# on the public bill. Never use its transient progress as bill progress.
 		if complete and type_id == BuildingTypesScript.TYPE_WOOD_COOKSTOVE and not enabled:
@@ -16696,13 +16702,46 @@ func _visible_marked_smelter_input_available(workshop: String, item: String, cou
 	return not _smelter_stockpile_sources(colony.call("building_interact_tile", workshop), item, count, true).is_empty()
 
 
-func _visible_loose_plank_input_available(workshop: String, recipe: String) -> bool:
+## Local input facts only: neither result is a route or dispatch verdict.
+func _focused_plank_input_fact(workshop: String, recipe: String, item: String, count: int) -> String:
 	if recipe != RecipeTypesScript.RECIPE_PLANK or scheduler == null:
-		return false
+		return ""
 	var key := "produce:%s" % workshop
 	if int(_failed_targets.get(key, 0)) >= MAX_TARGET_FAILURES or str(scheduler.call("owner_of", key)) != "":
+		return ""
+	var record: Dictionary = colony.call("get_building", workshop)
+	if record.get("type", "") != BuildingTypesScript.TYPE_WOOD_WORKSHOP or not _building_visible(record) \
+			or int(colony.call("production_remaining", workshop)) <= 0:
+		return ""
+	var finish_at: Vector2i = colony.call("building_interact_tile", workshop)
+	if tile_state(finish_at) != ExplorationScript.VISIBLE:
+		return ""
+	if not _plank_ground_source(workshop, finish_at, true).is_empty():
+		return "ground_available"
+	if not bool(colony.call("has_output_reserve", workshop)) and _paused_carrier_can_supply(item, count):
+		return "off_duty_carrier"
+	return ""
+
+
+## Reuse the production cargo choice with only the temporary pause lifted.
+func _paused_carrier_can_supply(item: String, count: int) -> bool:
+	var candidates: Array[String] = []
+	for id: String in _off_duty_workers:
+		var actor := _colonist_by_id(id)
+		if not _can_world_select(actor) or bool(actor.get("incapacitated")) \
+				or tile_state(actor.call("world_tile")) != ExplorationScript.VISIBLE:
+			continue
+		if not _accepts_ordinary_automatic_work(id, false, true) or _is_busy(id) \
+				or colony.should_seek_food(id) or _manual_claims.has(id):
+			continue
+		candidates.append(id)
+	if candidates.is_empty():
 		return false
-	return not _visible_loose_plank_source(workshop, colony.call("building_interact_tile", workshop)).is_empty()
+	# MaterialDemand indexes the first resident list it sees. Do not reuse the
+	# report's on-duty index for a different set of residents.
+	var demand := MaterialDemand.new(colony, _auto_assignments, _manual_blueprint_deliveries)
+	var supply := ProductionInput.choose_carrier(demand, work_settings, candidates, item, count, _auto_assignments)
+	return supply.missing == 0 and not supply.carrier.is_empty()
 
 
 ## The colonist currently assigned to this work leg at a building, or "".

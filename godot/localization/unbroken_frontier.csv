@@ -1037,3 +1037,4 @@ This tile is a growing zone. Mark empty ground outside it.,This tile is a growin
 1. %s → %s (if shown),1. %s → %s (if shown),1. %s → %s（若显示）,1. %s → %s（若顯示）,1. %s → %s (si affiché)
 "   %s, then tap ripe berries.","   %s, then tap ripe berries.",   「%s」，再点成熟的浆果丛。,   「%s」，再點成熟的漿果叢。,"   « %s », puis sélectionnez un buisson mûr."
 3. Select the finished stove: %s → %s,3. Select the finished stove: %s → %s,3. 点已完工的烹饪台：%s → %s,3. 點已完工的烹飪台：%s → %s,3. Fourneau terminé : %s → %s
+A resident not taking new automatic jobs is carrying the required material.,A resident not taking new automatic jobs is carrying the required material.,所需原料在暂不接新自动工作的居民手上。,所需原料在暫不接新自動工作的居民手上。,Un habitant qui n’accepte pas de nouvelles tâches automatiques porte le matériau requis.

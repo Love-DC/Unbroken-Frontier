@@ -990,6 +990,9 @@ static func inspection_lines(target: Dictionary) -> String:
 						and bool(production.get("enabled", false)) and material != ""
 						and required > 0 and stocked >= required):
 						lines.append(_t("In storage: %d × %s") % [stocked, item_name(material)])
+					if production.get("status", "") == "waiting for input" \
+							and production.get("input_wait_reason", "") == "off_duty_carrier":
+						lines.append(_t("A resident not taking new automatic jobs is carrying the required material."))
 					var loose_input := int(target.get("production_visible_loose_input", 0))
 					if str(production.get("status", "")) == "waiting for input" and loose_input > 0 and material != "":
 						lines.append(_t("Nearby on the ground: %d × %s (route not checked)") % [loose_input, item_name(material)])
