@@ -5023,7 +5023,8 @@ func _plank_reserve_action(workshop: String, tile: Vector2i) -> String:
 	return "plank_reserve_start" if bool(colony.call("can_start_plank_reserve", workshop)) else ""
 
 
-func _production_candidates(ids: Array, only_dormant: String = "", visible_sources_only := false) -> Array:
+func _production_candidates(ids: Array, only_dormant: String = "", visible_sources_only := false,
+		allow_named_farm_berries := false) -> Array:
 	var out: Array = []
 	if colony == null or scheduler == null or not colony.has_method("production_ids"):
 		return out
@@ -5127,7 +5128,8 @@ func _production_candidates(ids: Array, only_dormant: String = "", visible_sourc
 					_is_zoned_berry_recipe(workshop, input_item, input_count)
 					or _is_zoned_alternate_cooking_recipe(workshop, input_item, input_count)):
 				head = _zoned_berry_fetch_candidate(workshop, key, input_count, input_item)
-				if head.is_empty() and visible_sources_only and input_item == FoodConfigScript.FOOD_ITEM_ID:
+				if head.is_empty() and (visible_sources_only or allow_named_farm_berries) \
+						and input_item == FoodConfigScript.FOOD_ITEM_ID:
 					head = _named_farm_berry_fetch_candidate(workshop, key, input_count)
 		if head.is_empty():
 			continue
@@ -16135,7 +16137,10 @@ func preview_selected_meal_trip(building_id: String, actor_id: String, shared_bi
 	if not cargo.is_empty() and str(cargo.get("item_type_id", "")) != RecipeTypesScript.input_item(
 			str(colony.call("production_recipe_of", building_id))):
 		return {}
-	var candidates := _production_candidates([actor_id], building_id, true)
+	# A finished, registered storage building is a colony source even in
+	# fog. Ground and farm offers still enforce their own visible-cell rules.
+	var berry_recipe := str(colony.call("production_recipe_of", building_id)) == RecipeTypesScript.RECIPE_BERRY_MEAL
+	var candidates := _production_candidates([actor_id], building_id, not berry_recipe, berry_recipe)
 	if candidates.size() != 1:
 		return {}
 	var candidate: Dictionary = candidates[0]
@@ -16201,9 +16206,9 @@ func _begin_selected_meal_trip(workshop: String, id: String, shared_bill := fals
 	sample["plan"] = preview.plan
 	if not _assign_work(actor, id, sample):
 		return false
-	var visible_source := str(preview.get("storage", ""))
-	if not visible_source.is_empty():
-		_auto_assignments[id]["named_ingredient_source"] = visible_source
+	var source := str(preview.get("storage", ""))
+	if not source.is_empty():
+		_auto_assignments[id]["named_ingredient_source"] = source
 	if bool(sample.get("named_farm_berries", false)):
 		_auto_assignments[id]["named_farm_berries"] = true
 	if shared_bill:
@@ -17316,12 +17321,15 @@ func _apply_production_fetch_cycle(colonist: Node, tile: Vector2i) -> void:
 			return
 	var named_batch: Dictionary = trip.get("named_alternate_meal", {})
 	var named_source := str(trip.get("named_ingredient_source", ""))
-	if not named_source.is_empty():
+	if not named_source.is_empty() and storage != named_source:
+		_fail_work_target(colonist, (tr("No reachable berries for personal cooking") if named_batch.is_empty()
+			else tr("Personal cooking target changed. Open the menu again.")), false)
+		return
+	if not named_batch.is_empty():
 		if fog != null:
 			fog.call("refresh_visible")
-		if storage != named_source or not _named_ingredient_storage_visible(named_source):
-			_fail_work_target(colonist, (tr("No reachable berries for personal cooking") if named_batch.is_empty()
-				else tr("Personal cooking target changed. Open the menu again.")), false)
+		if not _named_ingredient_storage_visible(storage):
+			_fail_work_target(colonist, tr("Personal cooking target changed. Open the menu again."), false)
 			return
 	if not bool(colony.call("is_production_building", workshop)) \
 			or not bool(colony.call("is_complete", workshop)):

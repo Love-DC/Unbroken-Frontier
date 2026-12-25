@@ -1,9 +1,11 @@
 extends SceneTree
 
-## Controlled fog radius and supplies, actual named-cook menus and work cycles.
+## Controlled supplies, real menu input, sight from residents, and real work cycles.
+## Run again with --visible-ground-only for the independent old ground-source fixture.
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const World := preload("res://scripts/world/exploration_state.gd")
 const Buildings := preload("res://scripts/world/building_types.gd")
+const Recipes := preload("res://scripts/world/recipe_types.gd")
 const Settings := preload("res://scripts/world/work_settings.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 var game: Node
@@ -31,7 +33,7 @@ func ck(value: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_NAMED_COOK_VISIBLE_SOURCE passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 5 else 1)
+	quit(0 if passed == total and total == (5 if "--visible-ground-only" in OS.get_cmdline_user_args() else 17) else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -110,7 +112,9 @@ func click_row(i: int) -> void:
 
 func exact_window() -> bool:
 	if OS.get_name() != "Windows":
-		return DisplayServer.get_name() == "X11" and Guard.exact_home("uf-named-cook-visible-source.") != ""
+		return (DisplayServer.get_name() == "X11" or (DisplayServer.get_name() == "headless" \
+			and "--isolated-headless" in OS.get_cmdline_user_args())) \
+			and Guard.exact_home("uf-named-cook-visible-source.") != ""
 	var home := OS.get_environment("APPDATA").replace("\\", "/").trim_suffix("/")
 	var requested := OS.get_environment("UF_CI_ISOLATED_PROFILE").replace("\\", "/").trim_suffix("/")
 	var app := ProjectSettings.globalize_path("user://").replace("\\", "/").trim_suffix("/")
@@ -166,6 +170,8 @@ func wait_for_meals(entry: Vector2i, amount: int) -> bool:
 
 
 func run() -> void:
+	if DisplayServer.get_name() == "headless":
+		root.size = Vector2i(900, 600)
 	if not exact_window() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
@@ -197,110 +203,256 @@ func run() -> void:
 	if ids.size() != 2:
 		finish()
 		return
-	var id := str(ids[0])
-	var actor: Node2D = game.call("_colonist_by_id", id)
+	worker = str(ids[0])
+	other = str(ids[1])
+	actor = game.call("_colonist_by_id", worker)
+	var observer: Node2D = game.call("_colonist_by_id", other)
 	var here: Vector2i = actor.call("world_tile")
-	var colony: Object = game.call("colony_object")
-	var stove := build_fixture(here, colony, [Vector2i(2, 0), Vector2i(-2, 1),
-		Vector2i(1, -2), Vector2i(0, 2)], Buildings.TYPE_WOOD_COOKSTOVE)
-	var pantry := build_fixture(here, colony, [Vector2i(6, 0), Vector2i(-6, 1),
-		Vector2i(0, 6), Vector2i(0, -6), Vector2i(5, 4), Vector2i(-5, -4)], Buildings.TYPE_WOOD_FOOD_BIN)
-	if bool(game.call("architect_status").get("active", false)):
-		game.call("toggle_architect")
-	if stove.is_empty() or pantry.is_empty():
-		finish()
-		return
-	var stove_id := str(stove.site)
-	var pantry_id := str(pantry.site)
-	var entry: Vector2i = colony.call("building_interact_tile", stove_id)
-	var pantry_entry: Vector2i = colony.call("building_interact_tile", pantry_id)
-	var hidden_record: Dictionary = colony.call("get_building", pantry_id)
-	var stove_record: Dictionary = colony.call("get_building", stove_id)
-	var fog: Object = game.get("fog")
-	var radius := 0
-	for candidate in [6, 5, 4, 3]:
-		fog.call("set_circle_radius", candidate)
-		fog.call("refresh_visible")
-		if not bool(game.call("_building_visible", hidden_record)) \
-				and bool(game.call("_building_visible", stove_record)) \
-				and int(game.call("tile_state", entry)) == World.VISIBLE:
-			radius = candidate
-			break
-	if radius <= 0 or not bool(colony.call("add_storage", pantry_id, BERRY, 2).get("ok", false)):
-		finish()
-		return
-	for resident in ids:
+	colony = game.call("colony_object")
+	scheduler = game.get("scheduler")
+	fog = game.get("fog")
+	for id: String in [worker, other]:
 		for job in Settings.KNOWN_JOBS:
-			game.call("set_work_priority", str(resident), job, 0)
-		var node: Node2D = game.call("_colonist_by_id", str(resident))
+			game.call("set_work_priority", id, job, 0)
+		var node: Node2D = game.call("_colonist_by_id", id)
 		game.call("_release_auto", node)
 		node.call("stop")
-		game.call("debug_set_food", str(resident), 90.0)
-	if not bool(game.call("set_work_priority", id, Settings.JOB_PRODUCTION, 1)) or not await choose_actor(actor, id):
+		game.call("debug_set_food", id, 90.0)
+	game.call("set_work_priority", worker, Settings.JOB_PRODUCTION, 1)
+	var stove := build_fixture(here, colony, [Vector2i(2, 0), Vector2i(-2, 1),
+		Vector2i(1, -2), Vector2i(0, 2)], Buildings.TYPE_WOOD_COOKSTOVE)
+	var pantry := build_fixture(here, colony, [Vector2i(14, 0), Vector2i(-14, 0),
+		Vector2i(0, 14), Vector2i(0, -14), Vector2i(13, 5), Vector2i(-13, -5)],
+		Buildings.TYPE_WOOD_FOOD_BIN)
+	leave_architect()
+	if not ck(not stove.is_empty() and not pantry.is_empty(), "new isolated colony has a stove and sole pantry"):
 		finish()
 		return
-	var scheduler: Object = game.get("scheduler")
-	var cooking_key := "produce:" + stove_id
-	var unfiltered: Array = game.call("_production_candidates", [id], stove_id)
-	var rows := await open_site(stove.tile)
-	if not ck(row_index(rows, ACTION) < 0 and not bool(game.call("_building_visible", hidden_record))
-		and int(colony.call("storage_total", pantry_id, BERRY)) == 2
-		and str(scheduler.call("owner_of", cooking_key)).is_empty()
-		and unfiltered.size() == 1 and unfiltered[0].get("storage", "") == pantry_id,
-		"the sole stocked but hidden pantry does not enable a named order; the separate auto candidate policy still sees it"):
+	stove_id = str(stove.site)
+	stove_tile = stove.tile
+	entry = colony.call("building_interact_tile", stove_id)
+	pantry_id = str(pantry.site)
+	pantry_entry = colony.call("building_interact_tile", pantry_id)
+	var recipe := str(colony.call("production_recipe_of", stove_id))
+	need = Recipes.input_count(recipe)
+	var output := Recipes.output_count(recipe)
+	var observer_home := observer.global_position
+	observer.global_position = World.tile_center_world(pantry_entry)
+	fog.call("refresh_visible")
+	var observed := int(game.call("tile_state", pantry_entry)) == World.VISIBLE \
+		and bool(game.call("_building_visible", colony.call("get_building", pantry_id)))
+	observer.global_position = observer_home
+	fog.call("refresh_visible")
+	if not ck(observed and pantry_in_fog() and int(game.call("tile_state", entry)) == World.VISIBLE \
+		and need > 0 and Recipes.input_item(recipe) == BERRY and Recipes.output_item(recipe) == MEAL \
+		and output == 1 and await choose_actor(actor, worker), "resident sight puts the known pantry and entrance in fog, not the stove"):
+		finish()
+		return
+	if "--visible-ground-only" in OS.get_cmdline_user_args():
+		await visible_ground_case(here, output)
+		finish()
+		return
+	if not ck(stock(pantry_id) == 0 and row_index(await open_site(stove_tile), ACTION) < 0 \
+		and idle(worker), "empty pantry does not enable a named order"):
 		finish()
 		return
 	hud.call("close_context_menu")
-	var source := here
-	for offset in [Vector2i(-2, 0), Vector2i(2, 0), Vector2i(0, 2), Vector2i(0, -2), Vector2i(1, -1)]:
-		var trial: Vector2i = here + offset
-		if not bool(game.call("_stockpile_ground", trial)) or bool(game.call("has_ground_items", trial)):
-			continue
-		if not bool(game.call("_plan_direct", trial, here, 1024).get("ok", false)) \
-				or not bool(game.call("_plan_direct", trial, entry, 1024).get("ok", false)):
-			continue
-		source = trial
-		break
-	if source == here or not bool(game.call("_add_ground_items", source, BERRY, 1).get("ok", false)) \
-			or int(game.call("mark_stockpile_rect", source, source, false)) != 1:
-		finish()
-		return
-	rows = await open_site(stove.tile)
-	var row := row_index(rows, ACTION)
-	var first_plan: Dictionary = game.call("preview_selected_meal_trip", stove_id, id)
-	if row < 0:
-		finish()
-		return
-	await click_row(row)
-	var ground_key: String = game.call("_ground_pickup_key", source)
-	if not ck(first_plan.get("tile") == source and str(first_plan.get("storage", "")).is_empty() \
-		and str(scheduler.call("owner_of", ground_key)) == id and str(scheduler.call("owner_of", cooking_key)) == id
-		and int(game.call("ground_item_count", source, BERRY)) == 1 and int(colony.call("storage_total", pantry_id, BERRY)) == 2,
-		"real native cooking command chooses only the visible ground store and reserves it before moving stock"):
-		finish()
-		return
-	var first_output := await wait_for_meals(entry, 1)
-	if not ck(first_output and int(game.call("ground_item_count", source, BERRY)) == 0
-		and int(colony.call("storage_total", pantry_id, BERRY)) == 2,
-		"actually produces one meal from the visible ground berries, not from the pantry in fog"):
-		finish()
-		return
-	fog.call("set_circle_radius", 12)
+	observer.global_position = World.tile_center_world(pantry_entry)
 	fog.call("refresh_visible")
-	rows = await open_site(stove.tile)
-	row = row_index(rows, ACTION)
-	var second_plan: Dictionary = game.call("preview_selected_meal_trip", stove_id, id)
-	if not ck(row >= 0 and bool(game.call("_building_visible", hidden_record))
-		and int(game.call("tile_state", pantry_entry)) == World.VISIBLE
-		and second_plan.get("storage", "") == pantry_id and second_plan.get("tile") == pantry_entry,
-		"revealing both the pantry and its actual entrance makes that exact stock a legal named source"):
+	var hidden_ground := ground_near(pantry_entry, [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN])
+	var ground_added := hidden_ground != pantry_entry and add_marked_ground(hidden_ground)
+	observer.global_position = observer_home
+	fog.call("refresh_visible")
+	var hidden_plan: Dictionary = game.call("preview_selected_meal_trip", stove_id, worker)
+	ck(ground_added and int(game.call("tile_state", hidden_ground)) == World.EXPLORED \
+		and row_index(await open_site(stove_tile), ACTION) < 0 and hidden_plan.is_empty() \
+		and int(game.call("ground_item_count", hidden_ground, BERRY)) == need and idle(worker),
+		"even marked outdoor berries are not a legal sole source after loss of sight")
+	hud.call("close_context_menu")
+	# Only keep the hidden test stack during the negative case.
+	game.call("debug_remove_ground_items", hidden_ground, BERRY, need)
+	work_settings_unmark(hidden_ground)
+	if not ck(bool(colony.call("add_storage", pantry_id, BERRY, need).get("ok", false)) \
+		and bool(game.call("command_set_production", stove_id, true, 1).get("ok", false)), "queue one automatic batch with only the hidden pantry stocked"):
 		finish()
 		return
-	await click_row(row)
-	var trip: Dictionary = (game.get("_auto_assignments") as Dictionary).get(id, {})
-	var correct := str(trip.get("named_ingredient_source", "")) == pantry_id
-	var second_output := await wait_for_meals(entry, 2)
-	ck(correct and second_output and int(colony.call("storage_total", pantry_id, BERRY)) == 1
-		and int(game.call("ground_item_count", source, BERRY)) == 0,
-		"the second named trip takes exactly one berry from the same newly visible pantry and actually makes another meal")
+	var candidates: Array = game.call("_production_candidates", [worker])
+	ck(pantry_in_fog() and candidates.size() == 1 and candidates[0].get("storage") == pantry_id, "automatic candidate uses the registered pantry in fog")
+	var auto_output := await wait_for_meals(entry, output)
+	ck(auto_output and stock(pantry_id) == 0 and int(colony.call("production_remaining", stove_id)) == 0 \
+		and idle(worker), "automatic dispatch still cooks exactly one batch from that pantry")
+	# Put the now idle worker back at the same approach, using normal sight from both residents.
+	actor.global_position = World.tile_center_world(here)
+	fog.call("refresh_visible")
+	colony.call("add_storage", pantry_id, BERRY, need)
+	var first_row := row_index(await open_site(stove_tile), ACTION)
+	var plan: Dictionary = game.call("preview_selected_meal_trip", stove_id, worker)
+	var offered := ck(first_row >= 0 and pantry_in_fog() and plan.get("storage") == pantry_id \
+		and plan.get("tile") == pantry_entry and idle(worker), "known hidden pantry alone enables the named order without reserving during preview")
+	if not offered:
+		finish()
+		return
+	await click_row(first_row)
+	ck(bound_pickup(worker) and stock(pantry_id) == need and int(game.call("_free_stock", pantry_id, BERRY)) == 0,
+		"real menu issues an exact reservation without moving any stock")
+	var second_stove := build_fixture(here, colony, [Vector2i(-3, 1), Vector2i(1, 3),
+		Vector2i(0, -3), Vector2i(3, -1)], Buildings.TYPE_WOOD_COOKSTOVE)
+	leave_architect()
+	var other_selected := await choose_actor(observer, other)
+	var competing: Array = [] if second_stove.is_empty() else await open_site(second_stove.tile)
+	var other_plan: Dictionary = {} if second_stove.is_empty() else game.call(
+		"preview_selected_meal_trip", str(second_stove.site), other)
+	ck(other_selected and not second_stove.is_empty() and not competing.is_empty() \
+		and row_index(competing, ACTION) < 0 and other_plan.is_empty() and not trip(other).has("reserved") \
+		and bound_pickup(worker), "a second worker at another stove cannot claim the last reserved batch")
+	hud.call("close_context_menu")
+	game.call("set_simulation_paused", false)
+	var picked_up := false
+	var carrying_after_sight_lost := false
+	for frame in 1700:
+		var cargo: Dictionary = colony.call("cargo_of", worker)
+		if cargo.get("item_type_id", "") == BERRY and int(cargo.get("count", 0)) == need:
+			picked_up = picked_up or stock(pantry_id) == 0 and int(trip(worker).get("reserved", -1)) == 0
+			carrying_after_sight_lost = carrying_after_sight_lost or pantry_in_fog()
+		if meals_near(entry) >= 2 * output:
+			break
+		await process_frame
+	game.call("set_simulation_paused", true)
+	ck(picked_up and carrying_after_sight_lost, "resident collects the reserved batch and carries it back out of pantry sight")
+	ck(meals_near(entry) == 2 * output and stock(pantry_id) == 0 and idle(worker),
+		"named cooking consumes one recipe batch, produces one meal, and leaves no claim or cargo")
+	actor.global_position = World.tile_center_world(here)
+	fog.call("refresh_visible")
+	var selected := await choose_actor(actor, worker)
+	colony.call("add_storage", pantry_id, BERRY, need)
+	var stale_row := row_index(await open_site(stove_tile), ACTION)
+	var drained: Dictionary = colony.call("remove_storage", pantry_id, BERRY, need)
+	if stale_row >= 0:
+		await click_row(stale_row)
+	ck(selected and stale_row >= 0 and drained.get("ok", false) and stock(pantry_id) == 0 \
+		and idle(worker), "menu commit rechecks stock lost after showing the option")
+	hud.call("close_context_menu")
+	colony.call("add_storage", pantry_id, BERRY, need)
+	var removed_row := row_index(await open_site(stove_tile), ACTION)
+	if removed_row >= 0:
+		await click_row(removed_row)
+	var was_bound := bound_pickup(worker)
+	var old_pantry := pantry_id
+	ck(was_bound and not bool(game.call("demolish_building", old_pantry)) and bound_pickup(worker),
+		"ordinary demolition still refuses to erase a stocked pantry")
+	var emptied: Dictionary = colony.call("remove_storage", old_pantry, BERRY, need)
+	var removed := bool(game.call("demolish_building", old_pantry))
+	ck(was_bound and int(emptied.get("removed", 0)) == need and removed \
+		and not bool(colony.call("is_storage_building", old_pantry)),
+		"demolish the exact pantry after assigning the resident but before collection")
+	observer.global_position = World.tile_center_world(pantry_entry)
+	fog.call("refresh_visible")
+	var replacement := build_fixture(pantry.tile, colony, [Vector2i.ZERO], Buildings.TYPE_WOOD_FOOD_BIN)
+	leave_architect()
+	observer.global_position = observer_home
+	fog.call("refresh_visible")
+	var new_pantry := str(replacement.get("site", ""))
+	var restocked: Dictionary = colony.call("add_storage", new_pantry, BERRY, need)
+	ck(not new_pantry.is_empty() and new_pantry != old_pantry and restocked.get("ok", false) \
+		and colony.call("building_interact_tile", new_pantry) == pantry_entry,
+		"the replacement occupies the same cell but has its own stocked identity")
+	game.call("set_simulation_paused", false)
+	for frame in 1200:
+		if owner(cook_key()).is_empty() and not bool(actor.get("has_move_target")):
+			break
+		await process_frame
+	game.call("set_simulation_paused", true)
+	ck(idle(worker) and stock(new_pantry) == need and meals_near(entry) == 2 * output,
+		"obsolete trip does not withdraw from replacement, cook, or leave a reservation")
 	finish()
+
+
+var colony: Object
+var scheduler: Object
+var fog: Object
+var actor: Node2D
+var worker: String
+var other: String
+var stove_id: String
+var pantry_id: String
+var stove_tile: Vector2i
+var pantry_entry: Vector2i
+var entry: Vector2i
+var need: int
+
+
+func visible_ground_case(here: Vector2i, output: int) -> void:
+	var visible_ground := ground_near(here, [Vector2i(-2, 0), Vector2i(2, 0), Vector2i(0, 2),
+		Vector2i(0, -2), Vector2i(1, -1)])
+	if not ck(visible_ground != here and add_marked_ground(visible_ground), "seed visible marked berries with an empty pantry"):
+		return
+	var rows := await open_site(stove_tile)
+	var ground_key: String = game.call("_ground_pickup_key", visible_ground)
+	var ground_plan: Dictionary = game.call("preview_selected_meal_trip", stove_id, worker)
+	var row := row_index(rows, ACTION)
+	if row >= 0:
+		await click_row(row)
+	ck(row >= 0 and ground_plan.get("tile") == visible_ground and owner(ground_key) == worker \
+		and owner(cook_key()) == worker and stock(pantry_id) == 0, "visible marked ground remains a legal real menu order")
+	var ground_output := await wait_for_meals(entry, output)
+	ck(ground_output and int(game.call("ground_item_count", visible_ground, BERRY)) == 0 \
+		and owner(ground_key).is_empty() and idle(worker), "visible ground berries yield exactly one meal and release both claims")
+	game.call("mark_stockpile_rect", visible_ground, visible_ground, true)
+
+
+func leave_architect() -> void:
+	if bool(game.call("architect_status").get("active", false)):
+		game.call("toggle_architect")
+
+
+func pantry_in_fog() -> bool:
+	return not bool(game.call("_building_visible", colony.call("get_building", pantry_id))) \
+		and int(game.call("tile_state", pantry_entry)) == World.EXPLORED
+
+
+func cook_key() -> String:
+	return "produce:" + stove_id
+
+
+func owner(claim: String) -> String:
+	return str(scheduler.call("owner_of", claim))
+
+
+func trip(id: String) -> Dictionary:
+	return (game.get("_auto_assignments") as Dictionary).get(id, {})
+
+
+func stock(id: String) -> int:
+	return int(colony.call("storage_total", id, BERRY))
+
+
+func idle(id: String) -> bool:
+	return owner(cook_key()).is_empty() and trip(id).is_empty() \
+		and (colony.call("cargo_of", id) as Dictionary).is_empty()
+
+
+func bound_pickup(id: String) -> bool:
+	var assignment := trip(id)
+	return owner(cook_key()) == id and assignment.get("storage") == pantry_id \
+		and assignment.get("tile") == pantry_entry and assignment.get("item") == BERRY \
+		and int(assignment.get("reserved", 0)) == need \
+		and (colony.call("cargo_of", id) as Dictionary).is_empty()
+
+
+func ground_near(origin: Vector2i, offsets: Array) -> Vector2i:
+	for offset in offsets:
+		var tile := origin + Vector2i(offset)
+		if bool(game.call("_stockpile_ground", tile)) and not bool(game.call("has_ground_items", tile)) \
+			and bool(game.call("_plan_direct", tile, entry, 1024).get("ok", false)):
+			return tile
+	return origin
+
+
+func add_marked_ground(tile: Vector2i) -> bool:
+	return bool(game.call("_add_ground_items", tile, BERRY, need).get("ok", false)) \
+		and int(game.call("mark_stockpile_rect", tile, tile, false)) == 1
+
+
+func work_settings_unmark(tile: Vector2i) -> void:
+	var settings: Object = game.get("work_settings")
+	settings.stockpile_tiles.erase(tile)
