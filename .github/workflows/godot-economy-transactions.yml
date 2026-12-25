@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/godot-economy-transactions.yml"
       - "godot/scripts/dev/test_cross_workshop_last_batch.gd"
+      - "godot/scripts/dev/test_production_output_refusal_cold.gd"
 
 permissions:
   contents: read
@@ -13,7 +14,7 @@ permissions:
 jobs:
   cross-workshop:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 15
     env:
       EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
@@ -46,3 +47,19 @@ jobs:
             if grep -E '^(SCRIPT ERROR:|ERROR:|\[FAIL\])' "$log"; then exit 1; fi
           }
           run_probe dev/test_cross_workshop_last_batch 'UF_CROSS_WORKSHOP passed=9 total=9'
+
+      - name: Output refusal, same-input save, and formal cold retry
+        shell: bash
+        run: |
+          set -euo pipefail
+          profile="$(mktemp -d /tmp/uf-fresh-plank.XXXXXXXX)"
+          export HOME="$profile" XDG_DATA_HOME="$profile" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache"
+          for phase in prepare verify; do
+            log="$RUNNER_TEMP/output-refusal-cold-$phase.log"
+            expected=15
+            if [ "$phase" = verify ]; then expected=13; fi
+            timeout 3m godot --headless --path godot \
+              --script res://scripts/dev/test_production_output_refusal_cold.gd -- "--$phase-pending" 2>&1 | tee "$log"
+            test "$(grep -Fxc "UF_FRESH_PLANK phase=$phase passed=$expected total=$expected failed=0" "$log")" = 1
+            if grep -E '^(SCRIPT ERROR:|ERROR:|\[UF_FRESH_PLANK_FAILED\])' "$log"; then exit 1; fi
+          done
