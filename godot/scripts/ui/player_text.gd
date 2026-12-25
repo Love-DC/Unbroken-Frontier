@@ -86,7 +86,7 @@ const GUIDE_STEPS: Array = [
 	{"id": "move", "action": "move", "title": "Look around and move",
 		"detail": "WASD / arrow keys pan, the wheel zooms. Right click open ground to move the selected colonist."},
 	{"id": "mine", "action": "mine", "title": "Mine visible ore",
-		"detail": "Start with food and wood: right-click ripe berries to mark harvest and mature trees to chop. Mine visible ore or skip this step."},
+		"detail": "Right-click ripe berries or a mature tree to open its menu. Choose Mark for harvest or assign chopping. Mine visible ore or skip this step."},
 	{"id": "priority", "action": "priority", "title": "Set work priorities",
 		"detail": "0-4 sets mining priority, Shift+0-4 research. H and C toggle hauling and construction for the selected colonist."},
 	{"id": "blueprint", "action": "blueprint", "title": "Place a blueprint",
