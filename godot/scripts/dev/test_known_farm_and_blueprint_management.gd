@@ -44,7 +44,7 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		await exercise()
 		var n := (_report.checks as Dictionary).size()
 		print("UF_KNOWN_MANAGEMENT passed=%d total=%d" % [_passed_count(), n])
-		get_tree().quit(0 if n == 23 and _all_checks_ok() else 1)
+		get_tree().quit(0 if n == 24 and _all_checks_ok() else 1)
 
 	func set_sight(hidden: bool) -> void:
 		for index in origins.size():
@@ -373,3 +373,39 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		_check("cold slot read persists the nonresident ground write without duplication",
 			saved and loaded.get("ok", false) and remote_baseline.size() == 1 and remote_reloaded.size() == 1
 			and remote_reloaded[0] == remote_baseline[0] + 1)
+
+		# Exercise the same context command after genuinely unloading a supplied
+		# blueprint's chunk. Keeping the camera off-site prevents a repaint.
+		await set_sight(false)
+		var anchor: Vector2i = site_tiles[1]
+		var offscreen_site := blueprint(anchor)
+		var offscreen_delivery: Dictionary = ledger.call("deliver_material", offscreen_site, LOG, 1)
+		var anchor_count := int(_controller.call("ground_item_count", anchor, LOG))
+		var coords := preload("res://scripts/world/chunk_coords.gd")
+		var chunk: Vector2i = coords.world_to_chunk(anchor)
+		var away := anchor + Vector2i(224, 0)
+		for index in origins.size():
+			_controller.call("debug_move_colonist_keep_work", index,
+				ExplorationScript.tile_center_world(away + Vector2i(index, 0)))
+		_focus(away)
+		_controller.get("fog").call("refresh_visible")
+		for _frame in 600:
+			if not streamer.call("has_active_chunk_at", anchor) and streamer.call("is_chunk_cached", chunk):
+				break
+			await _wait_frames(1)
+		var unloaded := not bool(streamer.call("has_active_chunk_at", anchor)) \
+			and bool(streamer.call("is_chunk_cached", chunk))
+		var known := _controller.call("tile_state", anchor) == ExplorationScript.EXPLORED
+		var menu: Dictionary = _controller.call("_offer_context_actions",
+			{"kind": "building", "id": offscreen_site, "tile": anchor, "visible": false, "managed_blueprint": true})
+		var canceled_offscreen: Dictionary = _controller.call("execute_context_action", "demolish")
+		var offscreen_count: Array[int] = []
+		streamer.call("edit_ground_cell", anchor,
+			func(data: Object, local: Vector2i) -> bool:
+				offscreen_count.append(int(data.call("get_ground_item_count", local, LOG)))
+				return false, true)
+		_check("supplied blueprint cancels through context after actual chunk eviction from the active set",
+			unloaded and known and anchor_count >= 0 and offscreen_delivery.get("accepted", 0) == 1
+			and index_of(menu.get("actions", []), "demolish") >= 0 and canceled_offscreen.get("ok", false)
+			and not ledger.call("has_building", offscreen_site) and not streamer.call("has_active_chunk_at", anchor)
+			and offscreen_count == [anchor_count + 1])

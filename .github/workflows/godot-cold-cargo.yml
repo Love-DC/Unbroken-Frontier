@@ -1,0 +1,54 @@
+name: In-transit cargo cold checkpoint
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/godot-cold-cargo.yml"
+      - "godot/scripts/dev/test_in_transit_cargo_cold.gd"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cargo-save-and-cold-load:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          submodules: recursive
+      - name: Install pinned Godot and import
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          echo "source=$(git rev-parse HEAD) tree=$(git rev-parse 'HEAD^{tree}')"
+          curl -fL --retry 3 \
+            "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" \
+            -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-engine"
+          sudo install "$RUNNER_TEMP/godot-engine/Godot_v4.7.2-stable_linux.x86_64" /usr/local/bin/godot
+          godot --headless --version | grep -E '^4\.7\.2\.stable\.'
+          timeout 4m godot --headless --editor --path godot --import --quit
+      - name: Save carried cargo and cold-load in a separate process
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XDG_DATA_HOME="$(mktemp -d /tmp/uf-meal-reserve-cargocold.XXXXXXXX)"
+          export HOME="$XDG_DATA_HOME" XDG_CONFIG_HOME="$XDG_DATA_HOME/config" XDG_CACHE_HOME="$XDG_DATA_HOME/cache"
+          run_probe() {
+            local phase="$1" total="$2"
+            shift 2
+            local log="$RUNNER_TEMP/cold-cargo-$phase.log"
+            timeout 3m godot --headless --path godot \
+              --script res://scripts/dev/test_in_transit_cargo_cold.gd "$@" 2>&1 | tee "$log"
+            test "$(grep -Fxc "UF_MEAL_RESERVE phase=$phase passed=$total total=$total" "$log")" -eq 1
+            if grep -E '^(SCRIPT ERROR:|ERROR:)' "$log"; then exit 1; fi
+          }
+          run_probe play 7
+          run_probe cold 4 -- --meal-reserve-cold
