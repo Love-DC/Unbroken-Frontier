@@ -279,6 +279,22 @@ func _run_wording_checks() -> void:
 			"dining": true}) == "Going to eat at table"
 		and PlayerTextScript.job_label({"job": "eat", "state": "working",
 			"dining": true}) == "Eating at table", "same dining target, two stages")
+	_check("dining_names_the_known_food",
+		PlayerTextScript.job_label({"job": "eat", "state": "moving to work",
+			"dining": true, "food_item": "food.meal"}) == "Going to eat at table: %s" % PlayerTextScript.item_name("food.meal")
+		and PlayerTextScript.job_label({"job": "eat", "state": "working",
+			"dining": true, "food_item": "food.berry"}) == "Eating at table: %s" % PlayerTextScript.item_name("food.berry"),
+		"the current food is named without dropping the table or travel state")
+	_check("dining_unknown_food_uses_generic_status",
+		PlayerTextScript.job_label({"job": "eat", "state": "working",
+			"dining": true, "food_item": "unregistered.food"}) == "Eating at table",
+		"an unregistered id is never shown")
+	TranslationServer.set_locale("zh_CN")
+	_check("dining_known_food_has_localized_status",
+		PlayerTextScript.job_label({"job": "eat", "state": "working",
+			"dining": true, "food_item": "food.berry"}) == "正在餐桌用餐：%s" % PlayerTextScript.item_name("food.berry"),
+		"the inspected food and table status are localized")
+	TranslationServer.set_locale("en")
 	_check("stationary_meal_and_berries_keep_eating_label",
 		PlayerTextScript.job_label({"job": "eat", "state": "working",
 			"food_item": "food.meal"}) == "Eating meal"
