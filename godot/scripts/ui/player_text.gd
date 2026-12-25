@@ -335,9 +335,17 @@ static func colonist_detail(row: Dictionary) -> String:
 	# diagnostic (for example, "construction disabled") while the manual order
 	# is active, otherwise stale work state leaks into the current order.
 	if state != "manual moving" and not manual_job:
-		var reason: String = reason_label(str(row.get("reason", "")))
-		if reason != "":
-			parts.append(reason)
+		const RANKING_LIMIT := "ranking incomplete: path call budget exhausted"
+		var raw_reason := str(row.get("reason", ""))
+		var ranking_limited := raw_reason == RANKING_LIMIT or str(row.get("ranking", "")) == RANKING_LIMIT
+		if ranking_limited and state == "idle" and not bool(row.get("resting", false)) \
+				and not bool(row.get("seeking_food", false)) and str(row.get("combat", "")).is_empty() \
+				and raw_reason in ["", RANKING_LIMIT, "no work available"]:
+			parts.append(_t("Not all work routes were checked."))
+		elif raw_reason != RANKING_LIMIT:
+			var reason := reason_label(raw_reason)
+			if not reason.is_empty():
+				parts.append(reason)
 	if state == "manual moving":
 		var manual_label: String = reason_label("manual move")
 		if not parts.has(manual_label):

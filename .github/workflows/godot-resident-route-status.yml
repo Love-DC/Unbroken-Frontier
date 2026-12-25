@@ -1,0 +1,55 @@
+name: Godot Resident Work Route Status
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/godot-resident-route-status.yml"
+      - "godot/scripts/dev/test_resident_work_route_status.gd"
+      - "godot/scripts/ui/player_text.gd"
+      - "godot/localization/unbroken_frontier.csv"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  resident-route-status:
+    name: Exact-head resident route status and locale
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Checkout exact source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          submodules: recursive
+
+      - name: Install Godot 4.7.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 \
+            "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" \
+            -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+
+      - name: Verify source, import and run the text fixture
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          actual=$(git rev-parse HEAD)
+          test "$actual" = "$EXPECTED_SHA"
+          echo "Verified source SHA: $actual"
+          godot="$RUNNER_TEMP/godot/Godot_v4.7.2-stable_linux.x86_64"
+          "$godot" --version
+          export XDG_DATA_HOME="$RUNNER_TEMP/uf-resident-route-status"
+          mkdir -p "$XDG_DATA_HOME"
+          "$godot" --headless --editor --path godot --import --quit
+          "$godot" --headless --path godot --script res://scripts/dev/test_resident_work_route_status.gd \
+            2>&1 | tee "$RUNNER_TEMP/uf-resident-route-status.log"
+          grep -Fx "UF_RESIDENT_ROUTES 13/13" "$RUNNER_TEMP/uf-resident-route-status.log"
+          ! grep -E "^SCRIPT ERROR:|^ERROR:" "$RUNNER_TEMP/uf-resident-route-status.log"
