@@ -3057,26 +3057,29 @@ func _dispatch_food() -> void:
 		var colonist: Object = _colonist_by_id(colonist_id)
 		if colonist == null or not is_instance_valid(colonist):
 			continue
+		if _combat_orders.has(colonist_id) or not bool(colony.call("should_seek_food", colonist_id)):
+			continue
 		if bool(colonist.get("has_move_target")) or bool(colonist.get("has_work_target")):
-			continue
-		if _combat_orders.has(colonist_id):
-			continue
-		if not bool(colony.call("should_seek_food", colonist_id)):
+			# At starvation, replace ordinary manual work only when the existing
+			# carried-food order can start. A failed bid must leave the old order.
+			if float(colony.call("food_value", colonist_id)) <= 0.0 \
+					and _manual_command_active(colonist) \
+					and str(colonist.get("work_kind")) not in ["eat", "emergency_forage", "attack"]:
+				var urgent := _carried_food_sample(colonist, colonist_id)
+				if not urgent.is_empty() and _assign_food(colonist, colonist_id, urgent):
+					_release_manual(colonist_id)
+					_clear_walk_waypoints(colonist_id, false)
+					_food_ground_after.erase(colonist_id)
 			continue
 		# Preference only ranks already-reachable food in the existing search
 		# budget. At starvation (empty food bar), ordinary survival comes first.
 		var prefer_cooked: bool = work_settings != null and work_settings.cooked_meal_preferences.has(colonist_id) \
 			and float(colony.call("food_value", colonist_id)) > 0.0
 		# Food already in the durable cargo ledger survives interruption or reload.
-		var carried: Dictionary = colony.call("cargo_of", colonist_id)
-		var carried_item: String = str(carried.get("item_type_id", ""))
+		var held := _carried_food_sample(colonist, colonist_id)
 		var held_fallback: Dictionary = {}
-		if FoodConfigScript.restore_for(carried_item) > 0.0 and int(carried.get("count", 0)) > 0:
-			var here: Vector2i = colonist.call("world_tile")
-			var meal_plan: Dictionary = _plan_direct(here, here, FoodConfigScript.FOOD_PATH_BUDGET)
-			var held := {"key": "eat:carried:" + colonist_id, "tile": here, "plan": meal_plan,
-				"food_item": carried_item, "carried": true}
-			if prefer_cooked and carried_item != FoodConfigScript.MEAL_ITEM_ID:
+		if not held.is_empty():
+			if prefer_cooked and held.food_item != FoodConfigScript.MEAL_ITEM_ID:
 				held_fallback = held
 			elif _assign_food(colonist, colonist_id, held):
 				_food_ground_after.erase(colonist_id)
@@ -3128,6 +3131,18 @@ func _dispatch_food() -> void:
 			# A resting colonist keeps resting and keeps showing this reason.
 			_note(colonist_id, "no reachable known food" if work_settings.emergency_foraging
 				else "no reachable known food: emergency foraging off")
+
+
+func _carried_food_sample(actor: Object, id: String) -> Dictionary:
+	var cargo: Dictionary = colony.call("cargo_of", id)
+	var item := str(cargo.get("item_type_id", ""))
+	var identity := str(colony.call("cargo_id_of", id))
+	if FoodConfigScript.restore_for(item) <= 0.0 or int(cargo.get("count", 0)) <= 0 or identity.is_empty():
+		return {}
+	var here: Vector2i = actor.call("world_tile")
+	var plan: Dictionary = _plan_direct(here, here, FoodConfigScript.FOOD_PATH_BUDGET)
+	return {"key": "eat:carried:" + id, "tile": here, "plan": plan,
+		"food_item": item, "carried": true, "cargo_identity": identity}
 
 
 ## A standing preference for the next automatic food search, not a new meal
