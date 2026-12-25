@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
+const Generator := preload("res://scripts/world/chunk_generator.gd")
 const World := preload("res://scripts/world/exploration_state.gd")
 const Buildings := preload("res://scripts/world/building_types.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
@@ -10,6 +11,13 @@ var game: Node
 var hud: Node
 var passed := 0
 var total := 0
+
+class TemporarilyMissingEdge extends RefCounted:
+	var unavailable: Vector2i
+
+	func terrain_id_at(tile: Vector2i) -> int:
+		return -1 if tile == unavailable else Generator.TERRAIN_GRASS
+
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -271,6 +279,52 @@ func run() -> void:
 	var scout_goal: Vector2i = person.get("path_goal_tile")
 	check(person.get("has_move_target") and scout_goal != next.tile and scout_goal != fog.tile
 		and game.call("tile_state", scout_goal) == World.VISIBLE, "scout advances to a visible edge, not into hidden terrain")
+	await right(fog.at)
+	var before_hidden_change: Array = person.get("path_tiles").duplicate()
+	check(person.get("has_move_target") and person.get("path_goal_tile") == fog.tile
+		and scout_goal != fog.tile and not before_hidden_change.is_empty(),
+		"desktop black ground directly replaces scout with exact destination")
+	var service: Object = game.call("walkability_service")
+	service.call("set_dynamic_blocked", fog.tile, true)
+	await right(fog.at)
+	check(game.call("tile_state", fog.tile) == World.UNEXPLORED
+		and person.get("path_goal_tile") == fog.tile and person.get("path_tiles") == before_hidden_change,
+		"hidden blocked destination cannot change route or command acceptance before observation")
+	service.call("set_dynamic_blocked", fog.tile, false)
+	if not check(before_hidden_change.size() > 2, "probe has a real next edge to obstruct"):
+		finish(total)
+		return
+	var occupied: Vector2i = before_hidden_change[1]
+	var started_at: Vector2i = person.call("world_tile")
+	var pending := TemporarilyMissingEdge.new()
+	pending.unavailable = occupied
+	service.call("set_terrain_provider", pending)
+	var before_pending_toast: String = game.call("toast_text")
+	game.call("debug_step_colonists", 0.001)
+	check(person.call("world_tile") == started_at and person.get("has_move_target")
+		and person.get("path_goal_tile") == fog.tile and person.get("path_tiles") == before_hidden_change
+		and game.call("toast_text") == before_pending_toast,
+		"unavailable next edge waits at the same tile without clearing order or claiming no route")
+	service.call("set_terrain_provider", null)
+	service.call("set_dynamic_blocked", occupied, true)
+	game.call("debug_step_colonists", 0.001)
+	check(person.call("world_tile") == started_at and int(person.get("path_replans")) == 1
+		and person.get("path_goal_tile") == fog.tile and not person.get("path_tiles").has(occupied),
+		"blocked next edge replans toward the same black goal without crossing the obstacle")
+	service.call("set_dynamic_blocked", occupied, false)
+	var neighbours: Array[Vector2i] = []
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			if dx != 0 or dy != 0:
+				neighbours.append(started_at + Vector2i(dx, dy))
+	for cell in neighbours:
+		service.call("set_dynamic_blocked", cell, true)
+	game.call("debug_step_colonists", 0.001)
+	check(not person.get("has_move_target") and person.call("world_tile") == started_at
+		and game.call("toast_text") == tr("Movement blocked. Issue a new move order."),
+		"completely blocked routes stop safely with location-free feedback")
+	for cell in neighbours:
+		service.call("set_dynamic_blocked", cell, false)
 	var plant := await probe("plant", person)
 	if not check(not plant.is_empty() and await tap_and_submit(plant.at, "move_to_tile")
 			and person.get("has_move_target") and person.get("path_goal_tile") == plant.tile,
