@@ -2484,6 +2484,10 @@ func mark_farm_rect(a: Vector2i, b: Vector2i, erase: bool) -> int:
 				continue
 			work_settings.farm_marks.erase(tile)
 			work_settings.paused_farm_tiles.erase(tile)
+			if _context_target.get("tile") == tile:
+				# A same-cell redesignation is not the field named by an old row.
+				_context_target.erase("offered_farm_pause_tile")
+				_context_target.erase("offered_farm_pause_harvest_tile")
 			changed += 1
 			var owner: String = scheduler.owner_of(_sow_key(tile))
 			if owner != "" and not _stop_named_seed_trip_for_removed_square(owner, tile):
@@ -2641,7 +2645,14 @@ func _cancel_automatic_sow(id: String, key: String) -> void:
 
 func _farm_pause_available(tile: Vector2i) -> bool:
 	return not _load_failed and work_settings != null and scheduler != null \
-		and tile_state(tile) == ExplorationScript.VISIBLE and work_settings.farm_marks.has(tile)
+		and not _outside_world(tile) and tile_state(tile) != ExplorationScript.UNEXPLORED \
+		and work_settings.farm_marks.has(tile)
+
+
+func _known_farm_policy(tile: Vector2i) -> Dictionary:
+	return {"kind": "tile", "tile": tile, "visible": false, "managed_farm": true,
+		"actor_id": selected_colonist_id(), "sow_paused": work_settings.farm_pause_active(tile, WorkSettings.FARM_PAUSE_SOW),
+		"harvest_paused": work_settings.farm_pause_active(tile, WorkSettings.FARM_PAUSE_HARVEST)}
 
 
 func _execute_farm_pause_tile(harvesting: bool = false) -> Dictionary:
@@ -7383,6 +7394,11 @@ func inspect_target() -> Dictionary:
 		"actor_id": selected_colonist_id(),
 		"world_pos": spec.get("world_pos", ExplorationScript.tile_center_world(tile)),
 	}
+	if not visible_now and kind in ["tile", "plant", "item"] and _farm_pause_available(tile):
+		var field := _known_farm_policy(tile)
+		if work_settings.berry_marks.has(tile):
+			field["hidden_harvest_mark"] = true
+		return field
 	# The order is player-authored; keep it inspectable through fog without
 	# querying live plants, maturity, biomass, or a resource at this tile.
 	if (not visible_now and kind in ["tile", "plant"] and work_settings != null
@@ -7428,6 +7444,9 @@ func inspect_target() -> Dictionary:
 			if record.is_empty():
 				return {}
 			if not visible_now or not _building_visible(record):
+				var dispatch := _blueprint_auto_dispatch_offer(target)
+				if not dispatch.is_empty():
+					return _known_blueprint_policy(id, tile, dispatch)
 				if not _managed_workshop(id, tile):
 					return {}
 				# A narrow ledger projection. Never inspect surrounding hidden cells.
@@ -7764,6 +7783,12 @@ func world_hit_at_screen(screen_pos: Vector2) -> Dictionary:
 				hit.merge({"kind": "building", "id": site, "tile": origin,
 					"type": owned.type, "state": owned.state, "visible": false}, true)
 				return hit
+		if not site.is_empty() and owned.get("state") == ColonyStateScript.STATE_BLUEPRINT and not _building_visible(owned):
+			var origin: Vector2i = colony.building_origin(site)
+			var plan := {"kind": "building", "id": site, "tile": origin}
+			var dispatch := _blueprint_auto_dispatch_offer(plan)
+			if not dispatch.is_empty():
+				return _known_blueprint_policy(site, origin, dispatch)
 	if colony != null and _building_view != null and _building_view.has_method("building_rect"):
 		for id_v in (colony.call("building_ids") as Array):
 			var building_id: String = str(id_v)
@@ -9047,6 +9072,27 @@ func _append_bill_actions(actions: Array, notes: Array, building_id: String, til
 			"building_id": building_id, "limit": quantity})
 
 
+func _append_farm_pause_actions(actions: Array, tile: Vector2i) -> void:
+	var paused: bool = work_settings.farm_pause_active(tile, WorkSettings.FARM_PAUSE_SOW)
+	var label := tr("Resume automatic planting on this square") if paused \
+		else tr("Pause automatic planting on this square")
+	actions.append({"id": "farm_pause_tile", "label": label, "offer": {"was_paused": paused}})
+	var harvest_paused: bool = work_settings.farm_pause_active(tile, WorkSettings.FARM_PAUSE_HARVEST)
+	var harvest_label := tr("Resume automatic harvest on this square") if harvest_paused \
+		else tr("Pause automatic harvest on this square")
+	actions.append({"id": "farm_pause_harvest_tile", "label": harvest_label,
+		"offer": {"was_paused": harvest_paused}})
+
+
+func _append_blueprint_dispatch_action(actions: Array, notes: Array, dispatch: Dictionary) -> void:
+	if not dispatch.is_empty():
+		actions.append({"id": "toggle_blueprint_auto_dispatch", "offer": dispatch,
+			"label": tr("Resume new automatic jobs here") if bool(dispatch.paused) \
+				else tr("Pause new automatic jobs here")})
+		if bool(dispatch.paused):
+			notes.append(tr("New automatic jobs paused. Existing and manual jobs can finish."))
+
+
 func context_actions_for_target(target: Dictionary) -> Dictionary:
 	var actions: Array = []
 	var notes: Array = []
@@ -9059,11 +9105,18 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		var site := str(target.get("id", ""))
 		if not site.is_empty() and not WorkshopOrders.registered_at(colony, site, tile):
 			return {"target": target.duplicate(true), "actions": actions, "notes": notes}
+		var dispatch := _blueprint_auto_dispatch_offer(target)
+		if not dispatch.is_empty() and (not bool(target.get("visible", false)) or not _building_visible(colony.get_building(site))):
+			_append_blueprint_dispatch_action(actions, notes, dispatch)
+			return {"target": _known_blueprint_policy(site, tile, dispatch), "actions": actions, "notes": notes}
 		if _managed_workshop(site, tile) and (not bool(target.get("visible", false)) \
 				or not _building_visible(colony.get_building(site))):
 			_append_named_workshop_actions(actions, notes, site, tile, selected_colonist_id())
 			_append_bill_actions(actions, notes, site, tile)
 			return {"target": target.duplicate(true), "actions": actions, "notes": notes}
+	if kind in ["tile", "plant", "item"] and tile_state(tile) == ExplorationScript.EXPLORED and _farm_pause_available(tile):
+		_append_farm_pause_actions(actions, tile)
+		return {"target": _known_farm_policy(tile), "actions": actions, "notes": notes}
 	if not bool(target.get("visible", false)):
 		notes.append("out of sight")
 		# Distinguish only the player's map memory; don't inspect hidden terrain.
@@ -9602,12 +9655,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					actions.append({"id": "repair_wall_repeat", "offer": repeated,
 						"label": tr("Continue repairing (up to %d logs)") % int(repeated.repair_logs)})
 			var dispatch := _blueprint_auto_dispatch_offer(target)
-			if not dispatch.is_empty():
-				actions.append({"id": "toggle_blueprint_auto_dispatch", "offer": dispatch,
-					"label": tr("Resume new automatic jobs here") if bool(dispatch.paused) \
-						else tr("Pause new automatic jobs here")})
-				if bool(dispatch.paused):
-					notes.append(tr("New automatic jobs paused. Existing and manual jobs can finish."))
+			_append_blueprint_dispatch_action(actions, notes, dispatch)
 			var preference := _construction_preference_offer(target)
 			if not preference.is_empty() and not bool(dispatch.get("paused", false)):
 				var active := str(preference.current) == str(preference.site)
@@ -9696,15 +9744,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 						"label": floor_label, "offer": floor})
 	var farm_target := _farm_target_from_hit(target, tile)
 	if farm_target.get("field", false) and _farm_pause_available(tile):
-		var paused: bool = work_settings.farm_pause_active(tile, WorkSettings.FARM_PAUSE_SOW)
-		var label := tr("Resume automatic planting on this square") if paused \
-			else tr("Pause automatic planting on this square")
-		actions.append({"id": "farm_pause_tile", "label": label, "offer": {"was_paused": paused}})
-		var harvest_paused: bool = work_settings.farm_pause_active(tile, WorkSettings.FARM_PAUSE_HARVEST)
-		var harvest_label := tr("Resume automatic harvest on this square") if harvest_paused \
-			else tr("Pause automatic harvest on this square")
-		actions.append({"id": "farm_pause_harvest_tile", "label": harvest_label,
-			"offer": {"was_paused": harvest_paused}})
+		_append_farm_pause_actions(actions, tile)
 	if farm_target.get("seed_trip", false) and _plantable_farm_tile(tile):
 		var seed_trip := _farm_seed_trip_offer(actor_id, tile)
 		if not seed_trip.is_empty():
@@ -10190,15 +10230,19 @@ func _blueprint_auto_dispatch_offer(target: Dictionary) -> Dictionary:
 		return {}
 	var site := str(target.get("id", ""))
 	var origin: Vector2i = target.get("tile", Vector2i.ZERO)
-	var record := building_at(origin)
-	# The world picker already resolves the visible building footprint, even
-	# when the exact mouse pixel is in overhanging art outside the occupied tile.
-	# Recheck the canonical anchor and original identity instead of remapping a
-	# sprite pixel through the separate construction-priority selector.
-	if site.is_empty() or str(record.get("id", "")) != site or not _building_visible(record) \
+	# Only the colony's registered plan at its canonical anchor can be edited.
+	# A known plan's policy does not require any live footprint or terrain data.
+	if tile_state(origin) == ExplorationScript.UNEXPLORED \
+			or not WorkshopOrders.registered_at(colony, site, origin) \
 			or str(colony.call("building_state", site)) != ColonyStateScript.STATE_BLUEPRINT:
 		return {}
 	return {"site": site, "paused": bool(colony.call("blueprint_auto_dispatch_paused", site))}
+
+
+func _known_blueprint_policy(site: String, tile: Vector2i, dispatch: Dictionary) -> Dictionary:
+	return {"kind": "building", "id": site, "tile": tile, "visible": false,
+		"managed_blueprint": true, "actor_id": selected_colonist_id(),
+		"blueprint_dispatch_paused": bool(dispatch.paused)}
 
 
 func _construction_preference_offer(target: Dictionary) -> Dictionary:
@@ -10236,6 +10280,8 @@ func context_actions_for_inspection(expected: Variant) -> Dictionary:
 		return {}
 	var hit := inspect_target()
 	if expected is Vector2i:
+		if hit.get("tile") == expected and bool(hit.get("managed_farm", false)):
+			return _offer_context_actions(hit)
 		var action := str(hit.get("ground_context_action", ""))
 		if action.is_empty() or hit.get("tile") != expected:
 			return {}
@@ -10243,7 +10289,8 @@ func context_actions_for_inspection(expected: Variant) -> Dictionary:
 		var label := "Explore toward here" if action == "explore_frontier" else "Move here"
 		return {"target": hit, "actions": [{"id": action, "label": label}], "notes": []}
 	var kind := str(hit.get("kind", ""))
-	var managed := kind == "building" and bool(hit.get("managed_workshop", false))
+	var managed := kind == "building" and (bool(hit.get("managed_workshop", false)) \
+		or bool(hit.get("managed_blueprint", false)))
 	if not expected is String or expected.is_empty() or hit.get("id") != expected \
 			or kind not in ["colonist", "building"] or not (bool(hit.get("visible", false)) or managed):
 		return {}
