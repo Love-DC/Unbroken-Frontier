@@ -218,13 +218,24 @@ func run() -> void:
 		return
 	here = resident.call("world_tile")
 	var second := choose_plot(here, first)
-	if second == INVALID_TILE or not await draw_one_plot(second) \
-			or not await order_at(second, "sow_berry"):
+	if second == INVALID_TILE or not await draw_one_plot(second):
+		finish()
+		return
+	# A separate resident may deposit berries while the first bush grows.
+	# Keep the first seed debit check above and isolate this planting command.
+	var pantry_before_second := int(colony.call("storage_total", pantry, Food.FOOD_ITEM_ID))
+	var carried_before_second := berry_cargo(colony, chosen)
+	if not await order_at(second, "sow_berry"):
 		finish()
 		return
 	var second_ok := await wait_predicate(func() -> bool: return planted(second), 50)
-	if not ck(second_ok and planted(first) and berry_cargo(colony, chosen) == harvested - 1 \
-			and int(colony.call("storage_total", pantry, Food.FOOD_ITEM_ID)) == initial_count - 1,
+	var pantry_after_second := int(colony.call("storage_total", pantry, Food.FOOD_ITEM_ID))
+	var carried_after_second := berry_cargo(colony, chosen)
+	print("UF_FARM_SECOND_SOW_LEDGER pantry_before=%d pantry_after=%d carried_before=%d carried_after=%d"
+		% [pantry_before_second, pantry_after_second, carried_before_second, carried_after_second])
+	if not ck(second_ok and planted(first) and carried_before_second == harvested \
+			and carried_after_second == carried_before_second - 1 \
+			and pantry_after_second == pantry_before_second,
 			"second bush consumes one carried harvest berry without taking another from storage"):
 		finish()
 		return
