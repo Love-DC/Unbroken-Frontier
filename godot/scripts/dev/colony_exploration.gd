@@ -557,6 +557,12 @@ func _ready() -> void:
 		_hud.call("bind", self)
 
 
+func _blueprint_remembered_terrain(tile: Vector2i) -> int:
+	if fog == null or not _blueprint_tile_is_explored(tile):
+		return -1
+	return int(fog.state.call("get_remembered_terrain", tile))
+
+
 func _blueprint_tile_is_explored(tile: Vector2i) -> bool:
 	return tile_state(tile) in [ExplorationScript.VISIBLE, ExplorationScript.EXPLORED]
 
@@ -568,6 +574,7 @@ func _bind_architect() -> void:
 	architect = ArchitectModeScript.new()
 	architect.call("set_tile_visibility", _tile_is_visible_for_drill_hint)
 	architect.call("set_tile_exploration", _blueprint_tile_is_explored)
+	architect.call("set_remembered_terrain", _blueprint_remembered_terrain)
 	architect.call("set_colony", colony)
 	_blueprint_preview = BlueprintPreviewScript.new()
 	_blueprint_preview.name = "BlueprintPreview"

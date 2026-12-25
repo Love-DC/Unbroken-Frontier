@@ -41,6 +41,7 @@ var _has_hover: bool = false
 var _colony: Object = null
 var _tile_is_visible: Callable
 var _tile_is_explored: Callable
+var _remembered_terrain: Callable
 var _dragging: bool = false
 var _mouse_batch_armed: bool = false
 var _drag_start: Vector2i = Vector2i.ZERO
@@ -68,6 +69,25 @@ func set_tile_visibility(query: Callable) -> void:
 
 func set_tile_exploration(query: Callable) -> void:
 	_tile_is_explored = query
+
+
+func set_remembered_terrain(query: Callable) -> void:
+	_remembered_terrain = query
+
+
+func _uses_placement_memory(origin: Vector2i) -> bool:
+	if not _remembered_terrain.is_valid() or not _tile_is_visible.is_valid():
+		return false
+	for tile: Vector2i in BuildingTypesScript.footprint_cells(_type_id, origin):
+		if not bool(_tile_is_visible.call(tile)):
+			return true
+	return false
+
+
+func _placement_preview(origin: Vector2i) -> Dictionary:
+	if _uses_placement_memory(origin):
+		return _colony.call("can_place", _type_id, origin, _remembered_terrain)
+	return _colony.call("can_place", _type_id, origin)
 
 
 func _footprint_is_explored(origin: Vector2i) -> bool:
@@ -380,7 +400,11 @@ func preview() -> Dictionary:
 		var targets: Array = drag_cells()
 		var explored: Array = targets.filter(_footprint_is_explored)
 		var allowed: Array = []
-		if explored.is_empty():
+		if explored.any(_uses_placement_memory):
+			for tile: Vector2i in explored:
+				if _can_preview_drag_tile(tile) and bool(_placement_preview(tile).get("ok", false)):
+					allowed.append(tile)
+		elif explored.is_empty():
 			pass # No live placement query for an entirely unknown selection.
 		elif _type_id == BuildingTypesScript.TYPE_WOOD_WALL and targets.size() > 1 \
 				and _colony.has_method("preview_buildable_wall_tiles"):
@@ -405,7 +429,7 @@ func preview() -> Dictionary:
 	if not _footprint_is_explored(_origin):
 		result["error"] = tr("Explore the entire building site first")
 		return result
-	var gate: Dictionary = _colony.call("can_place", _type_id, _origin)
+	var gate: Dictionary = _placement_preview(_origin)
 	result["valid"] = bool(gate.get("ok", false))
 	result["error"] = str(gate.get("error", ""))
 	return result
@@ -423,9 +447,13 @@ func commit() -> Dictionary:
 	if not bool(view.get("valid", false)):
 		last_error = str(view.get("error", "spot is not buildable"))
 		return {"ok": false, "id": "", "error": last_error}
-	var placed: Dictionary = _colony.call(
-		"place_building" if BuildingTypesScript.is_prototype_free(_type_id) else "place_blueprint",
-		_type_id, _origin)
+	var placed: Dictionary
+	if _uses_placement_memory(_origin):
+		placed = _colony.call("place_blueprint", _type_id, _origin, _remembered_terrain)
+	else:
+		placed = _colony.call(
+			"place_building" if BuildingTypesScript.is_prototype_free(_type_id) else "place_blueprint",
+			_type_id, _origin)
 	last_error = str(placed.get("error", ""))
 	if bool(placed.get("ok", false)):
 		last_placed_id = str(placed.get("id", ""))

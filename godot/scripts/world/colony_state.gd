@@ -661,8 +661,8 @@ func floor_can_share_furniture_type(type_id: String) -> bool:
 ## Placement gate. Kept separate from place_building() so a UI can preview
 ## validity without touching state. With a site provider attached this is also
 ## the single rule used by the click path: preview and commit both land here.
-func can_place(type_id: String, origin: Vector2i) -> Dictionary:
-	return _can_place_with_entries(type_id, origin, null)
+func can_place(type_id: String, origin: Vector2i, remembered_terrain: Callable = Callable()) -> Dictionary:
+	return _can_place_with_entries(type_id, origin, null, null, "", remembered_terrain)
 
 
 ## Read-only, one synchronous wall preview. Each cell still passes every
@@ -733,7 +733,11 @@ func recheck_blueprint_site(building_id: String) -> bool:
 
 
 func _can_place_with_entries(type_id: String, origin: Vector2i, external_entries: Variant,
-		roof_preview_memo: Variant = null, own_blueprint: String = "") -> Dictionary:
+		roof_preview_memo: Variant = null, own_blueprint: String = "",
+		remembered_terrain: Callable = Callable()) -> Dictionary:
+	var use_memory := remembered_terrain.is_valid()
+	if use_memory and (BuildingTypesScript.is_roof(type_id) or BuildingTypesScript.is_prototype_free(type_id)):
+		return {"ok": false, "error": tr("Observe this building site before placing it")}
 	if BuildingTypesScript.is_reserved(type_id):
 		return {"ok": false, "error": tr("building type '%s' is reserved for a later MVP-02C stage") % type_id}
 	if not BuildingTypesScript.is_placeable(type_id):
@@ -801,14 +805,19 @@ func _can_place_with_entries(type_id: String, origin: Vector2i, external_entries
 		if blocked_entry != null:
 			var tile: Vector2i = blocked_entry
 			return {"ok": false, "error": tr("Would block another building's interaction tile (%d,%d)") % [tile.x, tile.y]}
-	if _placement_provider == null:
+	if _placement_provider == null and not use_memory:
 		return {"ok": true, "error": ""}
 	# SDD-03 §4.2: terrain rules apply to every footprint cell, not just the
 	# origin. Only water is forbidden here; corruption is deliberately not a
 	# placement rule (§2.1 / §9.3).
 	for cell in cells:
 		var tile: Vector2i = cell
-		var info: Dictionary = _placement_tile_info(tile)
+		var info: Dictionary
+		if use_memory:
+			var terrain := int(remembered_terrain.call(tile))
+			info = {"available": terrain >= 0, "terrain": terrain}
+		else:
+			info = _placement_tile_info(tile)
 		if not bool(info.get("available", false)):
 			return {"ok": false, "error": tr("terrain data is unavailable at (%d,%d)") % [tile.x, tile.y]}
 		if str(info.get("reason", "")) == WalkabilityScript.REASON_WORLD_BOUNDARY:
@@ -816,6 +825,10 @@ func _can_place_with_entries(type_id: String, origin: Vector2i, external_entries
 		if int(info.get("terrain", -1)) == GeneratorScript.TERRAIN_OCEAN \
 			or str(info.get("reason", "")) == WalkabilityScript.REASON_OCEAN:
 			return {"ok": false, "error": tr("cannot build on ocean or deep water at (%d,%d)") % [tile.x, tile.y]}
+	# A plan based on memory cannot read live access or its interaction cell.
+	# Both are checked by the same gate when the first worker reaches the site.
+	if use_memory:
+		return {"ok": true, "error": ""}
 	# SDD-03 §4.1/§4.3: a plan nobody can reach is not a buildable plan.
 	var access: Dictionary = _construction_access(type_id, origin)
 	if not bool(access.get("ok", false)):
@@ -956,8 +969,8 @@ func place_building(type_id: String, origin: Vector2i) -> Dictionary:
 ## a valid research target. `id` is the same stable id the finished building will
 ## keep, so every reference (a colonist's haul job, a HUD row, a save) survives
 ## the completion instead of having to be re-pointed.
-func place_blueprint(type_id: String, origin: Vector2i) -> Dictionary:
-	var gate: Dictionary = can_place(type_id, origin)
+func place_blueprint(type_id: String, origin: Vector2i, remembered_terrain: Callable = Callable()) -> Dictionary:
+	var gate: Dictionary = can_place(type_id, origin, remembered_terrain)
 	if not bool(gate.get("ok", false)):
 		return {"ok": false, "id": "", "error": str(gate.get("error", "placement rejected"))}
 	if next_building_id > MAX_NEXT_ID:
