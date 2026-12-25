@@ -217,7 +217,7 @@ jobs:
           export HOME="$profile" XDG_DATA_HOME="$profile" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache"
           log="$RUNNER_TEMP/work-roster-assign.log"
           timeout 4m xvfb-run -a -s "-screen 0 1600x900x24" \
-            godot --path godot --fixed-fps 30 --resolution 900x600 --rendering-method gl_compatibility \
+            godot --audio-driver Dummy --path godot --fixed-fps 30 --resolution 900x600 --rendering-method gl_compatibility \
               --script res://scripts/dev/test_work_mouse_priorities.gd -- --uf-work-mouse-assign 2>&1 | tee "$log"
           grep -Fx 'UF_WORK_MOUSE_ASSIGN passed=9 total=9' "$log"
           if grep -E '^(SCRIPT ERROR:|ERROR:)' "$log"; then exit 1; fi

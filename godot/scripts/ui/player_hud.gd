@@ -3372,11 +3372,13 @@ func _refresh_work_mouse_controls(resident_names: Dictionary) -> void:
 		names.append("%s (%s)" % [label, id] if label != id and int(name_counts.get(label, 0)) > 1 else label)
 	var profile_name := str(settings.call("profile_name", profile)) if settings != null else ""
 	var assign_destination := tr("Assign selected residents to %s") % profile_name
-	_work_mouse_scope.text = tr("Editing %s affects %d: %s") % [
+	var scope_text := tr("Editing %s affects %d: %s") % [
 		profile_name, members.size(), ", ".join(names)]
 	if not _roster_selection.is_empty() and not profile.is_empty():
 		# Touch players cannot rely on hovering the assignment button.
-		_work_mouse_scope.text += "\n" + assign_destination
+		scope_text += "\n" + assign_destination
+	if _work_mouse_scope.text != scope_text:
+		_work_mouse_scope.text = scope_text
 	var job := marked_job()
 	_work_mouse_job.text = "%s: %s" % [tr("Job"), Text.job_name(job)]
 	_work_mouse_job.tooltip_text = tr("Click to change job")
