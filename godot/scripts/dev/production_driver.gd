@@ -687,6 +687,71 @@ func _run_pause_checks() -> void:
 	_check("stale_menu_cannot_order_replacement", replacement != "" and replacement != workshop
 		and not result.get("ok", false) and not colony.call("production_enabled", replacement)
 		and _totals() == before_ledger)
+	var other_origins: Array[Vector2i] = []
+	for candidate in WORKSHOP_ORIGINS:
+		if candidate != origin:
+			other_origins.append(candidate)
+	var second := _place_finished(BuildingTypesScript.TYPE_WOOD_WORKSHOP, other_origins)
+	_check("b6_second_workshop_placed", second != "" and second != replacement, second)
+	_focus(_origin_tile(second))
+	await _wait_frames(2)
+	var second_point := _world_to_screen(_origin_tile(second))
+	payload = _controller.call("context_actions_at_screen", second_point) as Dictionary
+	colony.call("remove_building", second)
+	result = _controller.call("execute_context_action", "production_1")
+	_check("stale_menu_cannot_order_demolished_empty_tile",
+		_has_action(payload, "production_1") and not result.get("ok", false)
+		and not colony.call("production_enabled", replacement)
+		and _totals() == before_ledger, str(result))
+
+	# B7: an owned fogged workshop exposes only its own ledger. Adjacent hidden
+	# enemies, loose ore and another owned structure must not leak into the
+	# workshop menu, inspection text or hit test.
+	var probe_tiles: Array[Vector2i] = []
+	for delta in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
+			Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]:
+		var candidate: Vector2i = origin + delta
+		if bool(_controller.call("is_tile_walkable", candidate)) \
+				and (_controller.call("building_at", candidate) as Dictionary).is_empty():
+			probe_tiles.append(candidate)
+	_check("b7_probe_tiles_found", probe_tiles.size() >= 3, str(probe_tiles))
+	if probe_tiles.size() >= 3:
+		var ore_tile: Vector2i = probe_tiles[0]
+		var chair_tile: Vector2i = probe_tiles[1]
+		var enemy_tile: Vector2i = probe_tiles[2]
+		var seeded_ore: Dictionary = {}
+		for attempt in 20:
+			seeded_ore = _controller.call("debug_add_ground_items", ore_tile,
+				ItemTypesScript.ID_IRON_ORE, 3) as Dictionary
+			if bool(seeded_ore.get("ok", false)):
+				break
+			await _wait_frames(1)
+		var chair: Dictionary = _controller.call("place_building",
+			BuildingTypesScript.TYPE_WOOD_CHAIR, chair_tile) as Dictionary
+		var enemy_row := {"id": "fog-probe:0", "rx": enemy_tile.x, "ry": enemy_tile.y,
+			"x": enemy_tile.x, "y": enemy_tile.y, "hp": 48}
+		var enemy_added: bool = bool(colony.call("introduce_monster", enemy_row))
+		_focus(origin)
+		await _wait_frames(2)
+		memory.call("clear_visible")
+		payload = _controller.call("context_actions_at_screen", menu_point) as Dictionary
+		var menu_text: String = JSON.stringify(payload.get("actions", [])) \
+			+ JSON.stringify(payload.get("notes", []))
+		_controller.call("inspect_at_screen", menu_point)
+		var hidden_target: Dictionary = _controller.call("inspect_target")
+		var hidden_text: String = Text.inspection_lines(hidden_target)
+		var enemy_hit: Dictionary = _controller.call("world_hit_at_screen",
+			_world_to_screen(enemy_tile)) as Dictionary
+		var ore_hit: Dictionary = _controller.call("world_hit_at_screen",
+			_world_to_screen(ore_tile)) as Dictionary
+		_check("fogged_workshop_menu_never_leaks_adjacent_hidden_world",
+			enemy_added and bool(chair.get("ok", false)) and bool(seeded_ore.get("ok", false))
+			and str(enemy_hit.get("kind", "")) != "monster" and not enemy_hit.has("hp")
+			and str(ore_hit.get("kind", "")) != "item" and not ore_hit.has("items")
+			and hidden_target.get("id") == replacement and hidden_target.has("production")
+			and not hidden_text.contains("Health") and not hidden_text.contains("Nearby on the ground")
+			and not menu_text.contains("fog-probe:0") and not menu_text.contains("Health")
+			and not menu_text.contains("Nearby on the ground"), hidden_text)
 
 
 
