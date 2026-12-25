@@ -11,6 +11,9 @@ import tempfile
 ROOT = Path(__file__).resolve().parent.parent
 
 CASES = (
+    ("blueprint-exploration-gate", "uf-blueprint-exploration-gate.", ["--script", "res://tests/test_blueprint_exploration_gate.gd"], r"Blueprint exploration checks: 3/3"),
+    ("blueprint-site-recheck", "uf-blueprint-site-recheck.", ["--script", "res://tests/test_blueprint_site_recheck.gd"], r"Blueprint site recheck: 6/6"),
+    ("blueprint-placement-memory", "uf-blueprint-placement-memory.", ["--script", "res://tests/test_blueprint_placement_memory.gd"], r"Blueprint placement memory: 8/8"),
     ("named-cook", "uf-named-cook-visible-source.", ["--script", "res://scripts/dev/test_named_cook_visible_source_window.gd", "--", "--isolated-headless"], r"UF_NAMED_COOK_VISIBLE_SOURCE passed=17 total=17"),
     ("visible-ground-control", "uf-named-cook-visible-source.", ["--script", "res://scripts/dev/test_named_cook_visible_source_window.gd", "--", "--isolated-headless", "--visible-ground-only"], r"UF_NAMED_COOK_VISIBLE_SOURCE passed=5 total=5"),
     ("workshop-management", "uf-vision-regression.", ["res://scenes/dev/production_test.tscn", "--", "--uf-production-mode=workshop_menu_fog", "--uf-suite-id=workshop-management"], r"\[UF_SUITE_RESULT\] suite=workshop-management total=33 passed=33 failed=0 ok=true"),
@@ -18,6 +21,7 @@ CASES = (
     ("workshop-ui-and-disk", "uf-fog-workshop-ui.", ["--script", "res://scripts/dev/test_fog_workshop_ui_gap.gd", "--", "--isolated-headless"], r"UF_FOG_WORKSHOP_UI passed=13 total=13"),
     ("known-farm-and-blueprint-management", "uf-known-management.", ["--script", "res://scripts/dev/test_known_farm_and_blueprint_management.gd", "--", "--isolated-headless"], r"UF_KNOWN_MANAGEMENT passed=16 total=16"),
     ("known-storage-management", "uf-known-storage.", ["--script", "res://scripts/dev/test_known_storage_management.gd", "--", "--isolated-headless"], r"UF_KNOWN_STORAGE passed=8 total=8"),
+    ("player-fog-movement", "uf-ground-touch.", ["--script", "res://scripts/dev/test_touch_ground_move.gd", "--", "--desktop"], r"UF_GROUND_ACCEPT 28/28 viewport=\(900, 600\)"),
 )
 
 def run(name, prefix, engine, flags, marker):
@@ -45,6 +49,8 @@ def run(name, prefix, engine, flags, marker):
         print(f"{name}: diagnostic={hashlib.sha256(error.encode()).hexdigest()[:16]}", flush=True)
     counts = next((line for line in reversed(lines) if re.fullmatch(
         r"(?:UF_[A-Z_]+ passed=\d+ total=\d+|\[UF_SUITE_RESULT\] suite=[a-z-]+ total=\d+ passed=\d+ failed=\d+ ok=(?:true|false))", line)), "no_summary")
+    if counts == "no_summary" and len(marks) == 1:
+        counts = marks[0]
     print(f"{name}: exit={done.returncode} fatal={len(hard)} result={counts} ok={str(passed).lower()}", flush=True)
     return passed
 
