@@ -310,6 +310,8 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_layout_context_menu)
 	_guide_panel = _make_panel("FirstEntryGuide")
 	var guide_body := _guide_panel.get_node("Body") as Label
+	_guide_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	guide_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	guide_body.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_guide_start_button = _management_button("GuideStartButton", "Start playing", Vector2(140, 36))
 	_guide_start_button.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -1503,6 +1505,17 @@ func _input(event: InputEvent) -> void:
 	if _guide_open and kb.keycode == KEY_N:
 		_skip_guide_step()
 		get_viewport().set_input_as_handled()
+		return
+	# The Architect already confirms its menu in _unhandled_input.
+	# Leave these keys unhandled instead of dismissing the open guide.
+	if _guide_open and kb.keycode in [KEY_ENTER, KEY_KP_ENTER] \
+			and _controller != null and _controller.has_method("architect_status") \
+			and str((_controller.call("architect_status") as Dictionary).get("state", "")) == "menu":
+		# A rapid Enter can arrive before the guide panel has hidden its focused
+		# Start button; don't let the GUI's ui_accept fire that button too.
+		var focus := get_viewport().gui_get_focus_owner()
+		if focus != null and _guide_panel.is_ancestor_of(focus):
+			focus.release_focus()
 		return
 	if _guide_open and (kb.keycode == KEY_ENTER or kb.keycode == KEY_KP_ENTER
 			or kb.keycode == KEY_ESCAPE):

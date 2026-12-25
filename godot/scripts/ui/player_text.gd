@@ -219,9 +219,11 @@ static func job_label(row: Dictionary) -> String:
 		"eat":
 			# A meal assignment starts while the colonist is still walking.
 			# The live work report combines the movement and work states.
-			if bool(row.get("dining", false)):
-				return _t("Going to eat at table") if en_route else _t("Eating at table")
 			var food := str(row.get("food_item", ""))
+			if bool(row.get("dining", false)):
+				if Items.is_valid_id(food):
+					return _t("Going to eat at table: %s" if en_route else "Eating at table: %s") % item_name(food)
+				return _t("Going to eat at table") if en_route else _t("Eating at table")
 			if food not in ["", Items.ID_FOOD_MEAL, Items.ID_FOOD_BERRY]:
 				return _t("Going to eat %s" if en_route else "Eating %s") % item_name(food)
 			var meal := food == Items.ID_FOOD_MEAL

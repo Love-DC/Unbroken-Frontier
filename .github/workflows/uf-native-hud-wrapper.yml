@@ -1,0 +1,84 @@
+name: UF native HUD wrapper
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize]
+    paths: ['tools/check-colony.ps1', '.github/workflows/uf-native-hud-wrapper.yml']
+permissions:
+  contents: read
+concurrency:
+  group: uf-native-hud-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+jobs:
+  native:
+    if: github.repository == 'Love-DC/Unbroken-Frontier' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: windows-2022
+    timeout-minutes: 28
+    env:
+      UF_MERGE: ${{ github.sha }}
+      UF_HEAD: ${{ github.event.pull_request.head.sha }}
+      UF_EVENT_BASE: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify and run with private local reports
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $live = @(git ls-remote --exit-code https://github.com/Love-DC/Unbroken-Frontier.git refs/heads/main)
+          if ($LASTEXITCODE -ne 0 -or $live.Count -ne 1 -or $live[0] -cnotmatch '^([0-9a-f]{40})\trefs/heads/main$') { throw 'UF_NATIVE_HUD base_unavailable' }
+          $env:UF_BASE = $Matches[1]
+          $parents = git show -s '--format=%H %P' HEAD
+          if ($LASTEXITCODE -ne 0 -or $parents -cne "$env:UF_MERGE $env:UF_BASE $env:UF_HEAD") { throw 'UF_NATIVE_HUD stale_or_wrong_parents' }
+          "UF_NATIVE_HUD checkout=$env:UF_MERGE head=$env:UF_HEAD live_base=$env:UF_BASE event_base=$env:UF_EVENT_BASE"
+          if (git status --porcelain) { throw 'UF_NATIVE_HUD dirty_checkout' }
+          $p = Join-Path $env:RUNNER_TEMP ('uf-hud-' + [guid]::NewGuid())
+          $env:TEMP = Join-Path $p 'temp'
+          $env:TMP = $env:TEMP
+          $env:APPDATA = Join-Path $p 'roaming'
+          $env:LOCALAPPDATA = Join-Path $p 'local'
+          @($env:TEMP,$env:APPDATA,$env:LOCALAPPDATA) | ForEach-Object { New-Item -Force -ItemType Directory -Path $_ | Out-Null }
+          try {
+            $zip = Join-Path $p 'godot.zip'
+            $editor = Join-Path $p 'engine'
+            Invoke-WebRequest -Uri https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_win64.exe.zip -OutFile $zip
+            if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne '731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953') { throw 'digest' }
+            Expand-Archive -LiteralPath $zip -DestinationPath $editor
+            $exe = Join-Path $editor 'Godot_v4.7.2-stable_win64_console.exe'
+            $version = & $exe --version 2>&1
+            if ($LASTEXITCODE -ne 0 -or $version -cnotmatch '^4\.7\.2\.stable\.') { throw 'version' }
+          } catch { throw 'UF_NATIVE_HUD engine_provision_failed' }
+          $global:LASTEXITCODE = -1
+          & powershell.exe -NoProfile -File .\tools\uf.ps1 Hud -Gui -Godot $exe *> (Join-Path $p 'wrapper.log')
+          $env:UF_RC = "$LASTEXITCODE"
+          $env:UF_REPORT = Join-Path $env:TEMP 'UF-checks'
+          # VALIDATOR START
+          $ErrorActionPreference = 'Stop'
+          try {
+            if ($env:UF_RC -cne '0') { throw 'wrapper' }
+            $paths = @(Get-ChildItem -LiteralPath $env:UF_REPORT -Directory | ForEach-Object { Join-Path $_.FullName 'summary.json' } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
+            if ($paths.Count -ne 1) { throw 'summary' }
+            $r = Get-Content -Raw -LiteralPath $paths[0] | ConvertFrom-Json -AsHashtable
+            if ($r.head -cne $env:UF_MERGE -or $r.suite -cne 'Hud' -or $r.gui -isnot [bool] -or !$r.gui -or $r.ok -isnot [bool] -or !$r.ok) { throw 'summary' }
+            $counts = @{}
+            foreach ($size in '900x600','1280x720') {
+              $n = "hud_window_$size"
+              $row = @($r.suites | Where-Object { $_.name -ceq $n })
+              if ($row.Count -ne 1 -or $row[0].ok -isnot [bool] -or !$row[0].ok -or ($row[0].exit -isnot [int] -and $row[0].exit -isnot [long]) -or $row[0].exit -ne 0 -or $row[0].timeout -isnot [bool] -or $row[0].timeout) { throw 'window_summary' }
+              $total = $row[0].total
+              if (($total -isnot [long] -and $total -isnot [int]) -or $total -le 0) { throw 'count' }
+              $w = $size.Split('x')
+              $xy = "($($w[0]), $($w[1]))"
+              $prefix = "[PASS] gui_viewport_matches_requested_size actual=$xy requested=$xy "
+              $l = @(Get-Content -LiteralPath (Join-Path (Split-Path $paths[0]) "$n.log"))
+              $v = @($l | Where-Object { $_.StartsWith($prefix,[StringComparison]::Ordinal) })
+              $m = @($l | Where-Object { $_.StartsWith('[MVP03_HUD_RESULT]',[StringComparison]::Ordinal) })
+              if ($v.Count -ne 1 -or $m.Count -ne 1 -or $m[0] -cne "[MVP03_HUD_RESULT] ok=true passed=$total/$total mode=full") { throw 'witness' }
+              $counts[$size] = $total
+            }
+          } catch { throw 'UF_NATIVE_HUD passed=false; wrapper or required native-window evidence failed; no headless fallback' }
+          "UF_NATIVE_HUD passed=true source=$env:UF_MERGE head=$env:UF_HEAD base=$env:UF_BASE hud900=$($counts['900x600']) hud1280=$($counts['1280x720'])"
+

@@ -529,6 +529,8 @@ Last drill output was blocked. Clear a tile beside the drill.,Last drill output 
 Going to get a meal,Going to get a meal,前往取餐,前往取餐,Va chercher un repas
 Going to get berries,Going to get berries,前往取浆果,前往取漿果,Va chercher des baies
 "Eating at table","Eating at table","正在餐桌用餐","正在餐桌用餐","Mange à table"
+"Going to eat at table: %s","Going to eat at table: %s","前往餐桌用餐：%s","前往餐桌用餐：%s","Va manger à table : %s"
+"Eating at table: %s","Eating at table: %s","正在餐桌用餐：%s","正在餐桌用餐：%s","Mange à table : %s"
 "ate at table","ate at table","已在餐桌用餐","已在餐桌用餐","A mangé à table"
 "H: growing zone   Shift+H: remove zone","H: growing zone   Shift+H: remove zone","H：种植区   Shift+H：取消种植区","H：種植區   Shift+H：取消種植區","H : zone de culture   Maj+H : supprimer"
 "Drag to remove growing zone","Drag to remove growing zone","拖拽取消种植区","拖曳取消種植區","Glisser pour retirer la zone"

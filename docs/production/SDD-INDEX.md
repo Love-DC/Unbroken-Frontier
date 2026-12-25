@@ -15,6 +15,12 @@
 
 - [世界环境、腐化与前沿经营 v0.1](../game-design/world-environment-corruption-and-frontier.md)：SDD-00/05/06 联读，含第三方环境模块验收。
 
+- [科技、工业与能源 v0.1](../game-design/technology-industry-and-energy.md)：SDD-04/08 联读。
+
+- [人口、社会与殖民地发展 v0.3](../game-design/population-society-and-development.md)：产品方向已批准，具体实施规格待即时模式设计。
+
+- [地图地理与世界生成 v0.1](../game-design/world-geography-and-generation.md)：SDD-00/05/06 联读；腐化自动蔓延默认0，可调节。
+
 以上均为已批准设计，不等于实施完成。实时执行以 [#103](https://github.com/Love-DC/Unbroken-Frontier/issues/103) 及关联 Issue/PR、最新 main 和精确 CI 为准。下方 12-13 实施矩阵仅为历史快照，不作当前完成度依据。新设计按[长期调度规范](uf-development-flow.md)归档排队，不抢占在途工作。
 
 
