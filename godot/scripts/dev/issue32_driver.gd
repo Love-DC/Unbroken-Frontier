@@ -302,10 +302,28 @@ func _check_context() -> void:
 	await _shot("32_zh_context_ore")
 
 	var pile_tile: Vector2i = Vector2i(3, 3)
-	_controller.call("debug_add_ground_items", pile_tile, "wood.log", 3)
+	# Fog visibility can precede an active chunk. A rejected fixture write is
+	# not retried after the chunk appears, so wait for the authority before seeding.
+	var pile_info: Dictionary = _controller.call("ground_items_at", pile_tile)
+	for _frame in range(120):
+		if bool(pile_info.get("available", false)):
+			break
+		await get_tree().process_frame
+		pile_info = _controller.call("ground_items_at", pile_tile)
+	var deposited: Dictionary = {}
+	if bool(pile_info.get("available", false)):
+		deposited = _controller.call("debug_add_ground_items", pile_tile, "wood.log", 3)
 	_hover(pile_tile)
 	await _wait_frames(2)
-	_check("visible_pile_context", _hint().contains("拾取"), _hint())
+	var pile_ctx: Dictionary = _controller.call("player_context") as Dictionary
+	var pile_hint: String = _hint()
+	_check("visible_pile_context", bool(deposited.get("ok", false))
+		and int(deposited.get("count", 0)) == 3
+		and _controller.call("hover_tile") == pile_tile
+		and bool(pile_ctx.get("visible", false)) and bool(pile_ctx.get("ground", false))
+		and pile_hint.contains("拾取"),
+		"seed=%s hover=%s context=%s hint=%s" % [
+			str(deposited), str(_controller.call("hover_tile")), str(pile_ctx), pile_hint])
 
 	var tree_tile: Vector2i = Vector2i(4, 4)
 	_controller.call("debug_set_tree", tree_tile, 1, 3, true)
