@@ -1,0 +1,78 @@
+name: Godot standalone item and recipe
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/godot-standalone-item.yml"
+      - "docs/creators/standalone-items/garden.honeycake.json"
+      - "godot/data/builtin_items.json"
+      - "godot/scripts/rules/active_content.gd"
+      - "godot/scripts/rules/builtin_items.gd"
+      - "godot/scripts/rules/item_definition.gd"
+      - "godot/scripts/rules/module_catalog.gd"
+      - "godot/scripts/rules/official_mods.gd"
+      - "godot/scripts/world/item_types.gd"
+      - "godot/scripts/world/food_config.gd"
+      - "godot/scripts/world/recipe_types.gd"
+      - "godot/scripts/dev/test_standalone_item_window.gd"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  standalone-item:
+    name: Exact-head Honeycake recipe and consumption (Linux X11)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      LIBGL_ALWAYS_SOFTWARE: "1"
+    steps:
+      - name: Check out exact candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          submodules: recursive
+
+      - name: Install Godot 4.7.2 and Xvfb
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth
+          curl -fL --retry 3 https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-engine"
+          sudo install "$RUNNER_TEMP/godot-engine/Godot_v4.7.2-stable_linux.x86_64" /usr/local/bin/godot
+          godot --headless --version | grep -E '^4\.7\.2\.stable\.'
+
+      - name: Verify source and import Godot resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          echo "source=$(git rev-parse HEAD) tree=$(git rev-parse 'HEAD^{tree}')"
+          godot --headless --editor --path godot --import --quit
+
+      - name: Stage the unmodified data-only MOD and run the native fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          profile="$(mktemp -d /tmp/uf-standalone-item.XXXXXXXX)"
+          trap 'rm -rf -- "$profile"' EXIT
+          moddir="$profile/godot/app_userdata/Unbroken Frontier/mods"
+          source="docs/creators/standalone-items/garden.honeycake.json"
+          mkdir -p "$moddir"
+          cp "$source" "$moddir/garden.honeycake.json"
+          cmp "$source" "$moddir/garden.honeycake.json"
+          log="$RUNNER_TEMP/uf-standalone-item.log"
+          env HOME="$profile" XDG_DATA_HOME="$profile" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache" \
+            timeout 4m xvfb-run -a -s "-screen 0 1600x900x24" \
+            godot --display-driver x11 --audio-driver Dummy --fixed-fps 60 --rendering-method gl_compatibility \
+              --resolution 900x600 --path godot --script res://scripts/dev/test_standalone_item_window.gd \
+            2>&1 | tee "$log"
+          test "$(grep -c '^STANDALONE_ITEM PASS ' "$log")" = 5
+          test "$(grep -Fxc 'UF_STANDALONE_ITEM passed=5 total=5' "$log")" = 1
+          if grep -E '^(SCRIPT ERROR:|ERROR:)' "$log"; then exit 1; fi
+          cmp "$source" "$moddir/garden.honeycake.json"
