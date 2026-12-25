@@ -633,11 +633,15 @@ func _t7_repeated_session() -> void:
 func _t8_save_failure() -> void:
 	const SLOT: String = "mvp02a_fail"
 	_clear_slot(SLOT)
+	# Start with no committed digest. Replacing an already committed world.json
+	# would exercise stale-writer protection, not the atomic rename failure.
+	if not _controller.call("start_new_world", SLOT):
+		_check("t8_tile_edit_applied", false, "could not initialize unsaved failure fixture")
+		return
 	var c := Vector2i(1, 2)
 	var local := Vector2i(5, 5)
 	_move_camera_to_chunk(c)
 	await _wait_frames(120)
-	await _ensure_session(SLOT)
 	_check("t8_tile_edit_applied", _modify(c, local, 3), "chunk=1,2")
 
 	# Make world.json a directory: the temp file writes fine but the atomic
@@ -649,7 +653,7 @@ func _t8_save_failure() -> void:
 	var saved: bool = bool(_controller.call("save_slot", SLOT))
 	var error_text: String = str(_controller.call("last_save_error"))
 	_check("t8_save_reports_failure", not saved, error_text)
-	_check("t8_error_is_diagnostic", error_text.length() > 0, error_text)
+	_check("t8_error_is_diagnostic", error_text.contains("rename error"), error_text)
 	_check("t8_dirty_flag_preserved", (_controller.call("collect_modified_keys") as Array).has("1,2"), str(_controller.call("collect_modified_keys")))
 	_check("t8_session_keeps_chunk", bool(_controller.call("session_has_chunk", c)), "chunk=1,2")
 	_check("t8_no_tmp_file_left", not FileAccess.file_exists("user://saves/%s/world.json.tmp" % SLOT), "tmp cleaned")
