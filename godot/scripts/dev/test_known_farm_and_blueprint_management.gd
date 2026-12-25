@@ -44,7 +44,7 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		await exercise()
 		var n := (_report.checks as Dictionary).size()
 		print("UF_KNOWN_MANAGEMENT passed=%d total=%d" % [_passed_count(), n])
-		get_tree().quit(0 if n == 16 and _all_checks_ok() else 1)
+		get_tree().quit(0 if n == 18 and _all_checks_ok() else 1)
 
 	func set_sight(hidden: bool) -> void:
 		for index in origins.size():
@@ -318,3 +318,16 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 			delivery.get("accepted", 0) == needed and needed > 0 and completion.get("completed", false)
 			and activated and ledger.call("is_complete", final_site)
 			and not ledger.call("blueprint_auto_dispatch_paused", final_site))
+
+		rows = await open_rows(site_tiles[1])
+		var canceled := await choose(rows, "demolish")
+		_check("fogged unsupplied blueprint can be canceled", canceled and not ledger.call("has_building", replacement))
+		await set_sight(false)
+		replacement = blueprint(site_tiles[1])
+		await set_sight(true)
+		rows = await open_rows(site_tiles[1])
+		var delivered_after_offer: Dictionary = ledger.call("deliver_material", replacement, LOG, 1)
+		var stale_cancel := await choose(rows, "demolish")
+		_check("fog cancel rejects a stale row after material delivery, preserving the ledger",
+			delivered_after_offer.get("accepted", 0) == 1 and stale_cancel and ledger.call("has_building", replacement)
+			and int((ledger.call("delivered_of", replacement) as Dictionary).get(LOG, 0)) == 1)

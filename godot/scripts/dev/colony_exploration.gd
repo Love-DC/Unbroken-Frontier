@@ -9150,6 +9150,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		var dispatch := _blueprint_auto_dispatch_offer(target)
 		if not dispatch.is_empty() and (not bool(target.get("visible", false)) or not _building_visible(colony.get_building(site))):
 			_append_blueprint_dispatch_action(actions, notes, dispatch)
+			# An unsupplied site needs no world-ground transaction to cancel.
+			if _blueprint_refund(site).is_empty():
+				actions.append({"id": "demolish", "building_id": site,
+					"label": tr("Cancel blueprint (no delivered materials)")})
 			return {"target": _known_blueprint_policy(site, tile, dispatch), "actions": actions, "notes": notes}
 		if _managed_storage(site, tile) and (not bool(target.get("visible", false)) or not _building_visible(colony.get_building(site))):
 			_append_storage_policy_actions(actions, notes, site, colony.get_building(site))
@@ -11322,6 +11326,17 @@ func execute_context_action(action_id: String) -> Dictionary:
 				error = str(result.get("error", ""))
 		"demolish":
 			var building_id: String = str(chosen.get("building_id", ""))
+			if bool(_context_target.get("managed_blueprint", false)):
+				var dispatch := _blueprint_auto_dispatch_offer(_context_target)
+				if dispatch.get("site", "") == building_id and not building_id.is_empty() \
+						and _blueprint_refund(building_id).is_empty():
+					ok = demolish_building(building_id)
+				if not ok:
+					error = tr("Construction options changed. Open the menu again.")
+				_context_target = {}
+				if not ok:
+					show_toast(PlayerTextScript.feedback(error))
+				return {"ok": ok, "error": error}
 			if str(_context_target.get("state", "")) == "blueprint" and colony != null \
 					and str(colony.call("building_state", building_id)) == "complete":
 				# An open "Cancel blueprint" row never consents to finished demolition.
