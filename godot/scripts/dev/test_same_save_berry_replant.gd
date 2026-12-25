@@ -252,6 +252,7 @@ func run() -> void:
 		witness = FileAccess.open(OUT_WITNESS, FileAccess.WRITE)
 	if ck(witness != null, "real F5 writes the new checkpoint without editing the incoming save data"):
 		witness.store_string(JSON.stringify({"slot": "colony_1", "pantry": pantry,
-			"first": [first.x, first.y], "second": [second.x, second.y], "sha": next_sha}))
+			"first": [first.x, first.y], "second": [second.x, second.y], "sha": next_sha,
+			"pantry_berries": pantry_after_second, "planter": chosen, "carried_berries": carried_after_second}))
 		witness.close()
 	finish()

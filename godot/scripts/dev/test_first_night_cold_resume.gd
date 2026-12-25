@@ -60,6 +60,8 @@ func run() -> void:
 	var first := Vector2i.ZERO
 	var second := Vector2i.ZERO
 	var berries := -1
+	var carried_berries := -1
+	var planter := ""
 	if final_day:
 		var farm: Variant = JSON.parse_string(FileAccess.get_file_as_string(FARM_WITNESS))
 		var recovery: Variant = JSON.parse_string(FileAccess.get_file_as_string(RECOVERY_WITNESS))
@@ -72,7 +74,16 @@ func run() -> void:
 			return
 		first = Vector2i(int(farm.first[0]), int(farm.first[1]))
 		second = Vector2i(int(farm.second[0]), int(farm.second[1]))
-		berries = int(recovery.get("berries", 0)) - 1
+		var pantry_value: Variant = farm.get("pantry_berries")
+		var carried_value: Variant = farm.get("carried_berries")
+		var planter_value: Variant = farm.get("planter")
+		if not valid_witness_count(pantry_value) or not valid_witness_count(carried_value) \
+				or not planter_value is String or str(planter_value).strip_edges().is_empty():
+			finish("farm_inventory_witness", true)
+			return
+		berries = int(pantry_value)
+		carried_berries = int(carried_value)
+		planter = str(planter_value)
 		sha = str(farm.get("sha", ""))
 		if first == second or berries < 0 or sha.length() != 64 or not sha.is_valid_hex_number(false):
 			finish("farm_identity", true)
@@ -112,13 +123,24 @@ func run() -> void:
 		var marks: Dictionary = work.get("farm_marks") if work != null else {}
 		var first_plant: Dictionary = world.call("plant_cell_anywhere", first)
 		var second_plant: Dictionary = world.call("plant_cell_anywhere", second)
-		if not marks.has(first) or not marks.has(second) \
+		var cargo: Dictionary = colony.call("cargo_of", planter)
+		var carried := int(cargo.get("count", 0)) if cargo.get("item_type_id") == Food.FOOD_ITEM_ID else 0
+		if not bool(colony.call("is_alive", planter)) or carried != carried_berries \
+				or not marks.has(first) or not marks.has(second) \
 				or int(first_plant.get("species", -1)) != Plant.BERRY_BUSH \
 				or int(second_plant.get("species", -1)) != Plant.BERRY_BUSH \
 				or int(colony.call("storage_total", bin, Food.FOOD_ITEM_ID)) != berries:
 			finish("restored_farm", true)
 			return
 	finish("ok" if FileAccess.get_sha256(path) == sha else "checkpoint_modified", final_day)
+
+
+func valid_witness_count(value: Variant) -> bool:
+	# JSON numbers may deserialize to float; reject text, negative, fractional,
+	# non-finite and out-of-range values before converting.
+	return (value is float or value is int) and is_finite(float(value)) \
+		and float(value) >= 0.0 and float(value) <= 2147483647.0 \
+		and floorf(float(value)) == float(value)
 
 
 func click_button(id: String) -> bool:
