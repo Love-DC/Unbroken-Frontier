@@ -3,6 +3,8 @@ extends SceneTree
 ## Two-process fresh player entry with natural timber, construction, production, and hauling.
 ## Synthetic viewport input and normal player commands; never seeds world or inventory.
 ## Use a fresh canonical /tmp/uf-fresh-plank.XXXXXX XDG_DATA_HOME for both processes.
+## Use --prepare-pending then --verify-pending to checkpoint before the first plank.
+## Use --prepare then --verify for the established completed-order checkpoint.
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const ArchitectInput := preload("res://scripts/dev/architect_input.gd")
 const Memory := preload("res://scripts/world/exploration_state.gd")
@@ -17,6 +19,7 @@ const WITNESS := "user://fresh-plank-witness.json"
 var checks := 0
 var failures := 0
 var reading := false
+var pending_order := false
 
 
 func _initialize() -> void:
@@ -25,8 +28,9 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	reading = args == PackedStringArray(["--verify"])
-	if (not reading and args != PackedStringArray(["--prepare"])) \
+	pending_order = args in [PackedStringArray(["--prepare-pending"]), PackedStringArray(["--verify-pending"])]
+	reading = args in [PackedStringArray(["--verify"]), PackedStringArray(["--verify-pending"])]
+	if (not reading and args not in [PackedStringArray(["--prepare"]), PackedStringArray(["--prepare-pending"])]) \
 			or Guard.exact_home("uf-fresh-plank.") == "" \
 			or (reading != FileAccess.file_exists(WITNESS)) \
 			or (not reading and DirAccess.dir_exists_absolute("user://saves")):
@@ -47,6 +51,10 @@ func _run() -> void:
 				"separately launched reader and same isolated slot"):
 			_finish()
 			return
+		if bool(decoded.get("pending_order", false)) != pending_order:
+			_check(false, "matching test checkpoint mode")
+			_finish()
+			return
 		witness = decoded
 	if not await _click_new_colony_button("ColoniesButton") \
 			or not await _click_new_colony_button("Load_" + str(witness.slot) if reading else "CreateColony"):
@@ -64,7 +72,10 @@ func _run() -> void:
 		_finish()
 		return
 	if reading:
-		_verify(world, witness)
+		if pending_order:
+			await _verify_pending(world, witness)
+		else:
+			_verify(world, witness)
 	else:
 		await _produce(world)
 	_finish()
@@ -176,13 +187,21 @@ func _produce(world: Node) -> void:
 		await _click(pause.get_center())
 	if not _check(not bool(world.call("is_simulation_paused")), "simulation resumed through HUD"):
 		return
-	if not _check(await _wait(func(): return int(colony.call("storage_total", storage, PLANK)) == 1, 150),
-			"workers actually produce and haul a plank into the warehouse"):
-		return
-	if not world.call("is_simulation_paused"):
-		await _click(pause.get_center())
-	if not _check(_closed_with_one_plank(colony, workshop, storage), "one plank and finite batch closed"):
-		return
+	if pending_order:
+		if not _check(await _wait(func(): return int(colony.call("cargo_total", LOG)) > 0 and int(colony.call("production_remaining", workshop)) == 1, 70),
+				"worker takes timber before the finite order completes"):
+			return
+		world.call("set_simulation_paused", true)
+		if not _check(int(colony.call("storage_total_all", PLANK)) == 0, "no finished plank at checkpoint"):
+			return
+	else:
+		if not _check(await _wait(func(): return int(colony.call("storage_total", storage, PLANK)) == 1, 150),
+				"workers actually produce and haul a plank into the warehouse"):
+			return
+		if not world.call("is_simulation_paused"):
+			await _click(pause.get_center())
+		if not _check(_closed_with_one_plank(colony, workshop, storage), "one plank and finite batch closed"):
+			return
 	var save_path := WorldSave.new("colony_1").save_path()
 	var prior := FileAccess.get_sha256(save_path) if FileAccess.file_exists(save_path) else ""
 	await _key(KEY_F5)
@@ -194,7 +213,7 @@ func _produce(world: Node) -> void:
 	if _check(file != null, "write independent test witness"):
 		file.store_string(JSON.stringify({"pid": OS.get_process_id(), "slot": "colony_1",
 			"workshop": workshop, "storage": storage, "save_sha": FileAccess.get_sha256(save_path),
-			"logs": int(colony.call("storage_total", storage, LOG))}))
+			"logs": int(colony.call("storage_total", storage, LOG)), "cargo_logs": int(colony.call("cargo_total", LOG)), "pending_order": pending_order}))
 		file.close()
 
 
@@ -213,6 +232,33 @@ func _verify(world: Node, witness: Dictionary) -> void:
 		"same warehouse raw-log stock")
 	_check(FileAccess.file_exists(save_path) and FileAccess.get_sha256(save_path) == str(witness.get("save_sha", "")),
 		"fresh Continue left original save bytes intact")
+
+
+func _verify_pending(world: Node, witness: Dictionary) -> void:
+	var colony: Object = world.call("colony_object")
+	var save_path := WorldSave.new("colony_1").save_path()
+	var workshop := str(witness.get("workshop", ""))
+	var storage := str(witness.get("storage", ""))
+	_check(not workshop.is_empty() and not storage.is_empty() \
+		and world.call("building_record", workshop).get("type") == WORKSHOP \
+		and world.call("building_record", storage).get("type") == STORE
+		and world.call("is_building_complete", workshop) and world.call("is_building_complete", storage),
+		"same finished buildings by identity")
+	_check(int(colony.call("cargo_total", LOG)) == int(witness.get("cargo_logs", -1)), "same quantity of carried timber")
+	_check(colony.call("production_enabled", workshop) and int(colony.call("production_remaining", workshop)) == 1,
+		"same active finite order awaiting completion")
+	_check(int(colony.call("storage_total", storage, LOG)) == int(witness.get("logs", -1)),
+		"same warehouse raw-log stock")
+	_check(FileAccess.file_exists(save_path) and FileAccess.get_sha256(save_path) == str(witness.get("save_sha", "")),
+		"fresh Continue left original save bytes intact")
+	world.call("set_simulation_paused", false)
+	if not _check(await _wait(func(): return _closed_with_one_plank(colony, workshop, storage), 150),
+			"resumed production creates one plank and closes the original order"):
+		return
+	var deadline := Time.get_ticks_msec() + 8000
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+	_check(_closed_with_one_plank(colony, workshop, storage), "later dispatch did not duplicate the batch")
 
 
 func _closed_with_one_plank(colony: Object, workshop: String, storage: String) -> bool:
