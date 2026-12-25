@@ -1,5 +1,15 @@
 # System Design Documents（SDD）索引
 
+## 当前正式产品设计入口（2026-12-25）
+
+- [产品设计纲领 v0.1](../game-design/product-design-principles.md)：上位原则与设计权责。
+- [世界运行与玩家管理 v0.1（含迷雾最终收尾）](../game-design/uf-world-runtime-and-player-management-v0.1.md)：SDD-00/03/05/09 联读。
+- [居民自主行为与工作调度 v0.1](../game-design/resident-behavior-and-work.md)：SDD-01/07 联读。
+- [物资、物流与生产经济 v0.1](../game-design/material-logistics-and-production.md)：SDD-02/04 联读。
+
+以上均为已批准设计，不等于实施完成。实时执行以 [#103](https://github.com/Love-DC/Unbroken-Frontier/issues/103) 及关联 Issue/PR、最新 main 和精确 CI 为准。下方 12-13 实施矩阵仅为历史快照，不作当前完成度依据。新设计按[长期调度规范](uf-development-flow.md)归档排队，不抢占在途工作。
+
+
 **已批准经济规则：** [物资、物流与生产经济 v0.1](../game-design/material-logistics-and-production.md)；与 SDD-02 / SDD-04 联读，不表示已经上线。
 
 **已批准产品规则：** [居民自主行为与工作调度 v0.1](../game-design/resident-behavior-and-work.md)；与 SDD-01 / SDD-07 联读，不代表相关能力已实现。
@@ -36,7 +46,7 @@
 - **02C-B 电力拓扑（Issue #10）**：纯数据评估器、原型发电/导线/扫描器/深钻机、研究门控与运行时电网已由 #110/#112 集成；见 [PowerGrid 说明](../technical/issue-10-power-grid-evaluator.md) 与独立场景测试 `godot/scenes/dev/power_grid_test.tscn`。PR #92 仅移植其独立测试后关闭，不再恢复旧评估器核心。
 - **MVP-05 木板消费者（Issue #55）**：方向 A 已实现并集成为高容量木材库房 `wood_storehouse`（2×1、4 `wood.plank`、10 秒、200 单位容量，均为首轮原型值），由 #105/#112 进入 main；见 [存储规格 3.4](specs/storage-hauling-and-production.md#34-木材库房原型mvp-05c)。
 
-本节为当前 main 状态；下方历史交付记录与总表不代表所有系统已完整实现。Issue #12 继续跟踪跨 SDD 一致性与剩余差距。
+本节为 2026-12-13 历史 main 快照；下方历史交付记录与总表不代表所有系统已完整实现。Issue #12 继续跟踪跨 SDD 一致性与剩余差距。
 
 ## 状态定义
 
