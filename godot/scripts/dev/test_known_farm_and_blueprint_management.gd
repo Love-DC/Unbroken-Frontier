@@ -264,7 +264,8 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		var build_touch_action := await tap_button("Action_toggle_blueprint_auto_dispatch")
 		_check("touch uses the existing inspection action button to pause one's fogged blueprint",
 			touch_blueprint.get("id") == site_ids[0] and touch_blueprint.get("managed_blueprint", false)
-			and narrow_view(touch_blueprint) and build_touch_open and build_touch_rows.size() == 1
+			and narrow_view(touch_blueprint) and build_touch_open and build_touch_rows.size() == 2
+			and index_of(build_touch_rows, "demolish") >= 0
 			and index_of(build_touch_rows, DISPATCH) >= 0 and build_touch_action
 			and ledger.call("blueprint_auto_dispatch_paused", site_ids[0]))
 
