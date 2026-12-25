@@ -1,5 +1,7 @@
 # System Design Documents（SDD）索引
 
+**已批准经济规则：** [物资、物流与生产经济 v0.1](../game-design/material-logistics-and-production.md)；与 SDD-02 / SDD-04 联读，不表示已经上线。
+
 **已批准产品规则：** [居民自主行为与工作调度 v0.1](../game-design/resident-behavior-and-work.md)；与 SDD-01 / SDD-07 联读，不代表相关能力已实现。
 
 **版本：v0.14**  
