@@ -112,6 +112,76 @@ func open_farm() -> bool:
 	return await press(hud,"ColonistsWorkButton") and not button(hud,"Harvest").is_visible_in_tree() \
 		and await press(hud,"FarmOrdersView")
 
+func roster_probe_activate(at: Vector2, desktop: bool) -> void:
+	if not desktop:
+		await tap(at)
+		return
+	var motion := InputEventMouseMotion.new()
+	motion.position = at
+	motion.global_position = at
+	root.push_input(motion, true)
+	await frames(1)
+	for down in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = at
+		event.global_position = at
+		event.pressed = down
+		root.push_input(event, true)
+		await frames(2)
+	await frames(5)
+
+func probe_resident_drag() -> void:
+	var desktop := "--desktop" in OS.get_cmdline_user_args()
+	var scroll := hud.find_child("FarmOrders", true, false).get_parent().get_parent() as ScrollContainer
+	var rows := scroll.get_node("Rows")
+	var resident: Control = null
+	for node in rows.get_children():
+		if node.get_meta("tag", "") == "colonist:0":
+			resident = node as Control
+			break
+	if resident == null:
+		finish(6)
+		return
+	scroll.ensure_control_visible(resident)
+	await frames(8)
+	var vis: Rect2 = (hud.call("roster_view_rect") as Rect2).intersection(resident.get_global_rect())
+	if not check(vis.size.y >= 15, "resident row can receive pointer input"):
+		finish(6)
+		return
+	var at := vis.get_center()
+	var ids: Array = game.call("colonist_ids")
+	await roster_probe_activate(at, desktop)
+	check(hud.call("roster_selection") == [ids[0]], "one tap selects exactly the hit resident")
+	scroll.ensure_control_visible(resident)
+	await frames(8)
+	at = (hud.call("roster_view_rect") as Rect2).intersection(resident.get_global_rect()).get_center()
+	await roster_probe_activate(at, desktop)
+	check(hud.call("roster_selection").is_empty(), "a second tap clears that resident")
+	if desktop:
+		var select_again: bool = bool(hud.call("press_roster_key", KEY_1, false)) and hud.call("roster_selection") == [ids[0]]
+		var clear_again: bool = bool(hud.call("press_roster_key", KEY_1, false)) and hud.call("roster_selection").is_empty()
+		check(select_again and clear_again, "desktop number-key selection still toggles the same resident")
+		finish(6)
+		return
+	scroll.ensure_control_visible(resident)
+	await frames(8)
+	var view: Rect2 = hud.call("roster_view_rect")
+	at = view.intersection(resident.get_global_rect()).get_center()
+	var before := scroll.scroll_vertical
+	var starts := [0]
+	scroll.scroll_started.connect(func(): starts[0] += 1)
+	var direction := -1.0 if before < (scroll.get_v_scroll_bar().max_value - scroll.get_v_scroll_bar().page) * 0.75 else 1.0
+	var old_world_selection: Array = game.call("selected_colonist_ids")
+	Input.emulate_touch_from_mouse = true
+	await swipe(at, at + Vector2(0, direction * 96.0))
+	Input.emulate_touch_from_mouse = false
+	check(hud.call("roster_selection").is_empty() and game.call("selected_colonist_ids") == old_world_selection
+		and starts[0] > 0 and scroll.scroll_vertical != before,
+		"drag from a resident row scrolls without selecting or touching the world (before=%s after=%s started=%s roster=%s)" % [
+			before, scroll.scroll_vertical, starts[0], str(hud.call("roster_selection"))])
+	finish(6)
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if Guard.exact_home("uf-roster-harvest.") == "" or DirAccess.dir_exists_absolute("user://saves"):
@@ -134,6 +204,9 @@ func run() -> void:
 		finish(15)
 		return
 	await frames(15)
+	if "--resident-drag" in args:
+		await probe_resident_drag()
+		return
 	var modes := hud.find_child("CompactRosterModes",true,false) as HBoxContainer
 	var harvest := button(hud,"Harvest")
 	var scroll := hud.find_child("FarmOrders",true,false).get_parent().get_parent() as ScrollContainer

@@ -137,6 +137,8 @@ var _roster_feedback: String = ""
 ## position follows the cursor, otherwise every row past the panel edge would be
 ## a blind keypress.
 var _roster_scroll: ScrollContainer = null
+var _roster_touch_row: Label = null
+var _roster_touch_origin := Vector2.ZERO
 var _roster_rows: VBoxContainer = null
 var _roster_contents: VBoxContainer
 var _roster_modes: HBoxContainer
@@ -2765,6 +2767,7 @@ func close_roster() -> void:
 
 
 func _reset_roster_scroll() -> void:
+	_roster_touch_row = null
 	_roster_reveal_line = -1
 	_roster_reveal_frames = 0
 	_roster_reveal_key = ""
@@ -3091,7 +3094,9 @@ func _fill_roster() -> void:
 			label.text_overrun_behavior = overrun
 		label.set_meta("tag", tag)
 		label.tooltip_text = tr("Right-click to center on this resident") if tag.begins_with("colonist:") else ""
-		label.mouse_filter = Control.MOUSE_FILTER_STOP if identity or tag.begins_with("colonist:") else Control.MOUSE_FILTER_IGNORE
+		var interactive := identity or tag.begins_with("colonist:")
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE if not interactive else (
+			Control.MOUSE_FILTER_PASS if _roster_modes.visible else Control.MOUSE_FILTER_STOP)
 	_refresh_work_mouse_controls(resident_names)
 	_reveal_roster_row(rows)
 
@@ -3208,6 +3213,7 @@ func _attach_roster_scroll(panel: PanelContainer) -> void:
 	_roster_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_roster_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	_roster_scroll.follow_focus = false
+	_roster_scroll.scroll_started.connect(func() -> void: _roster_touch_row = null)
 	_roster_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_roster_contents = VBoxContainer.new()
 	panel.add_child(_roster_contents)
@@ -3400,8 +3406,21 @@ func _move_work_profile_cursor(profile: String) -> void:
 
 
 func _on_work_roster_row_input(event: InputEvent, row: Label) -> void:
-	if not _roster_open or _renaming or not event is InputEventMouseButton \
-			or not event.pressed:
+	if not _roster_open or _renaming or not event is InputEventMouseButton:
+		return
+	var touch := _roster_modes.visible and event.device == InputEvent.DEVICE_ID_EMULATION
+	if touch and event.button_index == MOUSE_BUTTON_LEFT:
+		# Keep the press in the existing ScrollContainer's gesture path. A
+		# touch selects only after a short release on that same row.
+		if event.pressed:
+			_roster_touch_row = row
+			_roster_touch_origin = event.global_position
+			return
+		var same_row := _roster_touch_row == row and Rect2(Vector2.ZERO, row.size).has_point(event.position)
+		_roster_touch_row = null
+		if not same_row or _roster_touch_origin.distance_to(event.global_position) > _roster_scroll.scroll_deadzone:
+			return
+	elif not event.pressed:
 		return
 	var tag := str(row.get_meta("tag", ""))
 	if event.button_index == MOUSE_BUTTON_RIGHT and tag.begins_with("colonist:"):
@@ -3426,7 +3445,8 @@ func _on_work_roster_row_input(event: InputEvent, row: Label) -> void:
 		_fill_roster()
 	else:
 		return
-	row.accept_event()
+	if not touch:
+		row.accept_event()
 
 
 
