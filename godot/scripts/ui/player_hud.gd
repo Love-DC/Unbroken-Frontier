@@ -3036,9 +3036,10 @@ func _set_level(level: int, mouse_input := false) -> void:
 	if not bool(_controller.call(setter, profile_id, job, level)):
 		_roster_feedback = Text.identity_error(str(_settings_error()))
 	else:
+		var settings: Object = _controller.call("work_settings_object")
 		_roster_feedback = tr("%s: %s %s (%d colonists)") % [
-			_staring_name(profile_id), Text.job_name(job), Text.priority_level(level),
-			_member_count(profile_id)]
+			str(settings.call("profile_name", profile_id)), Text.job_name(job), Text.priority_level(level),
+			int(settings.call("member_count", profile_id))]
 	_fill_roster()
 
 
@@ -3046,22 +3047,6 @@ func _settings_error() -> String:
 	var settings: Object = _controller.call("work_settings_object") \
 		if _controller.has_method("work_settings_object") else null
 	return str(settings.get("last_error")) if settings != null else ""
-
-
-func _staring_name(profile_id: String) -> String:
-	for row_v in (_controller.call("work_profile_report") as Array):
-		var row: Dictionary = row_v as Dictionary
-		if str(row.get("id", "")) == profile_id:
-			return str(row.get("name", ""))
-	return ""
-
-
-func _member_count(profile_id: String) -> int:
-	for row_v in (_controller.call("work_profile_report") as Array):
-		var row: Dictionary = row_v as Dictionary
-		if str(row.get("id", "")) == profile_id:
-			return int(row.get("members", 0))
-	return 0
 
 
 func _fill_roster() -> void:
@@ -3385,8 +3370,15 @@ func _refresh_work_mouse_controls(resident_names: Dictionary) -> void:
 		var id := str(members[i])
 		var label := str(resident_names.get(id, id))
 		names.append("%s (%s)" % [label, id] if label != id and int(name_counts.get(label, 0)) > 1 else label)
-	_work_mouse_scope.text = tr("Editing %s affects %d: %s") % [
-		_staring_name(profile), members.size(), ", ".join(names)]
+	var profile_name := str(settings.call("profile_name", profile)) if settings != null else ""
+	var assign_destination := tr("Assign selected residents to %s") % profile_name
+	var scope_text := tr("Editing %s affects %d: %s") % [
+		profile_name, members.size(), ", ".join(names)]
+	if not _roster_selection.is_empty() and not profile.is_empty():
+		# Touch players cannot rely on hovering the assignment button.
+		scope_text += "\n" + assign_destination
+	if _work_mouse_scope.text != scope_text:
+		_work_mouse_scope.text = scope_text
 	var job := marked_job()
 	_work_mouse_job.text = "%s: %s" % [tr("Job"), Text.job_name(job)]
 	_work_mouse_job.tooltip_text = tr("Click to change job")
@@ -3402,7 +3394,7 @@ func _refresh_work_mouse_controls(resident_names: Dictionary) -> void:
 	_work_mouse_personal.text = tr("Only this colonist: copy and assign")
 	_work_mouse_personal.disabled = _personal_work_source().is_empty()
 	_work_mouse_assign.text = tr("Assign selected (%d)") % _roster_selection.size()
-	_work_mouse_assign.tooltip_text = tr("Assign selected residents to %s") % _staring_name(profile)
+	_work_mouse_assign.tooltip_text = assign_destination
 	_work_mouse_assign.disabled = _roster_selection.is_empty() or profile.is_empty() or _renaming
 
 

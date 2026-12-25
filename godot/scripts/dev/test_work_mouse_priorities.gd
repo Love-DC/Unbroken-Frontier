@@ -440,6 +440,11 @@ func probe_assign(settings: Object, ids: Array, original_a: String, original_b: 
 	check(hud.call("roster_selection") == [a_id], "real pointer selects only the intended resident")
 	check(target_index >= 0 and await pick_identity_row(target_index),
 		"real pointer highlights a different existing identity")
+	var scope := hud.find_child("WorkPriorityScope", true, false) as Label
+	var assign_line := hud.tr("Assign selected residents to %s") % str(target.get("name", ""))
+	check(scope != null and scope.is_visible_in_tree()
+		and scope.text.ends_with("\n" + assign_line),
+		"assignment destination is visible before clicking, not confined to hover text")
 	var wanted := 2 if b_before != 2 else 3
 	check(await click_named("WorkPriority%d" % wanted)
 		and str(settings.call("profile_of", a_id)) == original_a
@@ -453,7 +458,8 @@ func probe_assign(settings: Object, ids: Array, original_a: String, original_b: 
 		and int(game.call("work_priority_of", a_id, job)) == wanted
 		and int(game.call("work_priority_of", b_id, job)) == b_before
 		and hud.call("roster_selection").is_empty() and assign.disabled
+		and not scope.text.contains(assign_line)
 		and str(hud.call("roster_feedback")).contains(str(target.get("name", ""))),
 		"only that resident moves and takes the new priority; the other resident stays unchanged")
 	print("UF_WORK_MOUSE_ASSIGN passed=%d total=%d" % [passed, total])
-	quit(0 if total == 8 and passed == total else 1)
+	quit(0 if total == 9 and passed == total else 1)
