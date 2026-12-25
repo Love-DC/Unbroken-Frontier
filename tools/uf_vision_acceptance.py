@@ -16,7 +16,7 @@ CASES = (
     ("workshop-management", "uf-vision-regression.", ["res://scenes/dev/production_test.tscn", "--", "--uf-production-mode=workshop_menu_fog", "--uf-suite-id=workshop-management"], r"\[UF_SUITE_RESULT\] suite=workshop-management total=33 passed=33 failed=0 ok=true"),
     ("production-full", "uf-vision-regression.", ["res://scenes/dev/production_test.tscn", "--", "--uf-production-mode=full", "--uf-suite-id=production-full"], r"\[UF_SUITE_RESULT\] suite=production-full total=220 passed=220 failed=0 ok=true"),
     ("workshop-ui-and-disk", "uf-fog-workshop-ui.", ["--script", "res://scripts/dev/test_fog_workshop_ui_gap.gd", "--", "--isolated-headless"], r"UF_FOG_WORKSHOP_UI passed=13 total=13"),
-    ("known-farm-and-blueprint-management", "uf-known-management.", ["--script", "res://scripts/dev/test_known_farm_and_blueprint_management.gd", "--", "--isolated-headless"], r"UF_KNOWN_MANAGEMENT passed=18 total=18"),
+    ("known-farm-and-blueprint-management", "uf-known-management.", ["--script", "res://scripts/dev/test_known_farm_and_blueprint_management.gd", "--", "--isolated-headless"], r"UF_KNOWN_MANAGEMENT passed=23 total=23"),
     ("known-storage-management", "uf-known-storage.", ["--script", "res://scripts/dev/test_known_storage_management.gd", "--", "--isolated-headless"], r"UF_KNOWN_STORAGE passed=8 total=8"),
 )
 

@@ -1085,6 +1085,27 @@ func refresh_ore_tile(world_tile: Vector2i) -> void:
 ## ChunkData stays the only place that knows how stacks merge and split; these
 ## wrappers only resolve world -> local and refresh the overlay.
 
+## Run one synchronous ground edit against the canonical writable owner.
+## Claim bounded cache ownership before changing nonresident data so ordinary
+## save collection and queued generation cannot lose the edit.
+func edit_ground_cell(world_tile: Vector2i, edit: Callable, allow_nonresident: bool = false) -> bool:
+	var coord: Vector2i = CoordsScript.world_to_chunk(world_tile)
+	var key: String = CoordsScript.chunk_key(coord)
+	var data: Object = _active.get(key, null)
+	if data == null and allow_nonresident:
+		data = _streamed_ecology_owner(key)
+		if data == null:
+			data = _resolve_chunk_data(coord, true)
+			if data == null or not _cache_chunk(key, data):
+				return false
+	if data == null:
+		return false
+	var edited := bool(edit.call(data, CoordsScript.world_to_local_tile(world_tile)))
+	if edited and _active.has(key) and _ore_view != null and _ore_view.has_method("refresh_tile"):
+		_ore_view.call("refresh_tile", world_tile)
+	return edited
+
+
 func add_ground_items_at(world_tile: Vector2i, item_type_id: String, count: int) -> Dictionary:
 	var ctx: Dictionary = _active_chunk_context(world_tile)
 	if ctx.is_empty():
@@ -1392,7 +1413,7 @@ func corrupt_area(world_tile: Vector2i, radius: int = 0, now: float = -1.0) -> D
 ## Resolve a chunk for a write that is not scoped to the active set: live data
 ## if we hold it, the saved record if the slot has one, and otherwise the
 ## deterministic generated chunk (which the caller must then persist).
-func _resolve_chunk_data(coord: Vector2i) -> Object:
+func _resolve_chunk_data(coord: Vector2i, keep_invalid_record: bool = false) -> Object:
 	if not _allows_chunk(coord):
 		return null
 	var key: String = CoordsScript.chunk_key(coord)
@@ -1404,7 +1425,7 @@ func _resolve_chunk_data(coord: Vector2i) -> Object:
 	if _disk_provider != null and _disk_provider.has_method("has_modified_chunk") \
 			and bool(_disk_provider.call("has_modified_chunk", key)):
 		var saved: Object = _disk_provider.call("load_modified_chunk", key)
-		if saved != null:
+		if saved != null or keep_invalid_record:
 			return saved
 	return GeneratorScript.generate(coord, CoordsScript.SEED, {}, _generate_corruption)
 

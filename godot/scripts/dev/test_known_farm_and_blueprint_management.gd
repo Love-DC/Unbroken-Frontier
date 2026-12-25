@@ -44,7 +44,7 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		await exercise()
 		var n := (_report.checks as Dictionary).size()
 		print("UF_KNOWN_MANAGEMENT passed=%d total=%d" % [_passed_count(), n])
-		get_tree().quit(0 if n == 18 and _all_checks_ok() else 1)
+		get_tree().quit(0 if n == 23 and _all_checks_ok() else 1)
 
 	func set_sight(hidden: bool) -> void:
 		for index in origins.size():
@@ -332,3 +332,44 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		_check("fog cancel rejects a stale row after material delivery, preserving the ledger",
 			delivered_after_offer.get("accepted", 0) == 1 and stale_cancel and ledger.call("has_building", replacement)
 			and int((ledger.call("delivered_of", replacement) as Dictionary).get(LOG, 0)) == 1)
+
+		rows = await open_rows(site_tiles[1])
+		var ground_before := int(_controller.call("ground_item_count", site_tiles[1], LOG))
+		_controller.set("_inject_transfer_fault", "cancel_blueprint_ground")
+		var failed := await choose(rows, "demolish")
+		_controller.set("_inject_transfer_fault", "")
+		_check("supplied fog cancellation rolls back the exact anchor on fault", failed
+			and ledger.call("has_building", replacement)
+			and int(_controller.call("ground_item_count", site_tiles[1], LOG)) == ground_before)
+		rows = await open_rows(site_tiles[1])
+		var refunded := await choose(rows, "demolish")
+		_check("supplied fog cancellation returns goods once at the construction anchor",
+			refunded and not ledger.call("has_building", replacement)
+			and int(_controller.call("ground_item_count", site_tiles[1], LOG)) == ground_before + 1)
+		var streamer: Object = _controller.get("_streamer")
+		var remote := Vector2i(96, 96)
+		var was_unloaded := not bool(streamer.call("has_active_chunk_at", remote))
+		var remote_baseline: Array[int] = []
+		var remote_written := bool(streamer.call("edit_ground_cell", remote,
+			func(data: Object, local: Vector2i) -> bool:
+				remote_baseline.append(int(data.call("get_ground_item_count", local, LOG)))
+				return bool(data.call("add_ground_items", local, LOG, 1).get("ok", false)), true))
+		_check("exact-cell write succeeds without activating the nonresident chunk",
+			was_unloaded and remote_written and not streamer.call("has_active_chunk_at", remote))
+		var saved := bool(_controller.call("save_slot", TEST_SLOT))
+		var loaded: Dictionary = _controller.call("load_slot", TEST_SLOT)
+		await _wait_frames(60)
+		ledger = _controller.call("colony_object")
+		_check("reloaded cancellation keeps the returned quantity and removed blueprint",
+			saved and loaded.get("ok", false) and not ledger.call("has_building", replacement)
+			and int(_controller.call("ground_item_count", site_tiles[1], LOG)) == ground_before + 1)
+
+		streamer = _controller.get("_streamer")
+		var remote_reloaded: Array[int] = []
+		streamer.call("edit_ground_cell", remote,
+			func(data: Object, local: Vector2i) -> bool:
+				remote_reloaded.append(int(data.call("get_ground_item_count", local, LOG)))
+				return false, true)
+		_check("cold slot read persists the nonresident ground write without duplication",
+			saved and loaded.get("ok", false) and remote_baseline.size() == 1 and remote_reloaded.size() == 1
+			and remote_reloaded[0] == remote_baseline[0] + 1)
