@@ -3064,12 +3064,13 @@ func _dispatch_food() -> void:
 			# carried-food order can start. A failed bid must leave the old order.
 			if float(colony.call("food_value", colonist_id)) <= 0.0 \
 					and _manual_command_active(colonist) \
-					and str(colonist.get("work_kind")) not in ["eat", "emergency_forage", "attack"]:
+					and str(colonist.get("work_kind")) not in ["eat", "forage", "emergency_forage", "attack"]:
 				var urgent := _carried_food_sample(colonist, colonist_id)
 				if not urgent.is_empty() and _assign_food(colonist, colonist_id, urgent):
 					_release_manual(colonist_id)
 					_clear_walk_waypoints(colonist_id, false)
 					_food_ground_after.erase(colonist_id)
+					show_toast(tr("Food %d%% · very hungry") % 0)
 			continue
 		# Preference only ranks already-reachable food in the existing search
 		# budget. At starvation (empty food bar), ordinary survival comes first.
