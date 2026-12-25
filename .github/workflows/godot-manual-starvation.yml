@@ -1,0 +1,48 @@
+name: Godot Manual Starvation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/godot-manual-starvation.yml"
+      - "godot/scripts/dev/test_manual_walk_starvation.gd"
+
+permissions:
+  contents: read
+
+jobs:
+  manual-starvation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          submodules: recursive
+      - name: Import resources with pinned Godot
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          echo "source=$(git rev-parse HEAD) tree=$(git rev-parse 'HEAD^{tree}')"
+          curl -fL --retry 3 https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-engine"
+          sudo install "$RUNNER_TEMP/godot-engine/Godot_v4.7.2-stable_linux.x86_64" /usr/local/bin/godot
+          godot --version | grep -E '^4\.7\.2\.stable\.'
+          timeout 4m godot --headless --editor --path godot --import --quit
+      - name: Manual walk, starvation and carried food
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_probe() {
+            local script="$1" expected="$2" log="$RUNNER_TEMP/scheduler-${1##*/}.log"
+            local home
+            home="$(mktemp -d /tmp/uf-manual-starvation.XXXXXXXX)"
+            env HOME="$home" XDG_DATA_HOME="$home" XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache" \
+              timeout 2m godot --headless --path godot --fixed-fps 30 --script "res://scripts/$script.gd" 2>&1 | tee "$log"
+            test "$(grep -Fxc "$expected" "$log")" = 1
+            if grep -E '^(SCRIPT ERROR:|ERROR:|\[FAIL\])' "$log"; then exit 1; fi
+          }
+          run_probe dev/test_manual_walk_starvation 'UF_MANUAL_STARVATION passed=9 total=9'
