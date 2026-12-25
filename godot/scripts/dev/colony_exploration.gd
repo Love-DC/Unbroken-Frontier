@@ -6819,7 +6819,7 @@ func command_selected_move(world_pos: Vector2) -> bool:
 
 
 func _dispatch_selected_walk(tiles: Array, world_pos: Vector2, goal_tile: Vector2i,
-		allowed: Callable = Callable()) -> bool:
+		allowed: Callable = Callable(), projected_walk: RefCounted = null) -> bool:
 	if _selected == null or bool(_selected.get("incapacitated")) or tiles.is_empty():
 		return false
 	# The player's order wins: free the reservation before the walk starts so the
@@ -6829,7 +6829,7 @@ func _dispatch_selected_walk(tiles: Array, world_pos: Vector2, goal_tile: Vector
 	# the ore tile or tech becomes available to the scheduler again.
 	_release_manual(str((_selected as Object).get("stable_id")))
 	var moved: bool = bool((_selected as Object).call("command_path", tiles,
-		world_pos, goal_tile, MOVE_PATH_BUDGET, allowed))
+		world_pos, goal_tile, MOVE_PATH_BUDGET, allowed, projected_walk))
 	if moved:
 		var id := str((_selected as Object).get("stable_id"))
 		_clear_walk_waypoints(id, false)
@@ -10609,6 +10609,63 @@ func _ordinary_click_goal_taken(tile: Vector2i) -> bool:
 	return false
 
 
+## A per-order projection for the existing A*: only current observations
+## (or a real attempted edge) may consult live walkability.
+class PlayerKnowledgeWalk extends RefCounted:
+	var world: Node
+	var edge_blocked: Dictionary = {}
+
+	func begin_query() -> void:
+		world.walkability.begin_query()
+
+	func end_query() -> void:
+		world.walkability.end_query()
+
+	func check(tile: Vector2i) -> Dictionary:
+		if world._outside_world(tile):
+			return {"available": true, "walkable": false}
+		if world.tile_state(tile) == ExplorationScript.VISIBLE:
+			return world.tile_walkability(tile)
+		if edge_blocked.has(tile):
+			return {"available": true, "walkable": false}
+		var remembered: int = world.fog.state.get_remembered_terrain(tile)
+		return {"available": true, "walkable": remembered != ChunkGeneratorScript.TERRAIN_OCEAN}
+
+	func replan(here: Vector2i, waypoint: Vector2i, goal: Vector2i, budget: int) -> Dictionary:
+		var cells := [waypoint]
+		if here.x != waypoint.x and here.y != waypoint.y:
+			cells.append(Vector2i(here.x, waypoint.y))
+			cells.append(Vector2i(waypoint.x, here.y))
+		for cell: Vector2i in cells:
+			var actual: Dictionary = world.tile_walkability(cell)
+			if not bool(actual.get("available", false)):
+				return {"ok": false, "status": "data_unavailable"}
+			if not bool(actual.get("walkable", false)):
+				edge_blocked[cell] = true
+		var search: Object = NavigationServiceScript.new()
+		search.configure(self)
+		return search.find_path(here, goal, budget)
+
+
+func _command_player_knowledge_walk(world_pos: Vector2, goal: Vector2i) -> bool:
+	if not is_instance_valid(_selected) or fog == null or fog.state == null or walkability == null:
+		return false
+	var projection := PlayerKnowledgeWalk.new()
+	projection.world = self
+	var search: Object = NavigationServiceScript.new()
+	search.configure(projection)
+	var result: Dictionary = search.find_path(_selected.call("world_tile"), goal, MOVE_PATH_BUDGET)
+	if not bool(result.get("ok", false)):
+		var status := str(result.get("status", ""))
+		if status in [NavigationServiceScript.STATUS_NO_PATH, NavigationServiceScript.STATUS_TARGET_BLOCKED]:
+			show_toast(tr("There is no route to that target"))
+		else:
+			show_toast(tr("Movement blocked. Issue a new move order."))
+		return false
+	return _dispatch_selected_walk(result.get("path", []), world_pos, goal,
+		Callable(), projection)
+
+
 func _right_click_at_screen(screen_pos: Vector2, shift: bool = false) -> void:
 	if _combat_pending != "":
 		var target_tile: Vector2i = ExplorationScript.world_pos_to_tile(screen_to_world(screen_pos))
@@ -10625,6 +10682,14 @@ func _right_click_at_screen(screen_pos: Vector2, shift: bool = false) -> void:
 		return
 	var payload: Dictionary = context_actions_at_screen(screen_pos)
 	var target: Dictionary = payload.get("target", {}) as Dictionary
+	var clicked: Vector2i = ExplorationScript.world_pos_to_tile(screen_to_world(screen_pos))
+	var knowledge: int = tile_state(clicked)
+	if not shift and selected_colonist_ids().size() == 1 and not _outside_world(clicked) \
+			and (knowledge == ExplorationScript.UNEXPLORED or (knowledge == ExplorationScript.EXPLORED \
+			and (payload.get("actions", []) as Array).is_empty())):
+		_context_target = {}
+		_command_player_knowledge_walk(screen_to_world(screen_pos), clicked)
+		return
 	# Only the original one-click move target can be queued. Shift does not
 	# turn resource, building, or fog clicks into another kind of order.
 	var open_ground := str(target.get("kind", "")) == "tile" and bool(target.get("visible", false)) \
