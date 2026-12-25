@@ -9,6 +9,11 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/godot-player-entry.yml"
+      - "tools/uf_vision_acceptance.py"
+      - "godot/tests/test_blueprint_*.gd"
+      - "godot/scripts/dev/test_architect_batch_bill.gd"
+      - "godot/scripts/dev/test_auto_construction_priority.gd"
+      - "godot/scripts/world/architect_mode.gd"
       - "godot/scripts/dev/entry_smoke.gd"
       - "godot/scripts/dev/test_fresh_plank_and_cold.gd"
       - "godot/scripts/dev/test_cross_chunk_wood_cold.gd"
@@ -208,6 +213,25 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/uf_vision_acceptance.py --godot "$(command -v godot)" --expected-sha "$EXPECTED_SHA"
+
+      - name: Normal blueprint placement and construction regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_blueprint_window() {
+            local script="$1" profile_prefix="$2" marker="$3"
+            local profile log
+            profile="$(mktemp -d "/tmp/$profile_prefix.XXXXXXXX")"
+            log="$RUNNER_TEMP/$profile_prefix.log"
+            env HOME="$profile" XDG_DATA_HOME="$profile" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache" \
+              timeout 4m xvfb-run -a -s "-screen 0 1600x900x24" \
+              godot --audio-driver Dummy --path godot --fixed-fps 30 --resolution 900x600 --rendering-method gl_compatibility \
+              --script "res://scripts/dev/$script.gd" 2>&1 | tee "$log"
+            grep -Fx "$marker" "$log"
+            if grep -E '^(SCRIPT ERROR:|ERROR:)' "$log"; then exit 1; fi
+          }
+          run_blueprint_window test_architect_batch_bill uf-architect-batch-bill 'UF_ARCHITECT_BATCH_BILL passed=4 total=4'
+          run_blueprint_window test_auto_construction_priority uf-auto-construction-priority 'UF_AUTO_CONSTRUCTION_PRIORITY passed=5 total=5'
 
       - name: Work roster assignment through the visible controls
         shell: bash

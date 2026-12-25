@@ -187,7 +187,7 @@ func run() -> void:
 	var far := str(sites[1].id)
 	var key := "build:" + far
 	await open_tile(sites[1].tile)
-	var marked := await click_option("automatic_construction_priority", "自动建造优先")
+	var marked := await click_option("automatic_construction_priority", "优先给这里送料和施工")
 	var payload: Dictionary = colony.call("serialize")
 	var restored := State.new()
 	var ignored := State.new()

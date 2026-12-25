@@ -557,12 +557,24 @@ func _ready() -> void:
 		_hud.call("bind", self)
 
 
+func _blueprint_remembered_terrain(tile: Vector2i) -> int:
+	if fog == null or not _blueprint_tile_is_explored(tile):
+		return -1
+	return int(fog.state.call("get_remembered_terrain", tile))
+
+
+func _blueprint_tile_is_explored(tile: Vector2i) -> bool:
+	return tile_state(tile) in [ExplorationScript.VISIBLE, ExplorationScript.EXPLORED]
+
+
 ## MVP-03-A: the build session and its preview node. Built in code rather than in
 ## the scene file so every dev scene and the formal entry share one setup, and a
 ## scene cannot accidentally ship a session wired to nothing.
 func _bind_architect() -> void:
 	architect = ArchitectModeScript.new()
 	architect.call("set_tile_visibility", _tile_is_visible_for_drill_hint)
+	architect.call("set_tile_exploration", _blueprint_tile_is_explored)
+	architect.call("set_remembered_terrain", _blueprint_remembered_terrain)
 	architect.call("set_colony", colony)
 	_blueprint_preview = BlueprintPreviewScript.new()
 	_blueprint_preview.name = "BlueprintPreview"
@@ -17358,6 +17370,16 @@ func _carried_count(colonist_id: String) -> int:
 ## the bill, then the clock. Progress is written by advance_construction() only;
 ## this function never touches it directly, so an interruption can only ever
 ## leave the site with the time it already earned.
+func _recheck_blueprint_at_arrival(colonist: Node, building_id: String) -> bool:
+	if bool(colony.call("recheck_blueprint_site", building_id)):
+		return true
+	colony.call("set_blueprint_auto_dispatch_paused", building_id, true)
+	var reason := tr("Construction paused: the site is no longer suitable.")
+	show_toast(reason)
+	_fail_work_target(colonist, reason, false)
+	return false
+
+
 func _apply_construction_cycle(colonist: Node, tile: Vector2i) -> void:
 	if colony == null:
 		_fail_work_target(colonist, "colony state unavailable")
@@ -17386,6 +17408,8 @@ func _apply_construction_cycle(colonist: Node, tile: Vector2i) -> void:
 		# Materials were removed from under the builder (a demolition elsewhere,
 		# a hand-edited save). Stop instead of finishing out of thin air.
 		_fail_work_target(colonist, "build site is missing materials")
+		return
+	if not _recheck_blueprint_at_arrival(colonist, site):
 		return
 	var seconds: float = float(colonist.get("work_period"))
 	var result: Dictionary = colony.call("advance_construction", site, seconds)
@@ -17498,6 +17522,8 @@ func _apply_haul_cycle(colonist: Node, tile: Vector2i) -> void:
 	var take: int = mini(carried, int(missing[item]))
 	if take <= 0:
 		_fail_work_target(colonist, "nothing the site still needs")
+		return
+	if not _recheck_blueprint_at_arrival(colonist, building_id):
 		return
 	var removed: Dictionary = colony.call("remove_cargo", colonist_id, take)
 	if not bool(removed.get("ok", false)):
