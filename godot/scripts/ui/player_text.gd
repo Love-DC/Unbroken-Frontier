@@ -879,7 +879,8 @@ static func inspection_lines(target: Dictionary) -> String:
 		lines.append(_t("Harvest mark kept. Bring a colonist back to see this tile.") \
 			if bool(target.get("hidden_harvest_mark", false)) else _t("Not currently visible - no live details"))
 		return "\n".join(lines)
-	if not bool(target.get("visible", false)) and not target.get("managed_workshop", false):
+	if not bool(target.get("visible", false)) and not target.get("managed_workshop", false) \
+			and not target.get("managed_storage", false):
 		lines.append(_t("Harvest mark kept. Bring a colonist back to see this tile.") \
 			if bool(target.get("hidden_harvest_mark", false)) else _t("Not currently visible - no live details"))
 		return "\n".join(lines)
