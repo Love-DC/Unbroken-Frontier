@@ -153,7 +153,11 @@ func _check_help() -> void:
 	var tree_menu_hint: String = PlayerTextScript.context_hint({"selected": true, "tree": true})
 	_check("guide_names_mature_tree_order",
 		PlayerTextScript.guide_action(2) == "mine"
-		and wood_lesson.contains("right-click") and wood_lesson.contains("mature trees to chop")
+		and wood_lesson.begins_with("Right-click ripe berries or a mature tree")
+		and wood_lesson.find("open its menu") > 0
+		and wood_lesson.find("Choose " + str(tr("Mark for harvest"))) > wood_lesson.find("open its menu")
+		and wood_lesson.find("assign chopping") > wood_lesson.find("open its menu")
+		and wood_lesson.contains("Mine visible ore or skip this step")
 		and tree_menu_hint.contains("mature tree's menu (mouse: right-click)")
 		and help.contains("RMB: open context actions on objects"),
 		"%s | %s" % [wood_lesson, tree_menu_hint])
