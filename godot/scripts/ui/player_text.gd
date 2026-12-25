@@ -856,7 +856,7 @@ static func inspection_lines(target: Dictionary) -> String:
 		_t("Command actor: %s") % (actor if actor != "" else _t("none")),
 		_t("Tile: %d,%d") % [tile.x, tile.y],
 	]
-	if not bool(target.get("visible", false)):
+	if not bool(target.get("visible", false)) and not target.get("managed_workshop", false):
 		lines.append(_t("Harvest mark kept. Bring a colonist back to see this tile.") \
 			if bool(target.get("hidden_harvest_mark", false)) else _t("Not currently visible - no live details"))
 		return "\n".join(lines)
