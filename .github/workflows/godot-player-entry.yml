@@ -11,6 +11,8 @@ on:
       - ".github/workflows/godot-player-entry.yml"
       - "tools/uf_vision_acceptance.py"
       - "godot/tests/test_blueprint_*.gd"
+      - "godot/scripts/dev/test_architect_batch_bill.gd"
+      - "godot/scripts/dev/test_auto_construction_priority.gd"
       - "godot/scripts/world/architect_mode.gd"
       - "godot/scripts/dev/entry_smoke.gd"
       - "godot/scripts/dev/test_fresh_plank_and_cold.gd"
