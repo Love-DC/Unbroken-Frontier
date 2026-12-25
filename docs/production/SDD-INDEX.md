@@ -11,6 +11,8 @@
 
 - [农业、畜牧与自然资源 v0.1](../game-design/agriculture-husbandry-and-natural-resources.md)：SDD-00/01/02/04/05 联读。
 
+- [战斗、防御与居民健康 v0.1](../game-design/combat-defense-and-health.md)：SDD-06/07 联读，含身份防御、装备消耗及腐化战略定位。
+
 以上均为已批准设计，不等于实施完成。实时执行以 [#103](https://github.com/Love-DC/Unbroken-Frontier/issues/103) 及关联 Issue/PR、最新 main 和精确 CI 为准。下方 12-13 实施矩阵仅为历史快照，不作当前完成度依据。新设计按[长期调度规范](uf-development-flow.md)归档排队，不抢占在途工作。
 
 
