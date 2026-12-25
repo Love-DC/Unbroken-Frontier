@@ -656,7 +656,13 @@ func _t8_save_failure() -> void:
 	_check("t8_error_is_diagnostic", error_text.contains("rename error"), error_text)
 	_check("t8_dirty_flag_preserved", (_controller.call("collect_modified_keys") as Array).has("1,2"), str(_controller.call("collect_modified_keys")))
 	_check("t8_session_keeps_chunk", bool(_controller.call("session_has_chunk", c)), "chunk=1,2")
-	_check("t8_no_tmp_file_left", not FileAccess.file_exists("user://saves/%s/world.json.tmp" % SLOT), "tmp cleaned")
+	var tmp_files := DirAccess.get_files_at("user://saves/%s" % SLOT)
+	var tmp_left := false
+	for name: String in tmp_files:
+		if name.begins_with("world.json.tmp"):
+			tmp_left = true
+			break
+	_check("t8_no_tmp_file_left", not tmp_left, "tmp cleaned")
 
 	DirAccess.remove_absolute("user://saves/%s/world.json" % SLOT)
 	_unblock_save_path(SLOT)
@@ -863,19 +869,27 @@ func _t11_slot_isolation() -> void:
 	var slot_before_bad: String = str(_controller.call("session_slot"))
 	_check("t11_unreadable_target_fails", not bool(_controller.call("save_slot", SLOT_BAD)), str(_controller.call("last_switch_error")))
 	_check("t11_unreadable_target_keeps_slot", str(_controller.call("session_slot")) == slot_before_bad, "slot=%s" % str(_controller.call("session_slot")))
-	_check("t11_unreadable_target_error", str(_controller.call("last_switch_error")).contains("could not be loaded"), str(_controller.call("last_switch_error")))
+	_check("t11_unreadable_target_error", str(_controller.call("last_switch_error")).contains("unsupported save version: 99"), str(_controller.call("last_switch_error")))
 	_check("t11_unreadable_target_world_usable", int(_controller.call("chunk_tile", chunk_a, tile_a)) == _generated_tile(chunk_a, tile_a), "world still readable")
 
 	# Failure path 2: the current slot cannot be flushed, so the switch must abort
 	# before the provider is touched.
-	var blocked: bool = _block_save_path(SLOT_C)
+	var path := "user://saves/%s/world.json" % SLOT_C
+	var backup := path + ".test-backup"
+	# Disturb the committed path without discarding its exact bytes. Otherwise
+	# the stale-write guard correctly blocks unrelated cases later in the suite.
+	var archived := DirAccess.rename_absolute(path, backup) == OK
+	var blocked: bool = archived and _block_save_path(SLOT_C)
 	_check("t11_blocked_current_slot_created", blocked, "world.json is a directory")
 	print("[EXPECTED_FAILURE_INJECTION] current slot world.json replaced by a directory; the next WorldSave error is deliberate")
 	var slot_before_blocked: String = str(_controller.call("session_slot"))
 	_check("t11_blocked_current_slot_aborts", not bool(_controller.call("save_slot", SLOT_B)), str(_controller.call("last_switch_error")))
 	_check("t11_blocked_current_slot_keeps_slot", str(_controller.call("session_slot")) == slot_before_blocked, "slot=%s" % str(_controller.call("session_slot")))
-	_check("t11_blocked_current_slot_error", str(_controller.call("last_switch_error")).contains("could not be saved"), str(_controller.call("last_switch_error")))
+	var blocked_error := str(_controller.call("last_switch_error"))
 	_unblock_save_path(SLOT_C)
+	var restored := archived and DirAccess.rename_absolute(backup, path) == OK
+	_check("t11_blocked_current_slot_error", blocked_error.contains("could not be saved")
+		and blocked_error.contains("the save changed on disk") and restored, blocked_error)
 
 
 ## 12. Cross-slot save: the target slot's commit fails AFTER the provider has
