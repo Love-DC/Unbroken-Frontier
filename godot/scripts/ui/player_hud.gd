@@ -2305,9 +2305,7 @@ func _sites_text() -> String:
 		# An empty warehouse reads zero and a world without a warehouse never
 		# reaches this block. Blueprints are already filtered out above; carried
 		# loads and ground piles never enter a storage ledger.
-		var food_line: String = Text.stored_food_summary(storage_rows)
-		if food_line != "":
-			lines.append(food_line)
+		lines.append_array(Text.storage_overview_lines(storage_rows))
 		for storage_v in storage_rows:
 			var storage: Dictionary = storage_v as Dictionary
 			var stored: int = int(storage.get("stored", 0))
@@ -2317,14 +2315,9 @@ func _sites_text() -> String:
 				_site_number(storage),
 				tr("%d/%d stored  %d free") % [stored, capacity,
 					int(storage.get("free", 0))]])
-			var items: Dictionary = storage.get("items", {})
-			var keys: Array = items.keys()
-			keys.sort()
-			var contents: Array = []
-			for key in keys:
-				contents.append(tr("%d %s") % [int(items[key]), Text.item_name(str(key))])
+			var contents: String = Text.storage_item_amounts(storage.get("items", {}), "   ")
 			if not contents.is_empty():
-				lines.append("   ".join(contents))
+				lines.append(contents)
 	# MVP-05-B: the order state and the work clock are player-facing facts, so
 	# they live in the same site text area instead of a separate workshop window.
 	if not production_rows.is_empty():

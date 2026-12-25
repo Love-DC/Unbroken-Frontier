@@ -767,15 +767,40 @@ static func stored_food_summary(storage_rows: Array) -> String:
 
 ## Local storage is not a global stockpile: show only the selected building.
 static func storage_contents(row: Dictionary) -> String:
-	var items: Dictionary = row.get("items", {})
+	var contents := storage_item_amounts(row.get("items", {}))
+	return _t("Empty storage") if contents.is_empty() else _t("Stored: %s") % contents
+
+
+static func storage_item_amounts(items: Dictionary, separator: String = ", ") -> String:
 	var keys: Array = items.keys()
 	keys.sort()
-	var parts: Array = []
+	var parts := PackedStringArray()
 	for key in keys:
 		var count: int = int(items[key])
 		if count > 0:
 			parts.append(_t("%d %s") % [count, item_name(str(key))])
-	return _t("Empty storage") if parts.is_empty() else _t("Stored: %s") % ", ".join(parts)
+	return separator.join(parts)
+
+
+## The meal/berry line keeps the established zero-count kitchen cue.
+## Other items are shown once in the same registered-container snapshot.
+static func storage_overview_lines(storage_rows: Array) -> Array[String]:
+	var lines: Array[String] = []
+	var food_line := stored_food_summary(storage_rows)
+	if not food_line.is_empty():
+		lines.append(food_line)
+	var other_items: Dictionary = {}
+	for row: Dictionary in storage_rows:
+		if not bool(row.get("complete", false)):
+			continue
+		for item: String in row.get("items", {}):
+			if item in ["food.meal", "food.berry"]:
+				continue
+			other_items[item] = int(other_items.get(item, 0)) + int(row.items[item])
+	var contents := storage_item_amounts(other_items)
+	if not contents.is_empty():
+		lines.append(_t("Other items stored in registered containers: %s") % contents)
+	return lines
 
 
 static func production_recipe_line(row: Dictionary) -> String:
