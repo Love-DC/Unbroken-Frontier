@@ -1953,7 +1953,7 @@ func _update_inspection(target: Dictionary) -> void:
 	_inspect_pause_button.visible = _inspect_panel.visible and not _inspect_pause_building.is_empty()
 	_inspect_action_target = null
 	var managed := kind == "building" and (bool(target.get("managed_workshop", false)) \
-		or bool(target.get("managed_blueprint", false)))
+		or bool(target.get("managed_blueprint", false)) or bool(target.get("managed_storage", false)))
 	if kind in ["colonist", "building"] and (bool(target.get("visible", false)) or managed) \
 			and not str(target.get("id", "")).is_empty():
 		_inspect_action_target = str(target.id)
