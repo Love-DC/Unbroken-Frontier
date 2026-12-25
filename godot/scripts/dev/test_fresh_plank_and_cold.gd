@@ -5,6 +5,7 @@ extends SceneTree
 ## Use a fresh canonical /tmp/uf-fresh-plank.XXXXXX XDG_DATA_HOME for both processes.
 ## Use --prepare-pending then --verify-pending to checkpoint before the first plank.
 ## Use --prepare then --verify for the established completed-order checkpoint.
+## Append --build-storehouse to both phases to follow four stocked planks into a finished large wood storehouse.
 ## Optional: append --fog-on or --fog-off to both completed-order phases.
 ## Use a fresh isolated profile per arm; the default new-world seed and corruption ON must match.
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
@@ -14,6 +15,7 @@ const Menu := "res://scenes/menus/main_menu/main_menu.tscn"
 const WorldSave := preload("res://scripts/world/world_save.gd")
 const BuildingTypes := preload("res://scripts/world/building_types.gd")
 const STORE := "wood_storage"
+const LARGE_STORE := "wood_storehouse"
 const WORKSHOP := "wood_workshop"
 const LOG := "wood.log"
 const PLANK := "wood.plank"
@@ -27,6 +29,7 @@ var failures := 0
 var reading := false
 var pending_order := false
 var fog_mode := ""
+var build_storehouse := false
 
 
 func _initialize() -> void:
@@ -36,8 +39,10 @@ func _initialize() -> void:
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() == 2 and args[0] in ["--prepare", "--verify"] \
-			and args[1] in ["--fog-on", "--fog-off"]:
-		fog_mode = args[1]
+			and args[1] in ["--fog-on", "--fog-off", "--build-storehouse"]:
+		build_storehouse = args[1] == "--build-storehouse"
+		if not build_storehouse:
+			fog_mode = args[1]
 		args.resize(1)
 	pending_order = args in [PackedStringArray(["--prepare-pending"]), PackedStringArray(["--verify-pending"])]
 	reading = args in [PackedStringArray(["--verify"]), PackedStringArray(["--verify-pending"])]
@@ -67,6 +72,10 @@ func _run() -> void:
 			_finish()
 			return
 		witness = decoded
+		if bool(witness.get("build_storehouse", false)) != build_storehouse:
+			_check(false, "matching storehouse witness mode")
+			_finish()
+			return
 		if str(witness.get("fog_mode", "")) != fog_mode:
 			_check(false, "matching fog witness arm")
 			_finish()
@@ -191,6 +200,8 @@ func _produce(world: Node) -> void:
 		return
 	if not world.call("is_simulation_paused"):
 		await _click(pause.get_center())
+	var batch_size := 4 if build_storehouse else 1
+	var action := "production_%d" % batch_size
 	var order_row := -1
 	for camera_shift: Vector2 in [Vector2.ZERO, Vector2(-112, 64), Vector2(112, 64), Vector2(0, -96)]:
 		world.call("debug_move_camera", Memory.tile_center_world(origin) + camera_shift)
@@ -204,7 +215,7 @@ func _produce(world: Node) -> void:
 			await _click(point, MOUSE_BUTTON_RIGHT)
 			var actions: Array = hud.call("context_menu_actions")
 			for i in actions.size():
-				if actions[i].get("id") == "production_1":
+				if actions[i].get("id") == action:
 					order_row = i
 					break
 			if order_row >= 0:
@@ -213,14 +224,14 @@ func _produce(world: Node) -> void:
 				await _key(KEY_ESCAPE)
 		if order_row >= 0:
 			break
-	if not _check(order_row >= 0, "real workshop menu offers one plank"):
+	if not _check(order_row >= 0, "real workshop menu offers %d plank(s)" % batch_size):
 		return
 	var row: Rect2 = hud.call("context_menu_row_rect", order_row)
 	if not _check(row.has_area(), "finite batch row is visible"):
 		return
 	await _click(row.get_center())
 	if not _check(bool(colony.call("production_enabled", workshop)) \
-			and int(colony.call("production_remaining", workshop)) == 1, "actual finite one-plank order"):
+			and int(colony.call("production_remaining", workshop)) == batch_size, "actual finite %d-plank order" % batch_size):
 		return
 	if world.call("is_simulation_paused"):
 		await _click(pause.get_center())
@@ -234,12 +245,17 @@ func _produce(world: Node) -> void:
 		if not _check(int(colony.call("storage_total_all", PLANK)) == 0, "no finished plank at checkpoint"):
 			return
 	else:
-		if not _check(await _wait(func(): return int(colony.call("storage_total", storage, PLANK)) == 1, 150),
-				"workers actually produce and haul a plank into the warehouse"):
+		if not _check(await _wait(func(): return int(colony.call("storage_total", storage, PLANK)) == batch_size, 150),
+				"workers actually produce and haul %d plank(s) into the warehouse" % batch_size):
 			return
 		if not world.call("is_simulation_paused"):
 			await _click(pause.get_center())
-		if not _check(_closed_with_one_plank(colony, workshop, storage), "one plank and finite batch closed"):
+		if not _check(_closed_with_one_plank(colony, workshop, storage, batch_size), "%d plank(s) and finite batch closed" % batch_size):
+			return
+	var storehouse := ""
+	if build_storehouse:
+		storehouse = await _build_storehouse(world, colony, hud, scout, storage, workshop)
+		if storehouse.is_empty():
 			return
 	var save_path := WorldSave.new("colony_1").save_path()
 	var prior := FileAccess.get_sha256(save_path) if FileAccess.file_exists(save_path) else ""
@@ -253,10 +269,67 @@ func _produce(world: Node) -> void:
 		var saved_witness := {"pid": OS.get_process_id(), "slot": "colony_1",
 			"workshop": workshop, "storage": storage, "save_sha": FileAccess.get_sha256(save_path),
 			"logs": int(colony.call("storage_total", storage, LOG)), "cargo_logs": int(colony.call("cargo_total", LOG)), "pending_order": pending_order}
+		if build_storehouse:
+			saved_witness["build_storehouse"] = true
+			saved_witness["storehouse_id"] = storehouse
 		if not fog_mode.is_empty():
 			saved_witness["fog_mode"] = fog_mode
 		file.store_string(JSON.stringify(saved_witness))
 		file.close()
+
+
+func _build_storehouse(world: Node, colony: Object, hud: Node, scout: Node, storage: String, workshop: String) -> String:
+	if not _check(int(colony.call("cargo_total", PLANK)) == 0, "no plank remains in cargo at the four-stock checkpoint"):
+		return ""
+	for id in world.call("colonist_ids"):
+		world.call("set_work_priority", id, "production", 0)
+	await _key(KEY_B)
+	var row := await ArchitectInput.find_row(world, LARGE_STORE, _key)
+	if not _check(row >= 0, "normal Architect offers unlocked large wood storehouse"):
+		return ""
+	await ArchitectInput.choose(world, row, _key)
+	var origin := _pick_origin(colony, LARGE_STORE, scout.call("world_tile"))
+	if not _check(origin != Vector2i(32767, 32767), "natural legal site for large wood storehouse"):
+		return ""
+	await _center(world, origin)
+	await _click(_point(origin))
+	var site := str(world.call("architect_status").get("last_placed_id", ""))
+	if not _check(not site.is_empty() and world.call("building_record", site).get("type") == LARGE_STORE
+			and world.call("building_state_of", site) == "blueprint"
+			and int(colony.call("missing_materials", site).get(PLANK, 0)) == 4
+			and int(colony.call("storage_total", storage, PLANK)) == 4, "new normal blueprint owes four, still physically stocked"):
+		return ""
+	await _key(KEY_B)
+	var before_paid: int = int(colony.call("delivered_of", site).get(PLANK, 0))
+	var pause: Rect2 = hud.call("time_control_button_rect", "pause")
+	if world.call("is_simulation_paused"):
+		await _click(pause.get_center())
+	if not _check(await _wait(func() -> bool:
+		var stocked := int(colony.call("storage_total", storage, PLANK))
+		var carried := int(colony.call("cargo_total", PLANK))
+		return stocked < 4 and carried > 0 and stocked + carried + int(colony.call("delivered_of", site).get(PLANK, 0)) == 4,
+		90), "first physical transfer from original warehouse to construction",
+		"stock=%d cargo=%d paid-before=%d" % [colony.call("storage_total", storage, PLANK), colony.call("cargo_total", PLANK), before_paid]):
+		return ""
+	if not _check(await _wait(func() -> bool: return world.call("is_building_complete", site), 100), "same large storehouse actually completes",
+		"state=%s paid=%s" % [world.call("building_state_of", site), colony.call("delivered_of", site)]):
+		return ""
+	if not world.call("is_simulation_paused"):
+		await _click(pause.get_center())
+	if not _check(_completed_storehouse(world, colony, site, storage, workshop),
+			"completed same ID, bill paid exactly four, original storage/cargo empty, order closed"):
+		return ""
+	return site
+
+
+func _completed_storehouse(world: Node, colony: Object, site: String, storage: String, workshop: String) -> bool:
+	return not site.is_empty() and world.call("building_record", site).get("type") == LARGE_STORE \
+		and world.call("is_building_complete", site) and int(colony.call("storage_capacity", site)) == 200 \
+		and int(colony.call("delivered_of", site).get(PLANK, 0)) == 4 \
+		and int(colony.call("storage_total", storage, PLANK)) == 0 \
+		and int(colony.call("storage_total_all", PLANK)) == 0 and int(colony.call("cargo_total", PLANK)) == 0 \
+		and int(colony.call("production_remaining", workshop)) == 0 \
+		and not bool(colony.call("production_enabled", workshop))
 
 
 func _verify(world: Node, witness: Dictionary) -> void:
@@ -269,7 +342,11 @@ func _verify(world: Node, witness: Dictionary) -> void:
 		and world.call("building_record", storage).get("type") == STORE
 		and world.call("is_building_complete", workshop) and world.call("is_building_complete", storage),
 		"same finished buildings by identity")
-	_check(_closed_with_one_plank(colony, workshop, storage), "same stored plank and completed finite order")
+	if build_storehouse:
+		_check(_completed_storehouse(world, colony, str(witness.get("storehouse_id", "")), storage, workshop),
+			"same completed large storehouse ID and four-plank bill, with no duplicated stock or cargo")
+	else:
+		_check(_closed_with_one_plank(colony, workshop, storage), "same stored plank and completed finite order")
 	_check(int(colony.call("storage_total", storage, LOG)) == int(witness.get("logs", -1)),
 		"same warehouse raw-log stock")
 	_check(FileAccess.file_exists(save_path) and FileAccess.get_sha256(save_path) == str(witness.get("save_sha", "")),
@@ -303,9 +380,9 @@ func _verify_pending(world: Node, witness: Dictionary) -> void:
 	_check(_closed_with_one_plank(colony, workshop, storage), "later dispatch did not duplicate the batch")
 
 
-func _closed_with_one_plank(colony: Object, workshop: String, storage: String) -> bool:
-	return int(colony.call("storage_total", storage, PLANK)) == 1 \
-		and int(colony.call("storage_total_all", PLANK)) == 1 \
+func _closed_with_one_plank(colony: Object, workshop: String, storage: String, count := 1) -> bool:
+	return int(colony.call("storage_total", storage, PLANK)) == count \
+		and int(colony.call("storage_total_all", PLANK)) == count \
 		and not bool(colony.call("production_enabled", workshop)) \
 		and int(colony.call("production_remaining", workshop)) == 0
 
