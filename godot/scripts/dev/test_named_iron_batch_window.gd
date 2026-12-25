@@ -30,7 +30,7 @@ func ck(value: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_NAMED_IRON_BATCH passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 5 else 1)
+	quit(0 if passed == total and total == 8 else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -232,6 +232,12 @@ func run() -> void:
 		"the ordinary mouse bill remains four and now exposes a named next-ingot choice"):
 		finish()
 		return
+	var memory: Object = game.call("map_memory")
+	memory.call("clear_visible")
+	var remote: Dictionary = game.call("context_actions_at_screen", point(smelter_tile))
+	ck(not memory.call("is_visible", smelter_tile) and row_index(remote.actions, ACTION) >= 0
+		and not memory.call("is_visible", depot.tile), "known depot supplies an unseen smelter")
+	game.get("fog").call("refresh_visible")
 	await click_row(row)
 	var start_ingots := ingots(interaction)
 	if not ck(str(actor.get("work_kind")) == "produce_fetch" and str(actor.get("work_building_id")) == smelter_id
@@ -240,6 +246,11 @@ func run() -> void:
 		"native click reserves the existing work for A without inventing ore, output or a new order"):
 		finish()
 		return
+	var fixed: Dictionary = game.get("_auto_assignments")[id].named_iron
+	memory.call("clear_visible")
+	ck(not memory.call("is_visible", smelter_tile) and game.call("_named_iron_input_valid", fixed, id, smelter_id)
+		and scheduler.call("owner_of", key) == id, "leaving sight during fetch retains the bill and claim")
+	game.get("fog").call("refresh_visible")
 	game.call("set_simulation_paused", false)
 	var really_carried := false
 	for frame in 1500:
@@ -254,6 +265,11 @@ func run() -> void:
 		"the same resident really takes two iron ore from the visible mineral depot with the shared reservation"):
 		finish()
 		return
+	memory.call("clear_visible")
+	ck(not memory.call("is_visible", smelter_tile) and game.call("_named_iron_input_valid", fixed, id, smelter_id)
+		and not game.call("_named_iron_input_valid", fixed, other_id, smelter_id),
+		"unseen smelter accepts its actual carrier only")
+	game.get("fog").call("refresh_visible")
 	for frame in 1800:
 		if ingots(interaction) == start_ingots + 1:
 			break

@@ -3724,10 +3724,14 @@ func _release_auto_by_id(colonist_id: String, key: String) -> bool:
 	if colonist_id == "":
 		return false
 	var released: bool = false
-	if scheduler != null:
+	var trip: Dictionary = _auto_assignments.get(colonist_id, {})
+	if scheduler != null and str(trip.get("key", "")).begins_with("produce:"):
+		if key != "" and key != trip.key:
+			return false
+		released = WorkshopOrders.release(colony, scheduler, trip, colonist_id)
+	elif scheduler != null:
 		if key != "":
 			released = bool(scheduler.call("release", key, colonist_id))
-		# Belt and braces: drop anything else this colonist still owns.
 		if int(scheduler.call("release_all_for", colonist_id)) > 0:
 			released = true
 	_auto_assignments.erase(colonist_id)
@@ -5584,6 +5588,8 @@ func _assign_work(colonist: Object, colonist_id: String, sample: Dictionary) -> 
 			_note(colonist_id, "command rejected: %s" % str(colonist.get("path_failure")))
 		return false
 	_auto_assignments[colonist_id] = WorkExecution.assignment(sample, ground_pickup)
+	if colony != null and sample.get("job") == WorkSettings.JOB_PRODUCTION:
+		_auto_assignments[colonist_id]["work_recipe"] = colony.production_recipe_of(str(sample.building))
 	_work_notes.erase(colonist_id)
 	colonist.set("auto_note", "")
 	return true
@@ -8837,6 +8843,53 @@ func _farm_target_from_hit(hit: Dictionary, tile: Vector2i) -> Dictionary:
 			return {}
 
 
+func _append_named_workshop_actions(actions: Array, notes: Array, building_id: String, tile: Vector2i, actor_id: String) -> void:
+	var recipe: String = colony.production_recipe_of(building_id)
+	var production_worker_name := _production_resident_name(actor_id)
+	var cancel_plank := _named_plank_cancel_offer(building_id, tile)
+	if not cancel_plank.is_empty():
+		actions.append({"id": "cancel_selected_shared_plank", "offer": cancel_plank,
+			"label": tr("Cancel this resident's plank task")})
+	var plank := _named_plank_order(building_id, actor_id, tile)
+	if not plank.is_empty():
+		if _named_plank_trip(plank).is_empty():
+			notes.append(tr("No reachable visible logs for this plank"))
+		else:
+			actions.append({"id": "selected_shared_plank",
+				"label": tr("Assign next existing plank to %s") % production_worker_name, "offer": plank})
+	var fresh_plank := _named_plank_order(building_id, actor_id, tile, true)
+	if not fresh_plank.is_empty() and not _named_plank_trip(fresh_plank).is_empty():
+		actions.append({"id": "start_selected_single_plank", "offer": fresh_plank,
+			"label": tr("Make one plank with %s") % production_worker_name})
+	var cancel_iron := _named_plank_cancel_offer(building_id, tile, "named_iron_ticket")
+	if not cancel_iron.is_empty():
+		var label := tr("Cancel personal iron task and pause this order") if bool(cancel_iron.get("fresh_single", false)) \
+			else tr("Cancel this resident's iron task")
+		if str(cancel_iron.get("recipe", "")) == RecipeTypesScript.RECIPE_COPPER_INGOT:
+			label = tr("Cancel this resident's copper task")
+		actions.append({"id": "cancel_selected_shared_iron", "offer": cancel_iron, "label": label})
+	var fresh_iron := not production_order_enabled(building_id)
+	var iron := _named_iron_order(building_id, actor_id, tile, fresh_iron)
+	if not iron.is_empty() and not _named_iron_trip(iron).is_empty():
+		var worker: Dictionary = colony.call("population_member", actor_id)
+		var worker_name := str(worker.get("name", actor_id))
+		if worker_name.strip_edges().is_empty():
+			worker_name = actor_id
+		actions.append({"id": "start_selected_single_iron" if fresh_iron else "selected_shared_iron", "offer": iron,
+			"label": (tr("Smelt one iron ingot with %s") if fresh_iron else tr("Assign next existing iron ingot to %s")) % worker_name})
+	if recipe == RecipeTypesScript.RECIPE_COPPER_INGOT:
+		var copper := _named_iron_order(building_id, actor_id, tile, false, RecipeTypesScript.RECIPE_COPPER_INGOT)
+		if not copper.is_empty() and not _named_iron_trip(copper).is_empty():
+			actions.append({"id": "selected_shared_copper", "offer": copper,
+				"label": tr("Assign next existing copper ingot to %s") % production_worker_name})
+	var authored_batch := _named_authored_batch_offer(building_id, actor_id, tile)
+	if not authored_batch.is_empty() and not _named_authored_batch_trip(authored_batch).is_empty():
+		var exact_output := RecipeTypesScript.output_item(str(authored_batch.recipe))
+		actions.append({"id": "selected_authored_batch", "offer": authored_batch,
+			"label": tr("Assign next batch of %s to %s") % [
+				PlayerTextScript.item_name(exact_output), production_worker_name]})
+
+
 func _append_bill_actions(actions: Array, notes: Array, building_id: String, tile: Vector2i) -> void:
 	var recipe: String = colony.production_recipe_of(building_id)
 	var type_id := str(colony.get_building(building_id).type)
@@ -8925,10 +8978,12 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			"notes": [WORLD_EDGE_HINT]}
 	if kind == "building" and colony != null:
 		var site := str(target.get("id", ""))
-		var record: Dictionary = colony.get_building(site)
-		if not bool(target.get("visible", false)) or not _building_visible(record):
-			if _managed_workshop(site, tile):
-				_append_bill_actions(actions, notes, site, tile)
+		if not site.is_empty() and not WorkshopOrders.registered_at(colony, site, tile):
+			return {"target": target.duplicate(true), "actions": actions, "notes": notes}
+		if _managed_workshop(site, tile) and (not bool(target.get("visible", false)) \
+				or not _building_visible(colony.get_building(site))):
+			_append_named_workshop_actions(actions, notes, site, tile, selected_colonist_id())
+			_append_bill_actions(actions, notes, site, tile)
 			return {"target": target.duplicate(true), "actions": actions, "notes": notes}
 	if not bool(target.get("visible", false)):
 		notes.append("out of sight")
@@ -9443,48 +9498,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					notes.append(PlayerTextScript.reserve_order_title(order))
 					notes.append(PlayerTextScript.reserve_order_count(info))
 					notes.append(tr("Counts meals in storage, carried by living colonists, and next to this stove"))
-				var cancel_plank := _named_plank_cancel_offer(building_id, tile)
-				if not cancel_plank.is_empty():
-					actions.append({"id": "cancel_selected_shared_plank", "offer": cancel_plank,
-						"label": tr("Cancel this resident's plank task")})
-				var plank := _named_plank_order(building_id, actor_id, tile)
-				if not plank.is_empty():
-					if _named_plank_trip(plank).is_empty():
-						notes.append(tr("No reachable visible logs for this plank"))
-					else:
-						actions.append({"id": "selected_shared_plank",
-							"label": tr("Assign next existing plank to %s") % production_worker_name, "offer": plank})
-				var fresh_plank := _named_plank_order(building_id, actor_id, tile, true)
-				if not fresh_plank.is_empty() and not _named_plank_trip(fresh_plank).is_empty():
-					actions.append({"id": "start_selected_single_plank", "offer": fresh_plank,
-						"label": tr("Make one plank with %s") % production_worker_name})
-				var cancel_iron := _named_plank_cancel_offer(building_id, tile, "named_iron_ticket")
-				if not cancel_iron.is_empty():
-					var label := tr("Cancel personal iron task and pause this order") if bool(cancel_iron.get("fresh_single", false)) \
-						else tr("Cancel this resident's iron task")
-					if str(cancel_iron.get("recipe", "")) == RecipeTypesScript.RECIPE_COPPER_INGOT:
-						label = tr("Cancel this resident's copper task")
-					actions.append({"id": "cancel_selected_shared_iron", "offer": cancel_iron, "label": label})
-				var fresh_iron := not production_order_enabled(building_id)
-				var iron := _named_iron_order(building_id, actor_id, tile, fresh_iron)
-				if not iron.is_empty() and not _named_iron_trip(iron).is_empty():
-					var worker: Dictionary = colony.call("population_member", actor_id)
-					var worker_name := str(worker.get("name", actor_id))
-					if worker_name.strip_edges().is_empty():
-						worker_name = actor_id
-					actions.append({"id": "start_selected_single_iron" if fresh_iron else "selected_shared_iron", "offer": iron,
-						"label": (tr("Smelt one iron ingot with %s") if fresh_iron else tr("Assign next existing iron ingot to %s")) % worker_name})
-				if recipe == RecipeTypesScript.RECIPE_COPPER_INGOT:
-					var copper := _named_iron_order(building_id, actor_id, tile, false, RecipeTypesScript.RECIPE_COPPER_INGOT)
-					if not copper.is_empty() and not _named_iron_trip(copper).is_empty():
-						actions.append({"id": "selected_shared_copper", "offer": copper,
-							"label": tr("Assign next existing copper ingot to %s") % production_worker_name})
-				var authored_batch := _named_authored_batch_offer(building_id, actor_id, tile)
-				if not authored_batch.is_empty() and not _named_authored_batch_trip(authored_batch).is_empty():
-					var exact_output := RecipeTypesScript.output_item(str(authored_batch.recipe))
-					actions.append({"id": "selected_authored_batch", "offer": authored_batch,
-						"label": tr("Assign next batch of %s to %s") % [
-							PlayerTextScript.item_name(exact_output), production_worker_name]})
+				_append_named_workshop_actions(actions, notes, building_id, tile, actor_id)
 				_append_bill_actions(actions, notes, building_id, tile)
 			else:
 				notes.append("That workshop is not finished yet")
@@ -15571,6 +15585,11 @@ func command_set_production(building_id: String, enabled: bool, limit: int = -1)
 	if not bool(result.get("ok", false)):
 		return result
 	if enabled:
+		if limit >= 0 and scheduler != null:
+			# An explicit new public quantity supersedes a personal instruction.
+			var owner: String = scheduler.owner_of("produce:" + building_id)
+			if not owner.is_empty() and _auto_assignments.has(owner):
+				_auto_assignments[owner].erase("personal_batch")
 		_failed_targets.erase("produce:%s" % building_id)
 	else:
 		_stop_production_work(building_id)
@@ -15584,12 +15603,11 @@ func command_set_production(building_id: String, enabled: bool, limit: int = -1)
 func _named_plank_order(workshop: String, id: String, tile: Vector2i, fresh := false) -> Dictionary:
 	if id.is_empty() or selected_colonist_ids() != [id] or _load_failed \
 			or colony == null or scheduler == null or work_settings == null \
-			or workshop.is_empty() or tile_state(tile) != ExplorationScript.VISIBLE:
+			or not _managed_workshop(workshop, tile):
 		return {}
 	var record := building_at(tile)
 	if str(record.get("id", "")) != workshop \
 			or str(record.get("type", "")) != BuildingTypesScript.TYPE_WOOD_WORKSHOP \
-			or not _building_visible(record) or not is_building_complete(workshop) \
 			or str(colony.call("production_recipe_of", workshop)) != RecipeTypesScript.RECIPE_PLANK \
 			or not str(scheduler.call("owner_of", "produce:" + workshop)).is_empty():
 		return {}
@@ -15722,25 +15740,19 @@ func _named_plank_stockpile_source(tile: Vector2i) -> bool:
 		and (not _wood_batch_enabled or not _wood_batch_taken_by_other(tile, ""))
 
 
-func _named_production_trip(order: Dictionary, visible_sources_only: bool = false) -> Dictionary:
+func _named_production_trip(order: Dictionary) -> Dictionary:
 	var id := str(order.actor_id)
 	var actor := _colonist_by_id(id)
-	var candidates := _production_candidates([id], str(order.workshop), visible_sources_only)
+	var candidates := _production_candidates([id], str(order.workshop))
 	if candidates.size() != 1:
 		return {}
 	var sample: Dictionary = candidates[0]
-	var storage := str(sample.get("storage", ""))
-	if not storage.is_empty() and not _building_visible(colony.call("get_building", storage)):
-		return {}
 	var probe := _probe_candidate(actor, sample, {"calls": 0, "limit": WORK_MAX_PATH_ATTEMPTS},
 		WORK_MAX_PATH_ATTEMPTS, false)
 	if not bool(probe.get("ok", false)):
 		return {}
 	var actual: Dictionary = probe.get("selected_fetch", {})
 	if not actual.is_empty():
-		storage = str(actual.get("storage", ""))
-		if not storage.is_empty() and not _building_visible(colony.call("get_building", storage)):
-			return {}
 		sample = actual
 	var trip := sample.duplicate()
 	trip["plan"] = probe.plan
@@ -15752,12 +15764,11 @@ func _named_production_trip(order: Dictionary, visible_sources_only: bool = fals
 func _named_authored_batch_offer(workshop: String, id: String, tile: Vector2i) -> Dictionary:
 	if id.is_empty() or selected_colonist_ids() != [id] or _load_failed \
 			or colony == null or scheduler == null or work_settings == null \
-			or workshop.is_empty() or tile_state(tile) != ExplorationScript.VISIBLE:
+			or not _managed_workshop(workshop, tile):
 		return {}
 	var record := building_at(tile)
 	if str(record.get("id", "")) != workshop \
 			or BuildingTypesScript.stage_of(str(record.get("type", ""))) != "mod" \
-			or not _building_visible(record) or not is_building_complete(workshop) \
 			or not production_order_enabled(workshop) \
 			or not str(scheduler.call("owner_of", "produce:" + workshop)).is_empty():
 		return {}
@@ -15784,7 +15795,7 @@ func _named_authored_batch_offer(workshop: String, id: String, tile: Vector2i) -
 
 
 func _named_authored_batch_trip(offer: Dictionary) -> Dictionary:
-	var trip := _named_production_trip(offer, true)
+	var trip := _named_production_trip(offer)
 	# Do not turn this action into a search for materials held elsewhere.
 	return trip if trip.get("work_kind", "") == "produce" else {}
 
@@ -15815,11 +15826,10 @@ func _named_iron_order(workshop: String, id: String, tile: Vector2i, fresh := fa
 		return {}
 	if id.is_empty() or selected_colonist_ids() != [id] or _load_failed \
 			or colony == null or scheduler == null or work_settings == null \
-			or workshop.is_empty() or tile_state(tile) != ExplorationScript.VISIBLE:
+			or not _managed_workshop(workshop, tile):
 		return {}
 	var record := building_at(tile)
 	if str(record.get("id", "")) != workshop or str(record.get("type", "")) != BuildingTypesScript.TYPE_IRON_SMELTER \
-			or not _building_visible(record) or not is_building_complete(workshop) \
 			or str(colony.call("production_recipe_of", workshop)) != recipe \
 			or not str(scheduler.call("owner_of", "produce:" + workshop)).is_empty():
 		return {}
@@ -15849,14 +15859,14 @@ func _named_iron_trip(order: Dictionary) -> Dictionary:
 	var recipe := str(order.recipe)
 	var item := RecipeTypesScript.input_item(recipe)
 	var needed := RecipeTypesScript.input_count(recipe)
-	var trip := _named_production_trip(order, true)
+	var trip := _named_production_trip(order)
 	if not trip.is_empty() and str(trip.get("item", "")) == item:
 		if str(trip.get("work_kind", "")) != "produce_fetch":
 			return trip
 		var source := str(trip.get("storage", ""))
 		# A fragment cannot finish this resident's named batch. Keep a
-		# fully stocked visible cabinet ahead of an outdoor pile.
-		if not source.is_empty() and _named_ingredient_storage_visible(source) \
+		# fully stocked colony cabinet ahead of an outdoor pile.
+		if not source.is_empty() and colony.is_storage_building(source) and colony.is_complete(source) \
 				and int(trip.get("count", 0)) + int(order.carried) == needed:
 			return trip
 	if int(order.carried) != 0:
@@ -15945,7 +15955,7 @@ func _execute_named_iron(fresh := false, recipe: String = RecipeTypesScript.RECI
 						_release_auto(actor)
 						return started
 					fixed["remaining"] = 1
-					fixed["fresh_single"] = true
+					_auto_assignments[id]["personal_batch"] = true
 				fixed["source"] = str(trip.get("storage", ""))
 				_named_plank_ticket += 1
 				_auto_assignments[id]["named_iron_ticket"] = _named_plank_ticket
@@ -15961,7 +15971,7 @@ func _named_iron_input_valid(fixed: Dictionary, id: String, workshop: String) ->
 			or not production_order_enabled(workshop) \
 			or int(colony.call("production_remaining", workshop)) != int(fixed.get("remaining", -1)) \
 			or str(colony.call("production_recipe_of", workshop)) != str(fixed.get("recipe", "")) \
-			or not _building_visible(colony.call("get_building", workshop)):
+			or not is_building_complete(workshop):
 		return false
 	var cargo: Dictionary = colony.call("cargo_of", id)
 	return str(cargo.get("cargo_id", "")) == str(fixed.get("cargo_id", "")) \
@@ -15995,6 +16005,7 @@ func _execute_named_plank(fresh := false) -> Dictionary:
 						actor.call("stop")
 						_release_auto(actor)
 						return started
+					_auto_assignments[id]["personal_batch"] = true
 				_named_plank_ticket += 1
 				_auto_assignments[id]["selected_plank_ticket"] = _named_plank_ticket
 				show_toast((tr("%s will make one plank") if fresh else tr("%s will make the next plank in the existing order")) % id)
@@ -16007,9 +16018,7 @@ func _named_plank_cancel_offer(workshop: String, tile: Vector2i,
 		ticket_key: String = "selected_plank_ticket") -> Dictionary:
 	var id := selected_colonist_id()
 	if id.is_empty() or selected_colonist_ids() != [id] or _load_failed or colony == null \
-			or scheduler == null or workshop.is_empty() or tile_state(tile) != ExplorationScript.VISIBLE \
-			or str(building_at(tile).get("id", "")) != workshop \
-			or not _building_visible(colony.call("get_building", workshop)):
+			or scheduler == null or not _managed_workshop(workshop, tile):
 		return {}
 	var key := "produce:" + workshop
 	var trip: Dictionary = _auto_assignments.get(id, {})
@@ -16025,7 +16034,7 @@ func _named_plank_cancel_offer(workshop: String, tile: Vector2i,
 	var fixed: Dictionary = trip.get("named_iron", {})
 	if ticket_key == "named_iron_ticket":
 		offer["recipe"] = str(fixed.get("recipe", ""))
-		if bool(fixed.get("fresh_single", false)) and int(colony.call("production_remaining", workshop)) == 1:
+		if bool(trip.get("personal_batch", false)) and int(colony.call("production_remaining", workshop)) == 1:
 			offer["fresh_single"] = true
 	return offer
 
@@ -16041,13 +16050,8 @@ func _execute_cancel_named_plank(iron: bool = false) -> Dictionary:
 			return {"ok": false, "error": tr("Copper ingot order or available ore changed. Open the menu again.")}
 		return {"ok": false, "error": tr("Iron ingot order or available ore changed. Open the menu again.") if iron
 			else tr("Plank order changed. Open the menu again.")}
-	if iron and bool(offer.get("fresh_single", false)):
-		# A bill created for this worker must not silently dispatch to someone else.
-		# Pausing preserves any credited work and carried ore.
-		return command_set_production(str(offer.workshop), false)
 	var actor := _colonist_by_id(str(offer.actor))
-	# Stop this transient assignment only. The bill, credited work and each
-	# physical ledger (including the former worker's backpack) stay as-is.
+	# All interruptions release the trip through the same policy.
 	actor.call("stop")
 	_release_auto(actor)
 	return {"ok": true, "error": ""}
@@ -16305,6 +16309,8 @@ func _execute_cancel_personal_meal() -> Dictionary:
 
 func _meal_or_shared_order_active(workshop: String, id: String) -> bool:
 	var trip: Dictionary = _auto_assignments.get(id, {})
+	if not WorkshopOrders.accepts(colony, scheduler, trip, id, workshop) or not colony.is_alive(id):
+		return false
 	if bool(trip.get("selected_meal", false)):
 		return _selected_meal_at(workshop) == id and not id.is_empty() \
 			and bool(colony.call("is_alive", id)) and _can_start_inspected_meal(workshop)
@@ -17319,6 +17325,9 @@ func _apply_production_fetch_cycle(colonist: Node, tile: Vector2i) -> void:
 	var workshop: String = str(colonist.get("work_building_id"))
 	var here: Vector2i = colonist.call("world_tile")
 	var trip: Dictionary = _auto_assignments.get(colonist_id, {})
+	if not _meal_or_shared_order_active(workshop, colonist_id):
+		_fail_work_target(colonist, "the workshop order changed", false)
+		return
 	if bool(trip.get("stockpile_plank_source", false)) and trip.has("ground_pickup"):
 		_apply_named_stockpile_plank_fetch(colonist, workshop, tile, here, trip)
 		return
@@ -17337,9 +17346,7 @@ func _apply_production_fetch_cycle(colonist: Node, tile: Vector2i) -> void:
 		return
 	var named_iron: Dictionary = trip.get("named_iron", {})
 	if not named_iron.is_empty():
-		if fog != null:
-			fog.call("refresh_visible")
-		if storage != str(named_iron.get("source", "")) or not _named_ingredient_storage_visible(storage) \
+		if storage != str(named_iron.get("source", "")) \
 				or not _named_iron_input_valid(named_iron, colonist_id, workshop):
 			_fail_work_target(colonist, tr("Iron ingot order or available ore changed. Open the menu again."), false)
 			return
@@ -17355,9 +17362,6 @@ func _apply_production_fetch_cycle(colonist: Node, tile: Vector2i) -> void:
 	if not bool(colony.call("is_production_building", workshop)) \
 			or not bool(colony.call("is_complete", workshop)):
 		_fail_work_target(colonist, "the workshop is no longer usable")
-		return
-	if not _meal_or_shared_order_active(workshop, colonist_id):
-		_fail_work_target(colonist, "the workshop order is paused")
 		return
 	var block := _shared_production_reserve_block(workshop)
 	if block != "":
@@ -17650,7 +17654,7 @@ func _apply_production_cycle(colonist: Node, tile: Vector2i) -> void:
 		_fail_work_target(colonist, "the workshop is no longer usable")
 		return
 	if not _meal_or_shared_order_active(workshop, colonist_id):
-		_fail_work_target(colonist, "the workshop order is paused")
+		_fail_work_target(colonist, "the workshop order changed", false)
 		return
 	var block := _shared_production_reserve_block(workshop)
 	if block != "":
@@ -17674,8 +17678,6 @@ func _apply_production_cycle(colonist: Node, tile: Vector2i) -> void:
 		trip["named_alternate_started"] = true
 	var named_iron: Dictionary = trip.get("named_iron", {})
 	if not named_iron.is_empty():
-		if fog != null:
-			fog.call("refresh_visible")
 		if not _named_iron_input_valid(named_iron, colonist_id, workshop):
 			_fail_work_target(colonist, tr("Iron ingot order or available ore changed. Open the menu again."), false)
 			return
@@ -17683,7 +17685,6 @@ func _apply_production_cycle(colonist: Node, tile: Vector2i) -> void:
 	if not authored.is_empty():
 		if recipe != authored.recipe or int(colony.call("production_remaining", workshop)) != int(authored.remaining) \
 				or cargo.get("cargo_id", "") != authored.cargo_id or int(cargo.get("count", 0)) != int(authored.carried) \
-				or not _building_visible(colony.call("get_building", workshop)) \
 				or (not bool(trip.get("named_authored_started", false)) \
 					and float(colony.call("production_progress", workshop)) != float(authored.progress)):
 			_fail_work_target(colonist, tr("The batch or its carried materials changed. Open the menu again."), false)

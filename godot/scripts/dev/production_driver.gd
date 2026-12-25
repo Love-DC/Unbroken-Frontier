@@ -3553,7 +3553,7 @@ func _near(record: Dictionary, offset: Vector2i) -> Vector2i:
 func _context_for_building(building_id: String) -> Dictionary:
 	var target: Dictionary = {
 		"kind": "building", "tile": _origin_tile(building_id), "visible": true,
-		"building_id": building_id,
+		"id": building_id,
 	}
 	return _controller.call("context_actions_for_target", target) as Dictionary
 
