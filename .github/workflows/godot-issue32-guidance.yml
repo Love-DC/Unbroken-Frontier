@@ -1,0 +1,92 @@
+name: Godot Issue32 Guidance
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths:
+      - ".github/workflows/godot-issue32-guidance.yml"
+      - "godot/scripts/dev/issue32_driver.gd"
+permissions:
+  contents: read
+concurrency:
+  group: issue32-guidance-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  issue32:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    env:
+      EXPECTED_MERGE: ${{ github.sha }}
+      EXPECTED_BASE: ${{ github.event.pull_request.base.sha }}
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Checkout the PR test merge
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify source
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_MERGE" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$EXPECTED_MERGE"
+          # The event may retain the old PR base SHA. The checkout origin's
+          # current main tip is authoritative; an advance will fail closed.
+          main_ref=$(git ls-remote --exit-code origin refs/heads/main)
+          [[ "$main_ref" =~ ^([0-9a-f]{40})$'\t'refs/heads/main$ ]]
+          actual_main=${BASH_REMATCH[1]}
+          test "$(git show -s --format=%P HEAD)" = "$actual_main $EXPECTED_HEAD"
+          if [[ "$EXPECTED_BASE" != "$actual_main" ]]; then
+            echo "PR event base differs from the verified origin main tip; using the verified merge parent."
+          fi
+          echo "source=$EXPECTED_MERGE base=$actual_main head=$EXPECTED_HEAD event_base=$EXPECTED_BASE"
+          printf 'Merge SHA: `%s`\n\nBase: `%s`\n\nHead: `%s`\n\nPR event base: `%s`\n' \
+            "$EXPECTED_MERGE" "$actual_main" "$EXPECTED_HEAD" "$EXPECTED_BASE" >> "$GITHUB_STEP_SUMMARY"
+      - name: Install pinned Godot
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 --max-time 70 https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o "$RUNNER_TEMP/issue32-godot.zip"
+          echo "cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4  $RUNNER_TEMP/issue32-godot.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/issue32-godot.zip" -d "$RUNNER_TEMP/issue32-engine"
+          echo "$RUNNER_TEMP/issue32-engine" >> "$GITHUB_PATH"
+      - name: Run issue32 only
+        shell: bash
+        run: |
+          set -euo pipefail
+          engine=Godot_v4.7.2-stable_linux.x86_64
+          test "$("$engine" --version)" = 4.7.2.stable.official.ed1daf0bf
+          state=$(mktemp -d "$RUNNER_TEMP/issue32-state.XXXXXX")
+          trap 'rm -rf -- "$state"' EXIT
+          export HOME="$state/home" XDG_DATA_HOME="$state/data" XDG_CONFIG_HOME="$state/config" XDG_CACHE_HOME="$state/cache"
+          mkdir -p "$HOME" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          # Cold scan creates the CSV translations; they do not exist during startup.
+          timeout --kill-after=10s 90s "$engine" --headless --audio-driver Dummy --path godot --editor --import > "$state/cold-import.log" 2>&1 || {
+            code=$?; echo "Godot resource import exited $code" >&2; exit "$code"
+          }
+          for locale in en zh_CN zh_TW fr; do
+            test -s "godot/localization/unbroken_frontier.$locale.translation" || {
+              echo "Missing imported locale: $locale" >&2; exit 1
+            }
+          done
+          set +e
+          timeout --kill-after=10s 90s "$engine" --headless --audio-driver Dummy --path godot --quit-after 14000 \
+            res://scenes/dev/issue32_guidance_test.tscn > "$state/issue32.log" 2>&1
+          code=$?
+          set -e
+          python3 - "$state/issue32.log" "$code" <<'PY'
+          import pathlib
+          import re
+          import sys
+          lines = pathlib.Path(sys.argv[1]).read_text(errors="replace").splitlines()
+          summaries = [s for s in lines if "[ISSUE32_RESULT]" in s]
+          errors = [s for s in lines if s.startswith(("[FAIL]", "SCRIPT ERROR:", "ERROR:"))]
+          expected = re.compile(r"\[ISSUE32_RESULT\] ok=true passed=68/68 mode=full")
+          if sys.argv[2] != "0" or errors or len(summaries) != 1 or not expected.fullmatch(summaries[0]):
+              raise SystemExit(f"issue32 rejected: exit={sys.argv[2]} markers={len(summaries)} errors={len(errors)}")
+          print("issue32 accepted exactly 68/68, Godot exit 0")
+          PY
+          printf 'Issue32 guidance: **68/68**, Godot exit 0.\n' >> "$GITHUB_STEP_SUMMARY"

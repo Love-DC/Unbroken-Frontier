@@ -1,0 +1,101 @@
+name: Iron batch cold reload
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/godot-iron-batch-cold.yml'
+      - 'godot/scripts/dev/test_production_batch_reload.gd'
+
+permissions:
+  contents: read
+
+jobs:
+  iron-batch-cold:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      MERGE_SHA: ${{ github.sha }}
+      EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify merge tree, run the two-process iron order witness
+        shell: bash
+        run: |
+          set -euo pipefail
+          verify_merge() {
+            local current_line current_main origin parents tree
+            [[ "$(git rev-parse HEAD)" == "$MERGE_SHA" ]] || return 1
+            origin="$(git remote get-url origin)" || return 1
+            case "$origin" in
+              https://github.com/Love-DC/Unbroken-Frontier|https://github.com/Love-DC/Unbroken-Frontier.git) ;;
+              *) return 1 ;;
+            esac
+            current_line="$(timeout 30s git ls-remote --exit-code --refs origin refs/heads/main)" || return 1
+            [[ "$current_line" =~ ^([0-9a-f]{40})$'\t'refs/heads/main$ ]] || return 1
+            current_main="${BASH_REMATCH[1]}"
+            [[ "$current_main" != "$HEAD_SHA" && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || return 1
+            parents="$(git show -s --format=%P HEAD)" || return 1
+            [[ "$parents" == "$current_main $HEAD_SHA" ]] || {
+              printf 'event_base=%s live_main=%s event_head=%s checked_parents=%s\n' "$EVENT_BASE_SHA" "$current_main" "$HEAD_SHA" "$parents"
+              return 1
+            }
+            tree="$(git rev-parse 'HEAD^{tree}')" || return 1
+            printf 'merge=%s live_main=%s event_head=%s event_base_diagnostic=%s tree=%s\n' \
+              "$MERGE_SHA" "$current_main" "$HEAD_SHA" "$EVENT_BASE_SHA" "$tree"
+          }
+          if ! verify_merge; then
+            echo "::error::Expected the event merge with exact current origin/main and event head parents"
+            exit 1
+          fi
+
+          scratch="$(mktemp -d "$RUNNER_TEMP/uf-iron-cold.XXXXXXXX")"
+          profile=''
+          trap 'rm -rf -- "$scratch"; if [[ -n "$profile" ]]; then rm -rf -- "$profile"; fi' EXIT
+          profile="$(mktemp -d /tmp/uf-batch-reload-XXXXXXXX)"
+          export HOME="$profile" XDG_DATA_HOME="$profile" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache"
+
+          curl --fail --location --retry 3 --max-time 180 \
+            https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o "$scratch/godot.zip"
+          printf '%s  %s\n' 'cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4' "$scratch/godot.zip" | sha256sum --check --status
+          unzip -q "$scratch/godot.zip" -d "$scratch"
+          engine="$scratch/Godot_v4.7.2-stable_linux.x86_64"
+          [[ "$("$engine" --version)" == '4.7.2.stable.official.ed1daf0bf' ]]
+
+          timeout 4m "$engine" --headless --editor --path godot --import --quit >"$scratch/import.log" 2>&1 || {
+            echo "::error::Godot import exited nonzero or timed out"; exit 1;
+          }
+          if grep -Eq '^SCRIPT ERROR:' "$scratch/import.log"; then
+            echo "::error::Godot import reported a script error"; exit 1
+          fi
+
+          check_log() {
+            local log="$1" key="$2" extra="$3"
+            [[ -f "$log" ]] || return 1
+            [[ "$(grep -cF '[BATCH_RELOAD]' "$log" || true)" == 1 ]] || return 1
+            grep -Fxq '[BATCH_RELOAD] passed=4/4' "$log" || return 1
+            ! grep -Eq '^(SCRIPT ERROR:|ERROR:|Parse Error:|\[FAIL\])' "$log" || return 1
+            grep -Fq "[PASS] $key " "$log" || return 1
+            grep -Fq "[PASS] $extra " "$log" || return 1
+          }
+
+          run_probe() {
+            local phase="$1" key="$2" extra="$3" log="$scratch/$1.log"
+            if ! timeout 3m "$engine" --headless --fixed-fps 30 --path godot \
+                --script res://scripts/dev/test_production_batch_reload.gd -- "--$phase" >"$log" 2>&1; then
+              echo "::error::Iron batch $phase exited nonzero or timed out"; return 1
+            fi
+            if ! check_log "$log" "$key" "$extra"; then
+              echo "::error::Iron batch $phase required unique 4/4 and its own phase checks with no errors"; return 1
+            fi
+            printf 'iron_batch_%s=4/4\n' "$phase"
+          }
+
+          run_probe prepare batch_two_produced_third_in_progress batch_pause_and_save
+          run_probe restore batch_fresh_process_load batch_resumes_and_stops_exactly_at_four
