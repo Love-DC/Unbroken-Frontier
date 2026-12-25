@@ -271,6 +271,29 @@ func run() -> void:
 	var scout_goal: Vector2i = person.get("path_goal_tile")
 	check(person.get("has_move_target") and scout_goal != next.tile and scout_goal != fog.tile
 		and game.call("tile_state", scout_goal) == World.VISIBLE, "scout advances to a visible edge, not into hidden terrain")
+	await right(fog.at)
+	var before_hidden_change: Array = person.get("path_tiles").duplicate()
+	check(person.get("has_move_target") and person.get("path_goal_tile") == fog.tile
+		and scout_goal != fog.tile and not before_hidden_change.is_empty(),
+		"desktop black ground directly replaces scout with exact destination")
+	var service: Object = game.call("walkability_service")
+	service.call("set_dynamic_blocked", fog.tile, true)
+	await right(fog.at)
+	check(game.call("tile_state", fog.tile) == World.UNEXPLORED
+		and person.get("path_goal_tile") == fog.tile and person.get("path_tiles") == before_hidden_change,
+		"hidden blocked destination cannot change route or command acceptance before observation")
+	service.call("set_dynamic_blocked", fog.tile, false)
+	if not check(before_hidden_change.size() > 2, "probe has a real next edge to obstruct"):
+		finish(total)
+		return
+	var occupied: Vector2i = before_hidden_change[1]
+	var started_at: Vector2i = person.call("world_tile")
+	service.call("set_dynamic_blocked", occupied, true)
+	game.call("debug_step_colonists", 0.001)
+	check(person.call("world_tile") == started_at and int(person.get("path_replans")) == 1
+		and person.get("path_goal_tile") == fog.tile and not person.get("path_tiles").has(occupied),
+		"blocked next edge replans toward the same black goal without crossing the obstacle")
+	service.call("set_dynamic_blocked", occupied, false)
 	var plant := await probe("plant", person)
 	if not check(not plant.is_empty() and await tap_and_submit(plant.at, "move_to_tile")
 			and person.get("has_move_target") and person.get("path_goal_tile") == plant.tile,
