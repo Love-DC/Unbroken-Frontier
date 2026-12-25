@@ -310,6 +310,8 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_layout_context_menu)
 	_guide_panel = _make_panel("FirstEntryGuide")
 	var guide_body := _guide_panel.get_node("Body") as Label
+	_guide_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	guide_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	guide_body.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_guide_start_button = _management_button("GuideStartButton", "Start playing", Vector2(140, 36))
 	_guide_start_button.size_flags_horizontal = Control.SIZE_SHRINK_END
