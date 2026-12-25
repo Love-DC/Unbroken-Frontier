@@ -1,5 +1,7 @@
 # SDD-02：资源与物品实体
 
+> 最新已批准的物品数据、物资归属和经济验收见 [物资、物流与生产经济 v0.1](../../game-design/material-logistics-and-production.md)。本文保留实现规格和历史证据。
+
 **版本：v0.1**  
 **状态：系统规格草案；统一地面 item stacks、采集产出、殖民者 cargo、拾取/放下与施工材料交付已由 PR #29/#39 等切片实现。** 通用存储容器、完整物流/生产和所有资源类型的统一交易仍未完成；本规格的未实现部分与 GPT 推荐模型须继续按真实闭环审查。  
 **产品依据：** [整体游戏设计基线 v1.0](../../game-design/overall-game-design.md)、[核心世界与资源规则](../../game-design/core-world-and-resource-rules.md)、MVP-02B 与 MVP-02C 已确认决策。  

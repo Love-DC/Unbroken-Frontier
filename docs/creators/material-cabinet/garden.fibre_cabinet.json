@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "garden.fibre_cabinet",
+  "version": 1,
+  "default_enabled": false,
+  "provider": "content",
+  "plants": [
+    {
+      "id": 16,
+      "name": "Basket reed",
+      "color": "#a59653",
+      "weight": 0.08,
+      "harvest": "crop.basket_reed"
+    }
+  ],
+  "buildings": [
+    {
+      "id": "garden.fibre_box",
+      "name": "Fibre cabinet",
+      "template": "wood_storage",
+      "accepts": [
+        "wood.log"
+      ],
+      "materials": {
+        "plant.material": 2
+      }
+    },
+    {
+      "id": "garden.reed_box",
+      "name": "Reed cabinet",
+      "template": "wood_storage",
+      "accepts": [
+        "wood.plank"
+      ],
+      "materials": {
+        "crop.basket_reed": 3
+      }
+    }
+  ]
+}

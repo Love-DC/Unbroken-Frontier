@@ -9,6 +9,7 @@ extends "res://scripts/world/foliage_layer.gd"
 ## does not actually hold.
 
 const CoordsScript = preload("res://scripts/world/chunk_coords.gd")
+const ChunkDataScript = preload("res://scripts/world/chunk_data.gd")
 const TreeTypesScript = preload("res://scripts/world/tree_types.gd")
 
 const TILE: int = 16
@@ -23,7 +24,7 @@ const ATLAS_COLUMNS: int = 5
 
 var _fog_state: Object = null
 var _active_data: Dictionary = {}
-var _drawn: Dictionary = {}
+var _drawn: Dictionary[Vector2i, int] = {}
 var _set_ops: int = 0
 var _erased_ops: int = 0
 
@@ -111,22 +112,17 @@ func _desired_kind(world_tile: Vector2i) -> int:
 	return TreeTypesScript.visual_stage(int((data_v as Object).call("get_tree_growth", local)))
 
 
-func _tile_key(world_tile: Vector2i) -> String:
-	return "%d,%d" % [world_tile.x, world_tile.y]
-
-
 func _paint(world_tile: Vector2i, kind: int) -> void:
-	var k: String = _tile_key(world_tile)
+	# Use the TileMap cell itself as the key; hidden cells are the hot path.
 	if kind < 0:
-		if _drawn.has(k):
+		if _drawn.erase(world_tile):
 			erase_cell(world_tile)
-			_drawn.erase(k)
 			_erased_ops += 1
 		return
-	if int(_drawn.get(k, -1)) == kind:
+	if int(_drawn.get(world_tile, -1)) == kind:
 		return
 	set_cell(world_tile, 0, Vector2i(kind, 0), 0)
-	_drawn[k] = kind
+	_drawn[world_tile] = kind
 	_set_ops += 1
 
 
@@ -134,8 +130,26 @@ func apply_chunk(data: Object) -> int:
 	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
 	var before: int = _set_ops + _erased_ops
 	_active_data[str(data.key)] = data
-	for ly in CoordsScript.CHUNK_SIZE:
-		for lx in CoordsScript.CHUNK_SIZE:
+	var size: int = CoordsScript.CHUNK_SIZE
+	if data is ChunkDataScript:
+		var ids: PackedInt64Array = data.tree_id
+		var growth: PackedByteArray = data.tree_growth
+		if ids.size() == size * size and growth.size() == ids.size():
+			for y in size:
+				for x in size:
+					var i: int = y * size + x
+					var tile := origin + Vector2i(x, y)
+					# Empty tree slots have no visual under any fog rule. The
+					# paint helper still removes a previously drawn tree here.
+					var kind := -1
+					if ids[i] != TreeTypesScript.TREE_NONE and not _occupied_cells.has(tile) \
+							and _fog_state != null and int(_fog_state.call("get_state", tile)) == 2:
+						kind = TreeTypesScript.visual_stage(growth[i])
+					_paint(tile, kind)
+			return (_set_ops + _erased_ops) - before
+	# Keep the accessor path for lightweight preview/test chunk providers.
+	for ly in size:
+		for lx in size:
 			var world_tile := Vector2i(origin.x + lx, origin.y + ly)
 			_paint(world_tile, _desired_kind(world_tile))
 	return (_set_ops + _erased_ops) - before
@@ -167,17 +181,15 @@ func refresh_tiles(tiles: Array) -> int:
 
 
 func reset_view() -> void:
-	for k in _drawn.keys():
-		var parts: PackedStringArray = str(k).split(",")
-		if parts.size() == 2 and parts[0].is_valid_int() and parts[1].is_valid_int():
-			erase_cell(Vector2i(int(parts[0]), int(parts[1])))
-			_erased_ops += 1
+	for tile: Vector2i in _drawn:
+		erase_cell(tile)
+		_erased_ops += 1
 	_drawn.clear()
 	_active_data.clear()
 
 
 func rendered_tree_kind(world_tile: Vector2i) -> int:
-	return int(_drawn.get(_tile_key(world_tile), -1))
+	return int(_drawn.get(world_tile, -1))
 
 
 func ops_since_start() -> Dictionary:

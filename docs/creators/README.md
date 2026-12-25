@@ -38,14 +38,30 @@ pwsh -NoProfile -File docs/creators/scale.ps1
 | provider | content 或 visibility |
 | requires | 可选，对象，从依赖 id 映射到所需的精确版本。作者必须在组合中显式启用依赖 |
 | plants / recipes | 可选，以下定义的数组 |
+| items | 可选，仅 `content` 模块可用；声明新的独立物品 |
 | work_time_factor | 可选，所有生产配方所需时间乘以此数。各模块相乘，单项和最终结果均在 0.25 到 4 之间 |
 | visibility | 仅 visibility 模块使用，必填对象。shape 为 circle、diamond 或 square，radius 为可选整数 1 到 32 格，缺省沿用场景值 |
 
 每个文件最多 65536 字节。额外字段会被拒绝。最多同时启用 32 个社区模块。依赖先于使用者，无依赖冲突时按 id 字典序。重复物种或配方、循环、版本冲突会阻止开局。
 
+### 物品：改原版还是新增 MOD 物品？
+
+- **改原版（开发者从源码启动）：**编辑 [`godot/data/builtin_items.json`](../../godot/data/builtin_items.json)。例如找到 `"id":"food.berry"`，把 `nutrition` 从 25 改为 31；完整退出游戏，再从 Godot 运行项目，新进程会读取该值。修改已导出的版本需要重新导出，不能把这个文件放进 `user://mods/` 来覆盖原版。
+- **新增 MOD 物品：**从 [蜂蜜饼示例](standalone-items/README.md) 开始。在 `provider: "content"` 的包里添加 `items`，如 `{"id":"game.honeycake","name":"蜂蜜饼","nutrition":32}`。使用新的 `game.*` ID，名称为 1–48 字符的单行文本；`nutrition` 可省略，有值则必须是 1–100 的数。按上面的步骤安装、启用，并用新档测试。不能重声明原版物品或组合中他人的物品。
+
+原版 `id` 是存档和配方的引用，请保持不变；`name` 是翻译键，只改中文显示请改 [翻译表](../../godot/localization/unbroken_frontier.csv) 的对应译文，不要改键。物品定义描述「它是什么」，不会自动设定产出、配方、搬运或仓储规则；例如新增蜂蜜饼还需要有配方或其他来源来产出它。
+
+### 仓储变体
+
+[原木专箱样例](storage/ISOLATED_VALIDATION.md)可以在新档用 JSON 添加一个现有木仓的变体。它沿用原造价、占地和容量，仅收选定的原木或木板；原版木仓的收纳能力不变。
+
+### 野生动物
+
+使用[创作者动物指南与 JSON 样例](animals/CREATOR_GUIDE.md)。动物使用独立内容包，只复用内置食草行为及预设配色，不支持脚本、任意素材、热启停或自定义繁殖参数。只安装不会启用；每个殖民地独立记录它的版本与内容。
+
 ### 植物
 
-见 [garden.flax](example/garden.flax.json)。每项要求整数 id 3 到 15，与启用组合中其他物种不同。探索记忆给物种留了 4 位。必填 name（1 到 48 字）、color（#RRGGBB）、weight（0.01 到 1）。草地与森林中，野草 0.8、浆果 0.2 加各扩展权重后归一化。可选 max_biomass 6 到 100，默认 24。可选 regrow_rate 0.01 到 5，默认 0.25。采收产出 plant.material。
+见 [garden.flax](example/garden.flax.json)。每项要求整数 id 3 到 16，与启用组合中其他物种不同。编号 3 到 15 沿用原有探索记忆；观察到编号 16 时使用扩展探索记录。必填 name（1 到 48 字）、color（#RRGGBB）、weight（0.01 到 1）。草地与森林中，野草 0.8、浆果 0.2 加各扩展权重后归一化。可选 max_biomass 6 到 100，默认 24。可选 regrow_rate 0.01 到 5，默认 0.25。采收产出 plant.material。
 
 需要专属原料时给植物增加可选字段 `"harvest": "crop.flax"`。名称按模块 ID 的格式，以 crop. 开头，在组合内唯一。木仓和大仓会接收这种物品，显示该植物的名字，可以直接在配方中写 `"input":{"crop.flax":3}`。记得在工坊包的 requires 中引用植物模块。专属原料不会自动成为可食物品。缺省仍收获 plant.material。
 
@@ -73,4 +89,4 @@ pwsh -NoProfile -File docs/creators/scale.ps1
 
 世界创建后锁定选择。安装或移除未选中的模块不会改变旧档。启用的社区模块按版本和内容摘要固定，缺包、同版本改内容或换了版本均需恢复原文件才能继续。修改作品前留存原文件，用新档试验。此版本只支持一个运行中的殖民地和声明式规则，没有通用脚本接口、局内热切换或自动存档迁移。
 
-全组合最多 13 个自定义植物编号，不能把同一编号重用于另一种植物。`-Identity` 专用于 [双档测试包](identity/)，包含编号 15 和 3 的两种植物。测试在临时目录模拟缺少其中一包、恢复文件、倒序读取两个世界，核对存档哈希、已探索的植物记忆、仓库原料和再次采收结果。
+全组合最多 14 个自定义植物编号，不能把同一编号重用于另一种植物。`-Identity` 专用于 [双档测试包](identity/)，包含编号 15 和 3 的两种植物。测试在临时目录模拟缺少其中一包、恢复文件、倒序读取两个世界，核对存档哈希、已探索的植物记忆、仓库原料和再次采收结果。

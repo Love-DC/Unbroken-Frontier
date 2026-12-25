@@ -15,6 +15,9 @@ extends RefCounted
 ## scene-tree order: the controller ticks it first, then passes the resulting
 ## delta to the colonists in the same frame.
 
+const SECONDS_PER_COLONY_DAY: float = 600.0
+const SECONDS_PER_COLONY_HOUR: float = SECONDS_PER_COLONY_DAY / 24.0
+
 var world_time: float = 0.0
 ## Delta produced by the most recent advance() call. Zero while paused.
 var simulation_delta: float = 0.0

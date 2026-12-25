@@ -172,7 +172,6 @@ static func id_hash(animal: Dictionary) -> int:
 ## so a future tuning pass cannot turn one slice into an unbounded loop.
 static func baseline_animals(data: Object, seed: int, at_time: float = 0.0,
 		baseline_data: Object = null) -> int:
-	var spawned: int = 0
 	var source: Object = data if baseline_data == null else baseline_data
 	if data == null or source == null or source.coord != data.coord \
 			or not is_finite(at_time) or at_time < 0.0 \
@@ -184,30 +183,47 @@ static func baseline_animals(data: Object, seed: int, at_time: float = 0.0,
 			or source_corruption.size() != CHUNK_SIZE * CHUNK_SIZE:
 		return 0
 	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
+	var spawned := _baseline_species(data, source_tiles, source_corruption, origin, seed, at_time,
+			TypesScript.HERBIVORE, 0, TypesScript.MAX_ANIMALS_PER_CHUNK)
+	for species in TypesScript.extension_species_ids():
+		# The same bounded spawn path is used for a community species, and
+		# built-in placement and cap are never re-prioritised by the fixture.
+		if spawned < TypesScript.MAX_ANIMALS_PER_CHUNK:
+			spawned += _baseline_species(data, source_tiles, source_corruption, origin, seed, at_time,
+					species, species * 16, 1)
+	return spawned
+
+
+static func _baseline_species(data: Object, source_tiles: PackedByteArray,
+		source_corruption: PackedByteArray, origin: Vector2i, seed: int, at_time: float,
+		species: int, salt_offset: int, budget: int) -> int:
+	var spawned := 0
 	for ly in CHUNK_SIZE:
 		for lx in CHUNK_SIZE:
-			if spawned >= TypesScript.MAX_ANIMALS_PER_CHUNK:
+			if spawned >= budget:
 				return spawned
 			var idx: int = ly * CHUNK_SIZE + lx
 			if int(source_corruption[idx]) != 0:
 				continue
 			var terrain: int = int(source_tiles[idx])
-			if not TypesScript.terrain_habitable(TypesScript.HERBIVORE, terrain):
+			if not TypesScript.terrain_habitable(species, terrain):
 				continue
 			# Patchy, not salt and pepper: the same low-frequency decision the
 			# plant layer uses, with its own salt, so wildlife sits in the
 			# vegetation rather than on every suitable cell.
-			var density: float = TypesScript.density(TypesScript.HERBIVORE) \
-				* TypesScript.suitability(TypesScript.HERBIVORE, terrain)
-			if roll(seed, origin.x + lx, origin.y + ly, SEED_FAUNA + 1) >= density:
+			var density: float = TypesScript.density(species) \
+				* TypesScript.suitability(species, terrain)
+			if roll(seed, origin.x + lx, origin.y + ly, SEED_FAUNA + salt_offset + 1) >= density:
 				continue
-			var sex: int = TypesScript.SEX_MALE if roll(seed, origin.x + lx, origin.y + ly, SEED_FAUNA + 2) >= 0.5 else TypesScript.SEX_FEMALE
+			if species != TypesScript.HERBIVORE and not animal_at(data, origin + Vector2i(lx, ly)).is_empty():
+				continue
+			var sex: int = TypesScript.SEX_MALE if roll(seed, origin.x + lx, origin.y + ly, SEED_FAUNA + salt_offset + 2) >= 0.5 else TypesScript.SEX_FEMALE
 			# Seed-derived juvenile age; maturity is earned through simulated slices.
-			var age: float = TypesScript.mature_age(TypesScript.HERBIVORE) \
-				* roll(seed, origin.x + lx, origin.y + ly, SEED_FAUNA + 3)
+			var age: float = TypesScript.mature_age(species) \
+				* roll(seed, origin.x + lx, origin.y + ly, SEED_FAUNA + salt_offset + 3)
 			data.call("fauna_append", {
-				"id": animal_id(TypesScript.HERBIVORE, origin.x + lx, origin.y + ly, 0, 1),
-				"species": TypesScript.HERBIVORE,
+				"id": animal_id(species, origin.x + lx, origin.y + ly, 0, 1),
+				"species": species,
 				"sex": sex,
 				"age": age,
 				"pos": [origin.x + lx, origin.y + ly],
@@ -301,6 +317,25 @@ static func cell_index(local: Vector2i) -> int:
 	return local.y * CHUNK_SIZE + local.x
 
 
+## Build a lookup for a single fog refresh or chunk apply
+## rather than search the entire herd for each visible tile. Match animal_at's
+## lowest stable ID tie-break, including its first-row behavior for equal IDs.
+static func index_herd(data: Object) -> Dictionary[Vector2i, Dictionary]:
+	var indexed: Dictionary[Vector2i, Dictionary] = {}
+	var records: Variant = data.get("fauna_animals")
+	if not records is Array:
+		return indexed
+	for individual: Dictionary in records:
+		var pos: Array = individual.get("pos", [])
+		if pos.size() != 2:
+			continue
+		var tile := Vector2i(int(pos[0]), int(pos[1]))
+		var previous: Variant = indexed.get(tile)
+		if previous == null or str(individual.get("id", "")) < str(previous.get("id", "")):
+			indexed[tile] = individual
+	return indexed
+
+
 ## The individual standing on one local cell, or {} when the cell is free.
 ## Several animals may share a tile only if a transfer put them there; the view
 ## picks the first by stable id so the drawing is deterministic too.
@@ -323,6 +358,34 @@ static func animal_at(data: Object, world_tile: Vector2i) -> Dictionary:
 			best = animal
 			best_id = id
 	return best
+
+
+## Harvest exactly the live individual chosen by the command. This is one
+## synchronous chunk transaction, not a debug removal or a natural death.
+static func harvest_wild_game(data: Object, world_tile: Vector2i, expected_id: String) -> Dictionary:
+	if data == null or not is_valid_id(expected_id):
+		return {"ok": false}
+	var animal := animal_at(data, world_tile)
+	if animal.is_empty() or str(animal.get("id", "")) != expected_id \
+			or not is_mature(animal) or bool(animal.get("_dead", false)) \
+			or bool(animal.get("_leaving", false)):
+		return {"ok": false}
+	var drop := TypesScript.hunt_drop(int(animal.get("species", 0)))
+	if drop.is_empty():
+		return {"ok": false}
+	var coord: Vector2i = data.get("coord")
+	var local: Vector2i = world_tile - coord * CoordsScript.CHUNK_SIZE
+	var added: Dictionary = data.call("add_ground_items", local, str(drop.item), int(drop.count))
+	if not bool(added.get("ok", false)):
+		return added
+	# Ground insertion above is validated and cannot be partially applied.
+	# Reap immediately, also clearing any breeding relationship to this ID.
+	animal["_dead"] = true
+	_reap(data, _cursor_of(data))
+	data.set("ecology_dirty", true)
+	added["item_type_id"] = drop.item
+	added["count"] = drop.count
+	return added
 
 
 static func is_mature(animal: Dictionary) -> bool:
@@ -694,7 +757,11 @@ static func _step_idle(data: Object, animal: Dictionary, slice_index: int, slice
 	if not food.is_empty():
 		var target: Vector2i = food["world"] as Vector2i
 		if _chebyshev(pos, target) <= 1:
-			if _graze(data, target, species, slice_time, ctx):
+			if not _can_bite_through_edge(ctx, pos, target):
+				# The nearest food is across a barrier. Keep moving normally
+				# rather than retrying an impossible bite on this same tile.
+				_wander(data, animal, slice_index, slice_time, seed, ctx, stats)
+			elif _graze(data, target, species, slice_time, ctx):
 				animal["hunger"] = maxf(0.0, float(animal.get("hunger", 0.0)) - TypesScript.bite_relief(species))
 				stats["fed"] = int(stats["fed"]) + 1
 				stats["biomass_eaten"] = float(stats["biomass_eaten"]) + TypesScript.bite_biomass(species)
@@ -725,8 +792,10 @@ static func _step_breeding(data: Object, animal: Dictionary, slice_time: float, 
 	animal["hunger"] = minf(TypesScript.HUNGER_LIMIT, float(animal.get("hunger", 0.0)) + TypesScript.hunger_per_slice(species))
 	var pos: Vector2i = _pos_of(animal)
 	var food: Dictionary = _find_food(data, pos, species, ctx, slice_time)
-	if not food.is_empty() and _chebyshev(pos, food["world"] as Vector2i) <= 1:
-		if _graze(data, food["world"] as Vector2i, species, slice_time, ctx):
+	if not food.is_empty():
+		var target: Vector2i = food["world"]
+		if _chebyshev(pos, target) <= 1 and _can_bite_through_edge(ctx, pos, target) \
+				and _graze(data, target, species, slice_time, ctx):
 			animal["hunger"] = maxf(0.0, float(animal.get("hunger", 0.0)) - TypesScript.bite_relief(species))
 			stats["fed"] = int(stats["fed"]) + 1
 			stats["biomass_eaten"] = float(stats["biomass_eaten"]) + TypesScript.bite_biomass(species)
@@ -927,24 +996,30 @@ static func _wander(data: Object, animal: Dictionary, slice_index: int, slice_ti
 			return
 
 
+## A diagonal is open only if both orthogonal side tiles are walkable.
+## Biting and stepping share this rule so an animal cannot eat through a
+## finished door or wall whose gap it could not step across.
+static func _movement_edge_open(ctx: Dictionary, origin: Vector2i, destination: Vector2i) -> bool:
+	if not _walkable(ctx, destination):
+		return false
+	var step_delta: Vector2i = destination - origin
+	if step_delta.x != 0 and step_delta.y != 0:
+		return _walkable(ctx, origin + Vector2i(step_delta.x, 0)) \
+			and _walkable(ctx, origin + Vector2i(0, step_delta.y))
+	return true
+
+
+static func _can_bite_through_edge(ctx: Dictionary, origin: Vector2i, food: Vector2i) -> bool:
+	return origin == food or _movement_edge_open(ctx, origin, food)
+
+
 ## One step, if the destination is legal. Stepping outside the chunk transfers
 ## ownership: the individual is removed here and handed to the caller, which
 ## appends it to the destination record in the same call -- one identity, no copy.
 static func _try_step(data: Object, animal: Dictionary, destination: Vector2i, slice_time: float, ctx: Dictionary, stats: Dictionary) -> bool:
-	if not _walkable(ctx, destination):
-		return false
 	var from: Vector2i = _pos_of(animal)
-	if from == destination:
+	if from == destination or not _movement_edge_open(ctx, from, destination):
 		return false
-	# No corner cutting: a diagonal step is only legal when both orthogonal
-	# cells beside it are walkable. Otherwise an animal could slip through the
-	# single-tile gap between two finished buildings (the Walkability rule).
-	var step_delta: Vector2i = destination - from
-	if step_delta.x != 0 and step_delta.y != 0:
-		if not _walkable(ctx, from + Vector2i(step_delta.x, 0)):
-			return false
-		if not _walkable(ctx, from + Vector2i(0, step_delta.y)):
-			return false
 	if _occupied(data, destination, str(animal.get("id", "")), slice_time):
 		return false
 	var chunk: Vector2i = CoordsScript.world_to_chunk(destination)
@@ -1070,20 +1145,27 @@ static func _find_food(data: Object, pos: Vector2i, species: int, ctx: Dictionar
 		slice_time: float = -1.0) -> Dictionary:
 	var radius: int = TypesScript.activity_radius(species)
 	var bite: float = TypesScript.bite_biomass(species)
+	# A production reader lasts one scan and observes every cell, even
+	# after a winner was found. Other providers can change between calls.
+	var prepare: Callable = ctx.get("_prepare_fixed_timed_food_scan", Callable())
+	var rows: Callable = prepare.call() if slice_time >= 0.0 and prepare.is_valid() else Callable()
 	var best: Dictionary = {}
-	var best_distance: int = 0
+	var best_distance: int = radius + 1
 	for dy in range(-radius, radius + 1):
+		var edible := PackedByteArray()
+		if rows.is_valid():
+			edible = rows.call(pos + Vector2i(-radius, dy), 2 * radius + 1, slice_time, bite)
 		for dx in range(-radius, radius + 1):
 			var tile := Vector2i(pos.x + dx, pos.y + dy)
-			var info: Dictionary = _plant_at(data, ctx, tile, slice_time)
-			if info.is_empty():
-				continue
-			if bool(info.get("corrupted", false)):
-				continue
-			if int(info.get("species", PlantTypesScript.NONE)) == PlantTypesScript.NONE:
-				continue
-			if float(info.get("biomass", 0.0)) < bite:
-				continue
+			if not edible.is_empty():
+				if edible[dx + radius] == 0:
+					continue
+			else:
+				var info := _plant_at(data, ctx, tile, slice_time)
+				if info.is_empty() or bool(info.get("corrupted", false)) \
+						or int(info.get("species", PlantTypesScript.NONE)) == PlantTypesScript.NONE \
+						or float(info.get("biomass", 0.0)) < bite:
+					continue
 			var distance: int = maxi(absi(dx), absi(dy))
 			if best.is_empty() or distance < best_distance or (distance == best_distance and _world_before(tile, best["world"] as Vector2i)):
 				best = {"world": tile, "distance": distance}

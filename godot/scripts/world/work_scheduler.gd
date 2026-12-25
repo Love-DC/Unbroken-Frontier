@@ -21,7 +21,8 @@ extends RefCounted
 ## A key is owned by at most one colonist id at a time.
 
 ## Candidate list cap per dispatch pass. A dispatch pass is already gated by an
-## interval and per-colonist path attempt budget; this bounds the sort as well.
+## interval and per-colonist path attempt budget. Providers bound the input;
+## this caps the ranked list passed on for path measurement.
 const MAX_CANDIDATES: int = 64
 ## How many ranked candidates one colonist may spend an A* query on before it
 ## gives up until the next pass. Keeps a blocked map from costing O(candidates)
@@ -66,6 +67,27 @@ func claim(key: String, colonist_id: String) -> bool:
 	_claims[key] = colonist_id
 	last_error = ""
 	return true
+
+
+## Acquire the task and physical source together. Only newly acquired keys
+## belong to this attempt, so rejecting a command cannot undo an earlier order.
+func claim_trip(target: String, source: String, actor: String, acquired: Array[String]) -> bool:
+	if not acquired.is_empty() or target.is_empty() or actor.is_empty():
+		return false
+	for key: String in [target, source]:
+		if key.is_empty() or owner_of(key) == actor:
+			continue
+		if not claim(key, actor):
+			rollback_trip(acquired, actor)
+			return false
+		acquired.append(key)
+	return true
+
+
+func rollback_trip(acquired: Array[String], actor: String) -> void:
+	for key in acquired:
+		release(key, actor)
+	acquired.clear()
 
 
 ## Release a key. With an explicit colonist id only the owner may release it, so
@@ -165,18 +187,17 @@ func rank_candidates(candidates: Array, priorities: Dictionary) -> Array:
 		var entry: Dictionary = candidate.duplicate()
 		entry["priority"] = priority
 		ranked.append(entry)
-	if ranked.size() > MAX_CANDIDATES:
-		# Deterministic truncation: keep the smallest keys before sorting so the
-		# kept subset cannot depend on the order the providers happened to emit.
-		ranked.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-			return str(a["key"]) < str(b["key"]))
-		ranked = ranked.slice(0, MAX_CANDIDATES)
 	ranked.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if int(a["priority"]) != int(b["priority"]):
 			return int(a["priority"]) < int(b["priority"])
 		var first: String = a.get("probe_key", a.key)
 		var second: String = b.get("probe_key", b.key)
 		return first < second if first != second else str(a.key) < str(b.key))
+	# Drop the worst-ranked candidates, not arbitrary stable ids. Taking the
+	# lexical prefix first can discard a priority-1 workshop or the next site
+	# chosen by a provider's rotation before either can receive a path probe.
+	if ranked.size() > MAX_CANDIDATES:
+		ranked.resize(MAX_CANDIDATES)
 	last_ranked = ranked.size()
 	return ranked
 
@@ -211,8 +232,3 @@ func sort_by_path_cost(samples: Array) -> Array:
 			return ca < cb
 		return str(a.get("key", "")) < str(b.get("key", "")))
 	return ranked
-
-
-## True when `job` is one of the two implemented providers.
-static func is_supported_job(job: String) -> bool:
-	return WorkSettings.is_known_job(job)

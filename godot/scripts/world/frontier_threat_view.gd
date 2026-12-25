@@ -2,6 +2,14 @@ extends Node2D
 
 const Exploration = preload("res://scripts/world/exploration_state.gd")
 var controller: Object = null
+var _had_living_threats: bool = false
+
+func refresh_threats(has_living_threats: bool) -> void:
+	# Preserve normal animation/fog updates while threats exist, plus one
+	# final redraw to clear the previous canvas when the last one disappears.
+	if has_living_threats or _had_living_threats:
+		queue_redraw()
+	_had_living_threats = has_living_threats
 
 func _draw() -> void:
 	if controller == null or not is_instance_valid(controller):

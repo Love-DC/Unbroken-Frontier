@@ -5,6 +5,7 @@ extends Node
 ## Exercises the shipped controller, ColonyState, Colonist, HUD text and save
 ## pipeline rather than a parallel test implementation. Modes (after `--`):
 ##   (none)                    full in-process suite and fixture writer
+##   --uf-rest-mode=rates_only  rate config, energy ledger bounds and awake controller steps only
 ##   --uf-rest-mode=legacy     read a v4 (pre-energy) colony fixture at real game start
 ##   --uf-rest-mode=broken     read an invalid energy fixture at real game start
 ##   --uf-rest-mode=process    read a previous process' save in a new process
@@ -22,6 +23,7 @@ const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
 const ResearchTreeScript = preload("res://scripts/world/research_tree.gd")
 const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
 const PlayerTextScript = preload("res://scripts/ui/player_text.gd")
+const FixturePages = preload("res://scripts/dev/save_fixture_pages.gd")
 
 const REPORT_PATH: String = "user://rest_loop_report.json"
 const LEGACY_REPORT_PATH: String = "user://rest_loop_legacy_report.json"
@@ -39,8 +41,8 @@ const SLOT_GUI: String = "rest_gui"
 ## running to the end threshold); GUIDED_SCALE is used for the one hold that has
 ## to show a work cycle visibly progressing. Screenshot holds that must show a
 ## readable, non-moving number drop back to 1.0.
-const GUI_SCALE: float = 1000.0
-const GUIDED_SCALE: float = 60.0
+const GUI_SCALE: float = 12.0
+const GUIDED_SCALE: float = 3.0
 
 ## Colonist0 spawns on tile (1,1); a vein on (3,1) is reachable across open
 ## ground. Colonist1 spawns on (8,4). The pile tile (1,2) is adjacent to the
@@ -81,6 +83,10 @@ func _ready() -> void:
 		await _run_broken()
 	elif _mode == "process":
 		await _run_process()
+	elif _mode in ["shelter_choice", "shelter_wake", "shelter_wake_read"]:
+		await _run_shelter_choice()
+	elif _mode == "sealed_room_beds":
+		await _run_sealed_room_beds()
 	elif _mode == "gui":
 		await _run_gui()
 	else:
@@ -128,6 +134,9 @@ func _run_full() -> void:
 	await _test_config_and_defaults()
 	await _test_energy_ledger_bounds()
 	await _test_awake_drain()
+	if _mode == "rates_only":
+		_finish("user://rest_rates_report.json", "REST_RATES_RESULT")
+		return
 	await _test_rest_restore()
 	_test_bed_rest()
 	await _test_interrupt_auto_work()
@@ -155,8 +164,8 @@ func _test_config_and_defaults() -> void:
 		float(cfg["initial"]) == 100.0 \
 			and float(cfg["min"]) == 0.0 \
 			and float(cfg["max"]) == 100.0 \
-			and float(cfg["drain_per_simulated_hour"]) == 6.0 \
-			and float(cfg["restore_per_simulated_hour"]) == 30.0 \
+			and is_equal_approx(float(cfg["drain_per_simulated_second"]) * 25.0, 3.75) \
+			and is_equal_approx(float(cfg["restore_per_simulated_second"]) * 25.0, 5.0) \
 			and float(cfg["rest_start_threshold"]) == 25.0 \
 			and float(cfg["rest_end_threshold"]) == 85.0,
 		JSON.stringify(cfg))
@@ -211,28 +220,24 @@ func _test_energy_ledger_bounds() -> void:
 		"energy=%.4f" % float(probe.call("energy_value", "probe-a")))
 
 
-## 6 points per simulated hour, applied to the clock delta and nothing else.
+## One colony hour is 25 simulated seconds; two half steps must drain the same energy.
 func _test_awake_drain() -> void:
 	_set_energy_all(100.0)
 	_hold_food(100.0)
-	_advance(1, 3600.0)
+	_advance(1, 25.0)
 	var one_hour: float = _energy(_id0())
 	_check("awake_drain_matches_config",
-		absf(one_hour - 94.0) < 0.001,
-		"energy=%.4f expected=94.0 (6/h)" % one_hour)
+		absf(one_hour - 96.25) < 0.001,
+		"energy=%.4f expected=96.25 (one colony hour)" % one_hour)
 	_set_energy_all(100.0)
-	_advance(2, 1800.0)
+	_advance(2, 12.5)
 	var two_halves: float = _energy(_id0())
 	_check("drain_is_linear_in_simulation_delta",
-		absf(two_halves - 94.0) < 0.001,
-		"energy=%.4f expected=94.0" % two_halves)
+		absf(two_halves - 96.25) < 0.001,
+		"energy=%.4f expected=96.25" % two_halves)
 	_check("awake_colonist_does_not_rest", not _resting(_id0()) \
 		and not _resting(_id1()))
-	# One real-time frame. The step is ~3e-5, so an "approximately equal" guard
-	# inside the ledger would silently discard every frame and freeze energy in
-	# normal play while large test steps still looked correct. (The food channel
-	# keeps its historical guard: that is MVP-04A behaviour, reported as a known
-	# issue instead of being changed from this slice.)
+	# A shipped 60 fps frame must still reach the ledger, not just a coarse test step.
 	_set_energy_all(50.0)
 	_advance(1, 1.0 / 60.0)
 	_check("one_frame_at_sixty_fps_registers",
@@ -240,8 +245,7 @@ func _test_awake_drain() -> void:
 		"energy=%.6f" % _energy(_id0()))
 
 
-## 30 points per simulated hour while resting, and a rest that started is kept
-## until the higher threshold instead of stopping at the lower one.
+## Sample ground recovery inside the hysteresis band, before waking or saturation.
 func _test_rest_restore() -> void:
 	_reset_world()
 	_hold_food(100.0)
@@ -252,11 +256,11 @@ func _test_rest_restore() -> void:
 	_check("rest_holds_no_work_claim", (_controller.call("work_claims") as Dictionary).is_empty(),
 		JSON.stringify(_controller.call("work_claims")))
 	var before: float = _energy(_id0())
-	_advance(1, 3600.0)
+	_advance(50, 0.5)
 	var after: float = _energy(_id0())
 	_check("rest_restores_matches_config",
-		absf((after - before) - 30.0) < 0.01,
-		"delta=%.4f expected=30.0 (30/h)" % (after - before))
+		absf((after - before) - 5.0) < 0.01,
+		"delta=%.4f expected=5.0 in 25s on ground" % (after - before))
 	_check("rest_is_kept_above_start_threshold",
 		_resting(_id0()) and after > RestConfigScript.REST_START_THRESHOLD \
 			and after < RestConfigScript.REST_END_THRESHOLD,
@@ -275,8 +279,8 @@ func _test_bed_rest() -> void:
 	_advance(1, 0.5)
 	_check("completed_bed_rest", _resting(_id0()) and bool((_controller.call("energy_state", _id0()) as Dictionary).get("in_bed", false)), _state_line(_id0()))
 	var before: float = _energy(_id0())
-	_advance(1, 3600.0)
-	_check("bed_rest_restores_45_per_hour", absf(_energy(_id0()) - before - 45.0) < 0.01, _state_line(_id0()))
+	_advance(50, 0.5)
+	_check("bed_rest_recovers_faster_than_ground", _resting(_id0()) and bool((_controller.call("energy_state", _id0()) as Dictionary).get("in_bed", false)) and absf(_energy(_id0()) - before - 7.5) < 0.01, _state_line(_id0()))
 	_reset_world()
 	_controller.call("teleport_colonist", 0, _tile_center(ORE))
 	_controller.call("debug_set_energy", _id0(), 24.0)
@@ -289,8 +293,8 @@ func _test_bed_rest() -> void:
 	_check("bed_trip_reaches_sleeping_tile", reached, _state_line(_id0()))
 	_check("bed_can_be_demolished", bool(_controller.call("demolish_building", id)), id)
 	before = _energy(_id0())
-	_advance(1, 60.0)
-	_check("destroyed_bed_rest_returns_to_ground_rate", absf(_energy(_id0()) - before - 0.5) < 0.01, _state_line(_id0()))
+	_advance(50, 0.5)
+	_check("destroyed_bed_rest_returns_to_ground_rate", _resting(_id0()) and not bool((_controller.call("energy_state", _id0()) as Dictionary).get("in_bed", true)) and absf(_energy(_id0()) - before - 5.0) < 0.01, _state_line(_id0()))
 
 
 ## Low energy must stop ordinary automatic work, release the reservation and
@@ -311,8 +315,8 @@ func _test_interrupt_auto_work() -> void:
 	_check("auto_work_started", started, JSON.stringify(_controller.call("colonist_work_state", 0)))
 	_controller.call("debug_set_energy", _id0(), 25.6)
 	var steps: int = 0
-	while _energy(_id0()) > RestConfigScript.REST_START_THRESHOLD and steps < 4000:
-		_advance(1, 60.0)
+	while _energy(_id0()) > RestConfigScript.REST_START_THRESHOLD and steps < 120:
+		_advance(1, 0.5)
 		steps += 1
 	_check("low_energy_interrupts_auto_work",
 		_resting(_id0()) and not bool(_node(0).get("has_work_target")),
@@ -349,9 +353,11 @@ func _test_two_resters() -> void:
 	var before0: float = _energy(_id0())
 	var before1: float = _energy(_id1())
 	var rest_pos: Vector2 = _controller.call("colonist_positions")[0] as Vector2
-	_advance(1, 600.0)
+	_advance(50, 0.5)
 	_check("resters_recover_independently",
-		_energy(_id0()) > before0 and _energy(_id1()) > before1 \
+		_resting(_id0()) and _resting(_id1()) \
+			and absf(_energy(_id0()) - before0 - 5.0) < 0.01 \
+			and absf(_energy(_id1()) - before1 - 5.0) < 0.01 \
 			and absf(_energy(_id0()) - _energy(_id1())) > 4.0,
 		"%.2f / %.2f" % [_energy(_id0()), _energy(_id1())])
 	_check("rest_does_not_move_the_colonist",
@@ -364,11 +370,12 @@ func _test_two_resters() -> void:
 func _test_resume_work() -> void:
 	_hold_food(100.0)
 	var steps: int = 0
-	while _energy(_id0()) < RestConfigScript.REST_END_THRESHOLD and steps < 400:
-		_advance(1, 300.0)
+	while _resting(_id0()) and steps < 700:
+		_advance(1, 0.5)
 		steps += 1
 	_check("rest_ends_at_the_end_threshold",
-		not _resting(_id0()) and _energy(_id0()) >= RestConfigScript.REST_END_THRESHOLD,
+		steps > 0 and not _resting(_id0()) and _energy(_id0()) >= RestConfigScript.REST_END_THRESHOLD \
+			and _energy(_id0()) <= RestConfigScript.REST_END_THRESHOLD + 0.101,
 		"energy=%.2f steps=%d" % [_energy(_id0()), steps])
 	_controller.call("debug_dispatch_now")
 	_advance(1, 0.5)
@@ -471,7 +478,7 @@ func _test_no_commit_while_resting() -> void:
 	_advance(1, 0.5)
 	_cycle_count = 0
 	_node(0).connect("work_cycle_finished", _on_cycle)
-	_advance(2, 300.0)
+	_advance(50, 0.5)
 	_node(0).disconnect("work_cycle_finished", _on_cycle)
 	_check("rest_never_emits_a_work_cycle",
 		_cycle_count == 0 and _resting(_id0()),
@@ -690,7 +697,19 @@ func _test_persistence() -> void:
 	_controller.call("debug_set_energy", str(ids[0]), 24.0)
 	_advance(1, 0.5)
 	_check("resting_before_save", _resting(str(ids[0])), _state_line(str(ids[0])))
-	_check("save_slot_ok", bool(_controller.call("save_slot", SLOT_MAIN)),
+	var expected_energy: Dictionary = {}
+	var expected_food: Dictionary = {}
+	for id in ids:
+		expected_energy[id] = _energy(str(id))
+		expected_food[id] = _food(str(id))
+	_controller.get_node("HUD").call("dismiss_guide")
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = KEY_F5
+		event.physical_keycode = KEY_F5
+		event.pressed = down
+		get_viewport().push_input(event, true)
+	_check("save_slot_ok", _controller.call("session_slot") == SLOT_MAIN and bool(_controller.call("last_save_ok")),
 		str(_controller.call("last_save_error")))
 	var raw: Dictionary = _read_raw_slot(SLOT_MAIN)
 	var saved_colony: Dictionary = raw.get("colony_state", {})
@@ -703,14 +722,9 @@ func _test_persistence() -> void:
 			JSON.stringify(energy_rows)])
 	var loaded: Dictionary = _controller.call("load_slot", SLOT_MAIN)
 	_check("load_slot_ok", bool(loaded.get("ok", false)), str(loaded.get("error", "")))
-	var reloaded: Array = _controller.call("energy_report")
-	_check("energy_survives_a_roundtrip",
-		absf(float((reloaded[0] as Dictionary).get("energy", -1.0)) - 24.0) < 0.01 \
-			and absf(float((reloaded[1] as Dictionary).get("energy", -1.0)) - 37.0) < 0.01,
-		JSON.stringify(reloaded))
-	_check("food_survives_a_roundtrip",
-		absf(float((_controller.call("food_state", str(ids[0])) as Dictionary).get("food", -1.0)) - 63.0) < 0.01 \
-			and absf(float((_controller.call("food_state", str(ids[1])) as Dictionary).get("food", -1.0)) - 37.0) < 0.01,
+	_check("energy_survives_a_roundtrip", _same_need_by_id(expected_energy, energy_rows, _energy),
+		JSON.stringify(_controller.call("energy_report")))
+	_check("food_survives_a_roundtrip", _same_need_by_id(expected_food, food_rows, _food),
 		JSON.stringify(_controller.call("food_report")))
 	# Reading back is not a simulated frame: no offline accrual, and the rest
 	# state is gone because the file never stored it.
@@ -729,28 +743,72 @@ func _test_persistence() -> void:
 # real game-start modes
 # ---------------------------------------------------------------------------
 
+func _same_need_by_id(before: Dictionary, disk: Array, read_live: Callable) -> bool:
+	if before.size() != 2 or disk.size() != before.size():
+		return false
+	var seen: Dictionary = {}
+	for row in disk:
+		if not row is Array or row.size() != 2:
+			return false
+		var id := str(row[0])
+		if seen.has(id) or not before.has(id):
+			return false
+		var value: float = before[id]
+		if value < 0.0 or not is_equal_approx(float(row[1]), value) or not is_equal_approx(float(read_live.call(id)), value):
+			return false
+		seen[id] = true
+	return true
+
+
+func _pause_before_need_tick() -> void:
+	await get_tree().process_frame
+	_controller.call("set_simulation_paused", true)
+	for frame in 300:
+		if not _controller.call("actor_location_restore_pending"):
+			break
+		await get_tree().process_frame
+
+
+func _first_five_need_ticks() -> Dictionary:
+	var start := float(_controller.call("simulation_time"))
+	_controller.call("set_simulation_paused", false)
+	await get_tree().process_frame
+	var first := float(_controller.call("simulation_time")) - start
+	var first_flags := [_resting(_id0()), _resting(_id1())]
+	await _wait_frames(4)
+	_controller.call("set_simulation_paused", true)
+	return {"first": first, "total": float(_controller.call("simulation_time")) - start, "first_flags": first_flags}
+
+
+func _food_before_cold_tick() -> Dictionary:
+	# The writer set 63/37 and used one explicit 0.5s awake tick before F5.
+	var loss := 0.5 * FoodConfigScript.DRAIN_PER_SIMULATED_SECOND
+	return {_id0(): 63.0 - loss, _id1(): 37.0 - loss}
+
+
 func _run_legacy() -> void:
-	await _wait_frames(5)
-	if not _autoload_ran("rest_legacy", "REST_LEGACY", LEGACY_REPORT_PATH):
+	await _pause_before_need_tick()
+	if not _autoload_ran(SLOT_LEGACY, "REST_LEGACY", LEGACY_REPORT_PATH):
 		return
-	_check("legacy_load_ok", not bool(_controller.call("load_failed")),
-		str(_controller.call("load_failed_error")))
-	var raw: Dictionary = _read_raw_slot(SLOT_LEGACY)
+	var loaded: Dictionary = _controller.get("session_autoload_result")
+	_check("legacy_load_ok", bool(loaded.get("ok", false)) and _controller.call("session_slot") == SLOT_LEGACY and not _controller.call("save_blocked"), str(_controller.call("load_failed_error")))
+	var raw := _read_raw_slot(SLOT_LEGACY)
 	var saved: Dictionary = raw.get("colony_state", {})
-	_check("legacy_fixture_is_v4_without_energy",
-		int(saved.get("schema_version", 0)) == 4 and not saved.has("energy"),
-		"schema=%s" % str(saved.get("schema_version", "?")))
-	var report: Array = _controller.call("energy_report")
-	_check("legacy_energy_migrated_on_start",
-		report.size() == 2 \
-			and is_equal_approx(float((report[0] as Dictionary).get("energy", 0.0)), 100.0) \
-			and is_equal_approx(float((report[1] as Dictionary).get("energy", 0.0)), 100.0),
-		JSON.stringify(report))
-	var food: Array = _controller.call("food_report")
-	_check("legacy_food_is_preserved",
-		absf(float((food[0] as Dictionary).get("food", -1.0)) - 63.0) < 0.01 \
-			and absf(float((food[1] as Dictionary).get("food", -1.0)) - 37.0) < 0.01,
-		JSON.stringify(food))
+	_check("legacy_fixture_is_v4_without_energy", int(saved.get("schema_version", 0)) == 4 and not saved.has("energy"), str(saved.get("schema_version", "?")))
+	var a := _id0()
+	var b := _id1()
+	var f0 := _food_before_cold_tick()
+	var food_ok := _same_need_by_id(f0, saved.get("food", {}).get("values", []), _food)
+	var clock0 := float(raw.get("world_time", -1.0))
+	var migrated: bool = clock0 > 0.0 and absf(float(_controller.call("simulation_time")) - clock0) < 0.000001 and _controller.call("colonist_ids").size() == 2 and is_equal_approx(_energy(a), 100.0) and is_equal_approx(_energy(b), 100.0)
+	var obs: Dictionary = await _first_five_need_ticks()
+	var total := float(obs.total)
+	var timed := float(obs.first) > 0.0 and total > float(obs.first)
+	for id in f0:
+		migrated = migrated and absf(_energy(str(id)) - (100.0 - total * RestConfigScript.DRAIN_PER_SIMULATED_SECOND)) < 0.000001
+		food_ok = food_ok and absf(_food(str(id)) - (float(f0[id]) - total * FoodConfigScript.DRAIN_PER_SIMULATED_SECOND)) < 0.000001
+	_check("legacy_energy_migrated_on_start", migrated and timed and obs.first_flags == [false, false], JSON.stringify(_controller.call("energy_report")))
+	_check("legacy_food_is_preserved", food_ok and timed, JSON.stringify(_controller.call("food_report")))
 	_check("legacy_save_rewrites_schema", bool(_controller.call("save_slot", SLOT_LEGACY)),
 		str(_controller.call("last_save_error")))
 	var rewritten: Dictionary = _read_raw_slot(SLOT_LEGACY)
@@ -784,41 +842,37 @@ func _run_broken() -> void:
 
 
 func _run_process() -> void:
-	await _wait_frames(5)
-	if not _autoload_ran("rest_process", "REST_PROCESS", PROCESS_REPORT_PATH):
+	await _pause_before_need_tick()
+	if not _autoload_ran(SLOT_PROCESS, "REST_PROCESS", PROCESS_REPORT_PATH):
 		return
-	_check("process_load_ok", not bool(_controller.call("load_failed")),
-		str(_controller.call("load_failed_error")))
-	var report: Array = _controller.call("energy_report")
-	_check("energy_restored_in_new_process",
-		report.size() == 2 \
-			and absf(float((report[0] as Dictionary).get("energy", 0.0)) - 24.0) < 0.01 \
-			and absf(float((report[1] as Dictionary).get("energy", 0.0)) - 37.0) < 0.01,
-		JSON.stringify(report))
-	var food: Array = _controller.call("food_report")
-	_check("food_restored_in_new_process",
-		absf(float((food[0] as Dictionary).get("food", 0.0)) - 63.0) < 0.01 \
-			and absf(float((food[1] as Dictionary).get("food", 0.0)) - 37.0) < 0.01,
-		JSON.stringify(food))
-	# The value that came off disk is the value the previous process wrote, not
-	# a "fresh colonist at 100": the closed program added nothing while it was
-	# not running.
-	var raw: Dictionary = _read_raw_slot(SLOT_PROCESS)
-	var saved_rows: Array = ((raw.get("colony_state", {}) as Dictionary).get("energy", {}) as Dictionary).get("values", [])
-	_check("loaded_energy_matches_the_file",
-		saved_rows.size() == 2 \
-			and absf(float((saved_rows[0] as Array)[1]) - 24.0) < 0.01,
-		JSON.stringify(saved_rows))
-	var state: Dictionary = _controller.call("energy_state", str(_controller.call("colonist_ids")[0])) as Dictionary
-	var colony_payload: Dictionary = raw.get("colony_state", {}) as Dictionary
-	# Whatever "resting" is now, it must be the threshold re-evaluated on this
-	# process' first ticks: the file carries no rest flag at all, because rest is
-	# runtime state and not part of the save contract.
-	_check("rest_state_is_recomputed_not_restored",
-		not colony_payload.has("resting") and not colony_payload.has("is_resting") \
-			and bool(state.get("resting", false)) \
-				== (float(state.get("energy", 100.0)) <= RestConfigScript.REST_START_THRESHOLD),
-		_json(state))
+	var loaded: Dictionary = _controller.get("session_autoload_result")
+	_check("process_load_ok", bool(loaded.get("ok", false)) and _controller.call("session_slot") == SLOT_PROCESS and not _controller.call("save_blocked"), str(_controller.call("load_failed_error")))
+	var raw := _read_raw_slot(SLOT_PROCESS)
+	var saved: Dictionary = raw.get("colony_state", {})
+	var erows: Array = saved.get("energy", {}).get("values", [])
+	var frows: Array = saved.get("food", {}).get("values", [])
+	var a := _id0()
+	var b := _id1()
+	var drain := RestConfigScript.DRAIN_PER_SIMULATED_SECOND
+	var food_drain := FoodConfigScript.DRAIN_PER_SIMULATED_SECOND
+	var e0 := {a: 24.0 - 0.5 * drain, b: 37.0 - 0.5 * drain}
+	var f0 := _food_before_cold_tick()
+	var exact_energy := _same_need_by_id(e0, erows, _energy)
+	var exact_food := _same_need_by_id(f0, frows, _food)
+	var disk_clock := float(raw.get("world_time", -1.0))
+	var cold_flags := not _resting(a) and not _resting(b)
+	_check("loaded_energy_matches_the_file", disk_clock > 0.0 and absf(float(_controller.call("simulation_time")) - disk_clock) < 0.000001 and exact_energy, JSON.stringify(erows))
+	var obs: Dictionary = await _first_five_need_ticks()
+	var first := float(obs.first)
+	var total := float(obs.total)
+	var timed := first > 0.0 and total > first
+	var a_end := float(e0[a]) - first * drain + (total - first) * RestConfigScript.RESTORE_PER_SIMULATED_SECOND
+	_check("energy_restored_in_new_process", exact_energy and timed and absf(_energy(a) - a_end) < 0.000001 and absf(_energy(b) - (float(e0[b]) - total * drain)) < 0.000001, JSON.stringify(_controller.call("energy_report")))
+	var food_ok := exact_food and timed
+	for id in f0:
+		food_ok = food_ok and absf(_food(str(id)) - (float(f0[id]) - total * food_drain)) < 0.000001
+	_check("food_restored_in_new_process", food_ok, JSON.stringify(_controller.call("food_report")))
+	_check("rest_state_is_recomputed_not_restored", not saved.has("resting") and not saved.has("is_resting") and cold_flags and obs.first_flags == [true, false] and _resting(a) and not _resting(b), "dt=%.6f/%.6f %s" % [first, total, _state_line(a)])
 	_finish(PROCESS_REPORT_PATH, "REST_PROCESS")
 
 
@@ -882,13 +936,9 @@ func _write_fixtures() -> void:
 func _run_gui() -> void:
 	await _wait_frames(4)
 	print("[REST_GUI_SCALE] from_cmdline=%s" % str(_controller.get("simulation_scale")))
-	# The capture rate is set here instead of being taken from the command line.
-	# A software-rendered window on a busy machine can drop to a couple of frames
-	# per second, and every wait below is measured in *simulated* time: at 1000x a
-	# whole work/rest cycle is a handful of real seconds whether the window draws
-	# at 2 fps or 60. The command-line value only has to be non-zero so the flag
-	# itself is exercised.
-	_controller.set("simulation_scale", GUI_SCALE)
+	# Leave setup at ordinary speed. Only the controlled work/rest showcase
+	# uses the capture rate; a 1000x frame would skip entire colony days.
+	_controller.set("simulation_scale", 1.0)
 	_controller.call("start_new_world", SLOT_GUI)
 	await _wait_active(Vector2i(0, 0))
 	await _wait_frames(6)
@@ -901,8 +951,13 @@ func _run_gui() -> void:
 	var ids: Array = _controller.call("colonist_ids")
 	_controller.call("debug_set_food", str(ids[0]), 85.0)
 	_controller.call("debug_set_food", str(ids[1]), 85.0)
-	# Builders/haulers stay off: the frame is about the rest loop, so a colonist
-	# must not wander off to a tree while it is supposed to be resting.
+	# Isolate the mine fixture: a shared identity would let the second actor
+	# take the only ore during the first actor's rest.
+	_controller.call("debug_reset_work_state")
+	_controller.call("debug_split_profiles")
+	for actor_id in ids:
+		for job in WorkSettingsScript.KNOWN_JOBS:
+			_set_priority(str(actor_id), str(job), 0)
 	_set_priority(str(ids[0]), "mining", WorkSettingsScript.ENABLED_PRIORITY)
 	# A long cycle keeps the "working" frame showing work in progress instead of
 	# a commit per rendered frame, which is what time compression would produce.
@@ -916,17 +971,20 @@ func _run_gui() -> void:
 	# Start just above the threshold so the first frame already shows a working
 	# colonist whose energy is visibly falling towards the rest line.
 	_controller.call("debug_set_energy", str(ids[0]), 34.0)
+	_controller.set("simulation_scale", GUI_SCALE)
 	print("[REST_GUI_READY] energy=%s" % JSON.stringify(_controller.call("energy_report")))
 
-	var working: bool = await _gui_wait_for(func() -> bool: return _working(str(ids[0])), 20.0)
+	var working: bool = await _gui_wait_for(func() -> bool: return _working(str(ids[0])) and _node(0).get("work_kind") == "mine", 20.0)
 	await _gui_hold(0.6)
 	await _gui_shot("01_working")
 	print("[REST_GUI_PHASE] 1 %s" % _gui_line(str(ids[0])))
+	_check("gui_working_mine", working and _working(str(ids[0])) and _node(0).get("work_kind") == "mine")
 
 	var resting: bool = await _gui_wait_for(func() -> bool: return _resting(str(ids[0])), 30.0)
 	await _gui_hold(0.6)
 	await _gui_shot("02_resting")
 	print("[REST_GUI_PHASE] 2 %s" % _gui_line(str(ids[0])))
+	_check("gui_resting", resting and _resting(str(ids[0])))
 	print("[REST_GUI_TRANSITION] work=%s rest=%s" % [str(working), str(resting)])
 
 	var recovered: bool = await _gui_wait_for(
@@ -939,9 +997,10 @@ func _run_gui() -> void:
 	await _gui_hold(0.4)
 	await _gui_shot("03_after_rest")
 	print("[REST_GUI_PHASE] 3 %s" % _gui_line(str(ids[0])))
+	_check("gui_recovered", recovered and not _resting(str(ids[0])))
 
 	_controller.set("simulation_scale", GUI_SCALE)
-	var resumed: bool = await _gui_wait_for(func() -> bool: return _working(str(ids[0])), 30.0)
+	var resumed: bool = await _gui_wait_for(func() -> bool: return _working(str(ids[0])) and _node(0).get("work_kind") == "mine", 30.0)
 	# A slower-than-capture hold so the frame shows a cycle that is actually
 	# progressing, which is what "rejoined automatic work" looks like.
 	_controller.set("simulation_scale", GUIDED_SCALE)
@@ -949,6 +1008,7 @@ func _run_gui() -> void:
 	await _gui_shot("04_work_resumed")
 	_controller.set("simulation_scale", 1.0)
 	print("[REST_GUI_PHASE] 4 %s" % _gui_line(str(ids[0])))
+	_check("gui_resumed_mine", resumed and _working(str(ids[0])) and _node(0).get("work_kind") == "mine")
 	print("[REST_GUI_TRANSITION] recovered=%s resumed=%s" % [str(recovered), str(resumed)])
 
 	# Manual command interruption. Compression is already off, and the long
@@ -964,6 +1024,7 @@ func _run_gui() -> void:
 	await _gui_hold(0.5)
 	await _gui_shot("05_manual_interrupt")
 	print("[REST_GUI_PHASE] 5 %s" % _gui_line(str(ids[0])))
+	_check("gui_manual_mine", ordered and not _resting(str(ids[0])) and _node(0).get("work_kind") == "mine" and _node(0).get("work_source") == "manual")
 
 	# The player's next order replaces the mine order. Once it ends, the colonist
 	# is still at 20% and re-evaluates rest instead of quietly re-entering work.
@@ -973,16 +1034,19 @@ func _run_gui() -> void:
 		and not bool(_node(0).get("has_move_target")), 40.0)
 	# No food, still resting: the HUD keeps the unmet need visible while the
 	# colonist recovers, which is the "no reachable food" case of the spec.
+	_controller.call("set_emergency_foraging", false)
 	_controller.call("debug_set_food", str(ids[0]), 8.0)
 	_controller.call("debug_set_energy", str(ids[0]), 20.0)
-	await _gui_wait_for(func() -> bool: return _resting(str(ids[0])), 20.0)
+	var hungry_resting: bool = await _gui_wait_for(func() -> bool:
+		return _resting(str(ids[0])) and str(_row(str(ids[0])).get("reason", "")).contains("no reachable known food"), 20.0)
 	await _gui_hold(1.4)
 	await _gui_shot("06_no_food_rest")
 	print("[REST_GUI_PHASE] 6 %s" % _gui_line(str(ids[0])))
+	_check("gui_no_food_while_resting", hungry_resting and _resting(str(ids[0])) and str(_row(str(ids[0])).get("reason", "")).contains("no reachable known food"))
 
 	print("[REST_GUI_DONE] %s" % JSON.stringify(_controller.call("energy_report")))
 	await _gui_hold(3.0)
-	get_tree().quit()
+	_finish("user://rest_gui_behavior_report.json", "REST_GUI_BEHAVIOR")
 
 
 func _gui_line(id: String) -> String:
@@ -1246,6 +1310,8 @@ func _write_raw_slot(slot: String, data: Dictionary) -> bool:
 	if not DirAccess.dir_exists_absolute(dir):
 		if DirAccess.make_dir_recursive_absolute(dir) != OK:
 			return false
+	if slot not in [SLOT_PROCESS, SLOT_LEGACY, SLOT_BROKEN] or not FixturePages.copy_for(SLOT_MAIN, dir, data):
+		return false
 	var f: FileAccess = FileAccess.open("%s/world.json" % dir, FileAccess.WRITE)
 	if f == null:
 		return false
@@ -1277,3 +1343,246 @@ func _finish(path: String, tag: String) -> void:
 		f.close()
 	print("[%s] total=%d failed=%d ok=%s" % [tag, _order.size(), failed, str(_report["ok"])])
 	get_tree().quit(0 if failed == 0 else 1)
+
+
+## Controlled geometry for the actual bed assignment, not a player build.
+func _run_sealed_room_beds() -> void:
+	var profile := OS.get_environment("APPDATA" if OS.get_name() == "Windows" else "XDG_DATA_HOME").replace("\\", "/").simplify_path().trim_suffix("/")
+	var app := ProjectSettings.globalize_path("user://").replace("\\", "/").simplify_path()
+	if OS.get_name() == "Windows":
+		profile = profile.to_lower()
+		app = app.to_lower()
+	if not profile.is_absolute_path() or not profile.get_file().begins_with("uf-bed-sealed-") or not app.begins_with(profile + "/"):
+		get_tree().quit(2)
+		return
+	await _wait_frames(4)
+	for mode in ["nearest", "second", "same_room", "all_sealed", "inside"]:
+		await _sealed_room_bed_case(mode)
+	await _wait_frames(60)
+	_finish("user://sealed_room_beds.json", "SEALED_ROOM_BEDS_RESULT")
+
+
+func _sealed_room_bed_case(mode: String) -> void:
+	_controller.set_process(true)
+	if not _shelter_check("new_" + mode, bool(_controller.call("start_new_world", "sealed_room_" + mode)), mode):
+		return
+	if not _shelter_check("active_" + mode, await _wait_active(Vector2i.ZERO), mode):
+		return
+	_controller.set_process(false)
+	_controller.set("simulation_scale", 1.0)
+	_reset_world()
+	var terrain: Object = _controller.call("chunk_data", Vector2i.ZERO)
+	for x in range(5, 28):
+		for y in range(6, 29):
+			var tile := Vector2i(x, y)
+			terrain.call("set_tile", tile, 2)
+			_controller.call("debug_set_tree", tile, 0, 0, false)
+			_controller.call("debug_set_plant", tile, 0, 0.0, false)
+			_controller.call("debug_set_surface_ore", tile, 0, 0)
+	var start := Vector2i(16, 16)
+	var backup := Vector2i(16, 23)
+	var first := Vector2i(14, 16)
+	var sealed_beds: Array[Vector2i] = []
+	if mode == "second":
+		sealed_beds = [Vector2i(19, 14)]
+	elif mode in ["same_room", "all_sealed", "inside"]:
+		sealed_beds = [Vector2i(19, 14), Vector2i(20, 14), Vector2i(21, 14), Vector2i(22, 14)]
+	var placed: Array[Vector2i] = sealed_beds.duplicate()
+	if mode == "nearest":
+		placed.append(first)
+	if mode != "all_sealed":
+		placed.append(backup)
+	var complete_setup := true
+	for tile: Vector2i in placed:
+		complete_setup = bool(_controller.call("place_building", "wood_bed", tile).get("ok", false)) and complete_setup
+	if not sealed_beds.is_empty():
+		for x in range(17, 25):
+			for y in range(12, 18):
+				if x in [17, 24] or y in [12, 17]:
+					complete_setup = bool(_controller.call("place_building", "wood_wall", Vector2i(x, y)).get("ok", false)) and complete_setup
+	if not _shelter_check("fixture_built_" + mode, complete_setup):
+		return
+	if mode == "inside":
+		start = Vector2i(18, 16)
+	_controller.call("teleport_colonist", 0, _tile_center(start))
+	_refresh_fog()
+	await _wait_frames(2)
+	_controller.call("_sync_navigation_bindings")
+	# An occupant may face a temporary local obstruction even though the next
+	# bed in the same room is reachable. This cannot blacklist their own room.
+	if mode == "inside" and not _shelter_check("inside_nearest_tile_is_temporarily_blocked",
+			bool(_controller.call("debug_block_tile", sealed_beds[0]))):
+		return
+	var ledger: Object = _controller.call("colony_object")
+	var layout_valid := true
+	for tile: Vector2i in sealed_beds:
+		var room: Dictionary = ledger.call("room_at", tile)
+		var path: Dictionary = _controller.call("find_path", start, tile, 4096)
+		layout_valid = layout_valid and room.get("enclosed", false) and int(room.get("doors", -1)) == 0 \
+			and bool(path.get("ok", false)) == (mode == "inside" and tile != sealed_beds[0])
+		if mode != "inside":
+			layout_valid = layout_valid and start.distance_squared_to(tile) < start.distance_squared_to(backup)
+	if mode != "all_sealed":
+		var backup_path: Dictionary = _controller.call("find_path", start, backup, 4096)
+		layout_valid = layout_valid and bool(backup_path.get("ok", false)) == (mode != "inside")
+	if not _shelter_check("real_paths_and_geometry_" + mode, layout_valid):
+		return
+	_controller.call("debug_set_energy", _id0(), 24.0)
+	_advance(1, 0.5)
+	var actor: Object = _node(0)
+	var travel: bool = str(actor.get("work_source")) == "rest_travel"
+	var goal: Vector2i = actor.get("path_goal_tile")
+	if mode == "all_sealed":
+		_check("all_sealed_floor_rest", not travel and _resting(_id0()) and actor.call("world_tile") == start,
+			str(goal))
+		return
+	var want: Vector2i = first if mode == "nearest" else (sealed_beds[1] if mode == "inside" else backup)
+	_check("picked_bed_" + mode, travel and goal == want, str([goal, want]))
+	var arrived := _advance_until(func(): return _resting(_id0()) and bool(_controller.call("energy_state", _id0()).get("in_bed", false)), 120, 0.5)
+	_check("actually_slept_" + mode, arrived and actor.call("world_tile") == want, str(actor.call("world_tile")))
+
+
+func _run_shelter_choice() -> void:
+	var p := OS.get_environment("XDG_DATA_HOME").simplify_path()
+	if not p.is_absolute_path() or not p.get_file().begins_with("uf-bed-shelter-") or not ProjectSettings.globalize_path("user://").simplify_path().begins_with(p + "/"):
+		get_tree().quit(2)
+		return
+	if _mode == "shelter_wake_read":
+		await get_tree().process_frame
+		_controller.call("set_simulation_paused", true)
+		for frame in 300:
+			if not _controller.call("actor_location_restore_pending"):
+				break
+			await get_tree().process_frame
+		var slot := "shelter_choice_tie"
+		var autoload: Dictionary = _controller.get("session_autoload_result")
+		if _shelter_check("wake_slot_loaded", autoload.get("ok", false) and _controller.call("session_slot") == slot and not _controller.call("save_blocked")):
+			var raw := _read_raw_slot(slot)
+			var saved: Dictionary = raw.get("colony_state", {})
+			var ledger: Object = _controller.call("colony_object")
+			var tile: Vector2i = _node(0).call("world_tile")
+			var status: Dictionary = _controller.call("energy_state", _id0())
+			_check("wake_clock_restored", float(raw.get("world_time", -1.0)) > 0.0 and is_equal_approx(float(_controller.call("simulation_time")), float(raw.world_time)))
+			_check("wake_needs_restored_by_id", ledger.call("energy_report_as_array") == saved.get("energy", {}).get("values", []) and ledger.call("food_report_as_array") == saved.get("food", {}).get("values", []) and _energy(_id0()) >= RestConfigScript.REST_END_THRESHOLD)
+			_check("wake_bed_without_rest", ledger.call("buildings_of_type", "wood_bed").size() == 2 and ledger.call("building_at_tile", tile).get("type", "") == "wood_bed" and ledger.call("room_at", tile).get("sheltered", false) and not status.resting and not status.in_bed)
+		_finish("user://shelter_wake_read.json", "SHELTER_WAKE_READ")
+		return
+	await _wait_frames(4)
+	if _mode == "shelter_wake":
+		if FileAccess.file_exists("user://saves/shelter_choice_tie/world.json"):
+			get_tree().quit(2)
+			return
+		await _shelter_case("tie")
+		_finish("user://shelter_wake.json", "SHELTER_WAKE_RESULT")
+		return
+	for mode in ["tie", "further", "blocked", "budget"]:
+		await _shelter_case(mode)
+	_finish("user://shelter_choice.json", "SHELTER_CHOICE_RESULT")
+
+func _shelter_case(mode: String) -> void:
+	_controller.set_process(true)
+	if not _shelter_check("new_" + mode, bool(_controller.call("start_new_world", "shelter_choice_" + mode)), mode):
+		return
+	if not _shelter_check("active_" + mode, await _wait_active(Vector2i.ZERO), mode):
+		return
+	_controller.set_process(false)
+	_controller.set("simulation_scale", 1.0)
+	_reset_world()
+	var terrain: Object = _controller.call("chunk_data", Vector2i.ZERO)
+	var start := Vector2i(16,16)
+	for x in range(5,28):
+		for y in range(6,29):
+			var tile := Vector2i(x,y)
+			terrain.call("set_tile", tile, 2)
+			_controller.call("debug_set_tree", tile, 0, 0, false)
+			_controller.call("debug_set_plant", tile, 0, 0.0, false)
+			_controller.call("debug_set_surface_ore", tile, 0, 0)
+	var ledger: Object = _controller.call("colony_object")
+	var beds: Array[Vector2i] = [start+Vector2i(-5,0), start+Vector2i(5,0)]
+	if mode == "budget":
+		beds.append_array([start+Vector2i(0,-5), start+Vector2i(0,5), start+Vector2i(0,10)])
+	for tile in beds:
+		if not _shelter_check("bed_" + mode + str(tile), bool(_controller.call("place_building", "wood_bed", tile).get("ok", false)), str(tile)):
+			return
+	var tiles: Array[Vector2i] = []
+	for id in ledger.call("buildings_of_type", "wood_bed"):
+		tiles.append(ledger.call("building_origin", id))
+	tiles.sort_custom(func(u: Vector2i, v: Vector2i) -> bool: return start.distance_squared_to(u) < start.distance_squared_to(v))
+	var outdoor: Vector2i = tiles[0]
+	var indoor: Vector2i = tiles[1]
+	if mode == "budget":
+		for i in 4:
+			if not _shelter_build(tiles[i], Vector2i.ZERO, mode):
+				return
+		outdoor = tiles[4]
+	else:
+		var door := Vector2i.LEFT if indoor.x > start.x else Vector2i.RIGHT
+		if mode == "blocked":
+			door = Vector2i.ZERO
+		if not _shelter_build(indoor, door, mode):
+			return
+	var from_tile := start
+	if mode == "further":
+		from_tile += Vector2i(-1,0) if outdoor.x < start.x else Vector2i.RIGHT
+	_controller.call("teleport_colonist", 0, _tile_center(from_tile))
+	_refresh_fog()
+	await _wait_frames(2)
+	_controller.call("_sync_navigation_bindings")
+	print("SHELTER_FIXTURE_BOUND ", mode, " wall ", _controller.call("building_at", indoor+Vector2i.LEFT), " walkable=", _controller.call("tile_walkability", indoor+Vector2i.LEFT))
+	var a: Dictionary = _controller.call("find_path", from_tile, outdoor, 4096)
+	var b: Dictionary = _controller.call("find_path", from_tile, indoor, 4096)
+	if not _shelter_check("outdoor_valid_" + mode, bool(a.get("ok", false)) and not bool(ledger.call("room_at", outdoor).get("sheltered", false)), str(a)):
+		return
+	var costs := false
+	match mode:
+		"tie":
+			costs = bool(b.get("ok", false)) and is_equal_approx(float(a.cost), float(b.cost))
+		"further":
+			costs = bool(b.get("ok", false)) and float(b.cost)>float(a.cost)
+		"blocked":
+			costs = not bool(b.get("ok", false))
+		_:
+			costs = true
+			for i in 4:
+				var dead: Dictionary = _controller.call("find_path", from_tile, tiles[i], 4096)
+				costs = costs and not bool(dead.get("ok", false))
+	if not _shelter_check("measured_paths_" + mode, costs and bool(ledger.call("room_at", indoor).get("sheltered", false)), str([a,b,indoor,outdoor])):
+		return
+	_controller.call("debug_set_energy", _id0(), 24.0)
+	_advance(1,0.5)
+	var actor: Object = _node(0)
+	var goal: Vector2i = actor.get("path_goal_tile")
+	var travel := str(actor.get("work_source")) == "rest_travel"
+	if mode == "budget":
+		_check("no_fifth_bed_probe", not travel and _resting(_id0()), str([goal,outdoor]))
+	else:
+		var want := indoor if mode == "tie" else outdoor
+		_check("actual_sleeper_target_" + mode, travel and goal == want, str([goal,want]))
+		var arrived := _advance_until(func(): return _resting(_id0()) and bool(_controller.call("energy_state", _id0()).get("in_bed", false)), 120, 0.5)
+		_check("actually_sleeping_at_" + mode, arrived and actor.call("world_tile") == want, str(actor.call("world_tile")))
+		if _mode == "shelter_wake" and mode == "tie" and arrived:
+			_check("sleeping_bed_occupied_for_other", (_controller.call("_occupied_bed_tiles", _node(1)) as Dictionary).has(want))
+			var t: float = _controller.call("simulation_time")
+			var energy := _energy(_id0())
+			var woke := _advance_until(func(): return not _resting(_id0()), 1200, 0.25)
+			var elapsed: float = float(_controller.call("simulation_time")) - t
+			var rate := RestConfigScript.RESTORE_PER_SIMULATED_SECOND * RestConfigScript.BED_RESTORE_MULTIPLIER * RestConfigScript.SHELTERED_BED_RESTORE_MULTIPLIER
+			var expected := (RestConfigScript.REST_END_THRESHOLD - energy) / rate
+			print("SHELTER_WAKE elapsed=", elapsed, " expected=", expected, " energy=", _energy(_id0()))
+			_check("sheltered_bed_wakes_at_threshold", woke and energy < RestConfigScript.REST_END_THRESHOLD and _energy(_id0()) >= RestConfigScript.REST_END_THRESHOLD and elapsed >= expected - 0.001 and elapsed <= expected + 0.251)
+			var state: Dictionary = _controller.call("energy_state", _id0())
+			_check("awake_on_bed_not_recovering", actor.call("world_tile") == want and not state.resting and not state.in_bed)
+			_check("wake_checkpoint_saved", _controller.call("session_slot") == "shelter_choice_tie" and _controller.call("save_slot", "shelter_choice_tie"))
+
+func _shelter_build(p: Vector2i, door: Vector2i, mode: String) -> bool:
+	for edge: Vector2i in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i(-1,1),Vector2i(1,1),Vector2i(0,2)]:
+		if not _shelter_check("ring_" + mode + str(p+edge), bool(_controller.call("place_building", "wood_door" if edge == door else "wood_wall", p+edge).get("ok", false)), str(edge)):
+			return false
+	for tile: Vector2i in [p,p+Vector2i.DOWN]:
+		if not _shelter_check("roof_" + mode + str(tile), bool(_controller.call("place_building", "wood_roof", tile).get("ok", false)), str(tile)):
+			return false
+	return true
+
+func _shelter_check(name: String, ok: bool, detail: String = "") -> bool:
+	_check(name,ok,detail)
+	return ok

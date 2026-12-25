@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "garden.tableleaf",
+  "version": 1,
+  "provider": "content",
+  "default_enabled": false,
+  "plants": [
+    {
+      "id": 12,
+      "name": "Tableleaf",
+      "color": "#81af50",
+      "weight": 0.35,
+      "harvest": "crop.tableleaf",
+      "nutrition": 18
+    }
+  ]
+}

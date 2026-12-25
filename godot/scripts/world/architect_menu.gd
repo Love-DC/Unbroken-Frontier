@@ -15,6 +15,7 @@ const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 const PlayerTextScript = preload("res://scripts/ui/player_text.gd")
 const Active := preload("res://scripts/rules/active_content.gd")
 static var _source: Array = []
+static var _building_source: Array = []
 static var _locale := ""
 static var _rows := {}
 static var _categories := []
@@ -23,21 +24,24 @@ static var revision := 0
 
 static func _sync() -> void:
 	var locale := TranslationServer.get_locale()
-	if _locale == locale and is_same(_source, Active.recipes):
+	if _locale == locale and is_same(_source, Active.recipes) and is_same(_building_source, Active.buildings):
 		return
 	_locale = locale
 	_source = Active.recipes
+	_building_source = Active.buildings
 	_rows.clear()
 	_categories = []
 	for id in BuildingTypesScript.CATEGORIES:
 		if not BuildingTypesScript.types_in_category(id).is_empty():
 			_categories.append(id)
+	_categories.append("zones")
 	_categories.make_read_only()
 	revision += 1
 
 const CATEGORY_LABELS: Dictionary = {
 	"structure": "Structure",
 	"function": "Function",
+	"zones": "Zones",
 }
 
 const TYPE_LABELS: Dictionary = {
@@ -47,28 +51,32 @@ const TYPE_LABELS: Dictionary = {
 	"wood_cookstove": "Cooking Stove",
 	"wood_food_bin": "Food Bin",
 	"wood_wall": "Wood Wall",
+	"woven_fence": "Woven Fence",
+	"reinforced_wall": "Reinforced Wall",
 	"wood_floor": "Wood Floor",
 	"wood_roof": "Wood Roof",
+	"thatch_roof": "Thatch Roof",
 	"wood_door": "Wood Door",
+	"reinforced_door": "Iron-banded Door",
 	"research_bench": "Research Bench",
 	"wood_storage": "Wood Storage",
 	"wood_storehouse": "Wood Storehouse",
 	"wood_workshop": "Wood Workshop",
+	"copper_sawbench": "Copper Sawbench",
 	"basic_generator": "Basic Generator",
 	"power_conduit": "Power Conduit",
+	"copper_isolator": "Copper Circuit Isolator",
+	"copper_work_lamp": "Copper Work Lamp",
 	"underground_scanner": "Underground Scanner",
 	"deep_driller": "Deep Driller",
 }
 
-## Fallback for a type that has no label yet: the raw id, so a data-only addition
-## is still selectable instead of showing a blank row.
+## Reuse the shared building name after menu-specific labels. Unknown IDs
+## remain visible instead of producing a blank row.
 static func label_for(type_id: String) -> String:
 	if TYPE_LABELS.has(type_id):
 		return TranslationServer.translate(str(TYPE_LABELS[type_id]))
-	var name := BuildingTypesScript.workshop_name(type_id)
-	if name != "":
-		return name
-	return type_id
+	return PlayerTextScript.building_name(type_id)
 
 
 static func category_label(category_id: String) -> String:
@@ -114,16 +122,26 @@ static func entries(category_id: String) -> Array:
 static func cost_text(type_id: String) -> String:
 	if BuildingTypesScript.is_prototype_free(type_id):
 		return PlayerTextScript._t(BuildingTypesScript.prototype_free_label(type_id))
+	var parts := _material_cost_parts(type_id, 1)
+	var seconds: float = BuildingTypesScript.build_seconds(type_id)
+	if seconds > 0.0:
+		parts.append("%ds" % int(round(seconds)))
+	return "  ".join(parts)
+
+
+## Sum only material units (time is per worker, not a batch completion promise).
+static func batch_material_cost_text(type_id: String, count: int) -> String:
+	return "  ".join(_material_cost_parts(type_id, count)) if count > 0 else ""
+
+
+static func _material_cost_parts(type_id: String, count: int) -> Array:
 	var bill: Dictionary = BuildingTypesScript.build_materials(type_id)
 	var item_ids: Array = bill.keys()
 	item_ids.sort()
 	var parts: Array = []
 	for item_id in item_ids:
-		parts.append("%d %s" % [int(bill[item_id]), PlayerTextScript.item_name(str(item_id))])
-	var seconds: float = BuildingTypesScript.build_seconds(type_id)
-	if seconds > 0.0:
-		parts.append("%ds" % int(round(seconds)))
-	return "  ".join(parts)
+		parts.append("%d %s" % [int(bill[item_id]) * count, PlayerTextScript.item_name(str(item_id))])
+	return parts
 
 
 ## Total item count of the bill, used by tests and the HUD header.

@@ -170,6 +170,9 @@ func version_to_number(version: String) -> int:
 
 
 func check_for_update() -> void:
+	# A noninteractive import/export must not make speculative update requests.
+	if DisplayServer.get_name() == "headless":
+		return
 	if ProjectSettings.get_setting(UPDATER_CONSTANTS.setting_updater_mode) == 0:  return
 
 	http_request.request(REMOTE_RELEASE_URL)

@@ -4,7 +4,9 @@ extends RefCounted
 const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const ChunkDataScript = preload("res://scripts/world/chunk_data.gd")
 const SurfaceOreScript = preload("res://scripts/world/surface_ore.gd")
+const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
 const PlantEcologyScript = preload("res://scripts/world/plant_ecology.gd")
+const TreeTypesScript = preload("res://scripts/world/tree_types.gd")
 const TreeEcologyScript = preload("res://scripts/world/tree_ecology.gd")
 
 # 0=ocean, 1=beach, 2=grass, 3=forest, 4=stone, 5=snow
@@ -64,8 +66,77 @@ static func surface_ore_at_world(wx: int, wy: int, seed: int = ChunkCoordsScript
 	return SurfaceOreScript.ore_at_world(wx, wy, terrain, seed, guarantee_cells(seed))
 
 
+## Per-view generators for many isolated border samples. Never shared
+## between worker threads, world seeds or mutable chunk state.
+class BorderNoise:
+	var terrain: FastNoiseLite
+	var plants: FastNoiseLite
+	var corruption: FastNoiseLite
+
+	func _init(seed: int) -> void:
+		terrain = ChunkGenerator._new_noise(seed)
+		plants = PlantEcologyScript._new_noise(seed + PlantEcologyScript.SEED_PLANT_DISTRIBUTION, PlantEcologyScript.PLANT_FREQUENCY)
+		corruption = PlantEcologyScript._new_noise(seed + PlantEcologyScript.SEED_CORRUPTION, PlantEcologyScript.CORRUPTION_FREQUENCY)
+
+
+## The single cell that ChunkGenerator + PlantEcology.fill_chunk would produce,
+## computed directly instead of generating all 1024 cells of a chunk nobody has
+## touched yet. Kept in lockstep with fill_chunk(): same corruption test, same
+## species pick, same biomass roll.
+static func plant_at_world(world_tile: Vector2i, world_seed: int, generate_corruption: bool,
+		fields: BorderNoise = null) -> Dictionary:
+	if generate_corruption and PlantEcologyScript.corruption_at(world_tile.x, world_tile.y, world_seed, fields.corruption if fields else null):
+		return {"species": PlantTypesScript.NONE, "biomass": 0.0, "corrupted": true}
+	var terrain := terrain_id_for_noise(fields.terrain.get_noise_2d(world_tile.x, world_tile.y)) if fields else tile_id_at_world(world_tile.x, world_tile.y, world_seed)
+	var species: int = PlantEcologyScript.baseline_species_at(world_tile.x, world_tile.y, terrain, world_seed, fields.plants if fields else null)
+	if species == PlantTypesScript.NONE:
+		return {"species": PlantTypesScript.NONE, "biomass": 0.0, "corrupted": false}
+	var maximum: float = PlantTypesScript.max_biomass(species)
+	return {
+		"species": species,
+		"biomass": PlantEcologyScript.baseline_biomass(world_tile.x, world_tile.y, world_seed, maximum),
+		"corrupted": false,
+	}
+
+
+## Both live and historical border reads use the same distribution as fill_chunk.
+## The caller owns the noise instance for this world seed.
+static func tree_at_world(tile: Vector2i, seed: int, generate_corruption: bool,
+		noise: FastNoiseLite) -> Dictionary:
+	var corrupted := generate_corruption and PlantEcologyScript.corruption_at(tile.x, tile.y, seed)
+	var growth := 0
+	if not corrupted and tile_id_at_world(tile.x, tile.y, seed) == TERRAIN_FOREST:
+		growth = TreeEcologyScript.baseline_growth(tile.x, tile.y, seed, noise)
+	return {
+		"available": true,
+		"tree_id": TreeTypesScript.stable_id(seed, tile.x, tile.y) if growth > 0 else TreeTypesScript.TREE_NONE,
+		"growth": growth,
+		"mature": growth >= TreeTypesScript.GROWTH_MATURE,
+		"corrupted": corrupted,
+	}
+
+
+## Complete the resource layer of a pristine terrain origin. Do not call
+## this on a restored or already explored chunk: depleted veins are state.
+static func fill_surface_ore(data: Object, seed: int, noise: FastNoiseLite = null) -> void:
+	SurfaceOreScript.fill_chunk(data, seed, guarantee_cells(seed, noise))
+
+
 static func generate(coord: Vector2i, seed: int = ChunkCoordsScript.SEED,
-		plant_definitions: Dictionary = {}) -> Object:
+		plant_definitions: Dictionary = {}, generate_corruption: bool = true) -> Object:
+	return _generate(coord, seed, plant_definitions, generate_corruption, true)
+
+
+## The bounded history cache reads only terrain and ecology channels. Keep
+## their generation identical to a real chunk without scanning for ore that a
+## history origin, plant read, or tree read will never use.
+static func generate_ecology_baseline(coord: Vector2i, seed: int,
+		plant_definitions: Dictionary, generate_corruption: bool) -> Object:
+	return _generate(coord, seed, plant_definitions, generate_corruption, false)
+
+
+static func _generate(coord: Vector2i, seed: int, plant_definitions: Dictionary,
+		generate_corruption: bool, include_ore: bool) -> Object:
 	var data: Object = ChunkDataScript.new(coord)
 	var noise := _new_noise(seed)
 	var origin: Vector2i = ChunkCoordsScript.chunk_to_world_origin(coord)
@@ -78,12 +149,13 @@ static func generate(coord: Vector2i, seed: int = ChunkCoordsScript.SEED,
 	# Resource overlay is filled after terrain so ocean cells can be excluded.
 	# Terrain values above are exactly the pre-02B result: ore never rewrites a
 	# terrain ID, so the terrain hash is unchanged by this milestone.
-	SurfaceOreScript.fill_chunk(data, seed, guarantee_cells(seed, noise))
+	if include_ore:
+		fill_surface_ore(data, seed, noise)
 	# Issue #21 plant layer, filled last because it reads terrain (suitability)
 	# and writes only its own channels. Pure per-cell functions of the absolute
 	# coordinate and the world seed, so generating the same chunk twice -- or on
 	# a worker thread while the player walks -- yields the same vegetation.
-	PlantEcologyScript.fill_chunk(data, seed, plant_definitions)
+	PlantEcologyScript.fill_chunk(data, seed, plant_definitions, generate_corruption)
 	# Issue #34-A tree layer: separate channels, same pure per-cell rules. The
 	# plant call above has already written the corruption markers that trees
 	# must never occupy, so order here is fixed and load-order independent.

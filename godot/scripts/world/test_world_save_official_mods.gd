@@ -6,6 +6,7 @@ const Saves := preload("res://scripts/world/world_save.gd")
 const Generator := preload("res://scripts/world/chunk_generator.gd")
 const Colony := preload("res://scripts/world/colony_state.gd")
 const FOG := "uf.fog_of_war"
+const C := "uf.corruption"
 const LOG := "wood.log"
 
 var checks := 0
@@ -62,7 +63,7 @@ func _seed_worlds() -> void:
 	_check(selected.get("ok") == true, "freeze an explicit off choice")
 	if selected.get("ok") == true:
 		selected.payload.enabled[FOG] = true
-	_check(slot_a.get_official_mod_rules().get("enabled", {}) == {FOG: false},
+	_check(slot_a.get_official_mod_rules().get("enabled", {}) == {FOG: false, C: true},
 		"configure result cannot mutate the session")
 	var chunk: Object = Generator.generate(Vector2i(-3, 4))
 	_check(chunk.add_ground_items(Vector2i(1, 1), LOG, 3).get("ok") == true, "seed ground items")
@@ -87,11 +88,11 @@ func _read_worlds() -> void:
 	var a_data := a.load_world()
 	var b_data := b.load_world()
 	_check(a_data.get("ok") == true and a_data.get("version") == 5.0
-		and a.get_official_mod_rules().get("enabled", {}) == {FOG: false},
+		and a.get_official_mod_rules().get("enabled", {}) == {FOG: false, C: true},
 		"slot A reads disabled v5")
 	_check(b_data.get("ok") == true and b_data.get("version") == 5.0
-		and b.get_official_mod_rules().get("enabled", {}) == {FOG: true}
-		and _read(b).get("official_mods", {}).get("versions") == {FOG: 1.0},
+		and b.get_official_mod_rules().get("enabled", {}) == {FOG: true, C: true}
+		and _read(b).get("official_mods", {}).get("versions") == {FOG: 1.0, C: 1.0},
 		"slot B independently reads enabled v5 with version pin")
 	if a_data.get("ok") != true or b_data.get("ok") != true:
 		return
@@ -102,14 +103,14 @@ func _read_worlds() -> void:
 	_check(a.configure_new_world_mods({FOG: true}).get("ok") == false,
 		"loaded slot refuses a selection change")
 	a_data.official_mod_rules.enabled[FOG] = true
-	_check(a.get_official_mod_rules().enabled == {FOG: false}, "load result is detached")
+	_check(a.get_official_mod_rules().enabled == {FOG: false, C: true}, "load result is detached")
 	_check(a.save_world(Vector2i(-3, 4), 12.5, {}, [], {}, a_data.colony_state),
 		"loaded slot writes without a new choice")
 	_check(_read(a).get("version") == 5.0
-		and _read(a).get("official_mods", {}).get("enabled") == {FOG: false},
+		and _read(a).get("official_mods", {}).get("enabled") == {FOG: false, C: true},
 		"resave does not downgrade or change a choice")
 	_check(b.save_world(Vector2i.ZERO, 3.0, {}, [], {}, b_data.colony_state)
-		and _read(b).get("official_mods", {}).get("versions") == {FOG: 1.0},
+		and _read(b).get("official_mods", {}).get("versions") == {FOG: 1.0, C: 1.0},
 		"resaving a loaded enabled world preserves its version pin")
 
 
@@ -131,7 +132,7 @@ func _test_legacy() -> void:
 		var s := Saves.new(prefix + "legacy_" + str(version))
 		_check(_write_fixture(s, old), "write legacy fixture %d" % version)
 		var loaded := s.load_world()
-		_check(loaded.get("ok") == true and s.get_official_mod_rules().get("enabled") == {FOG: true},
+		_check(loaded.get("ok") == true and s.get_official_mod_rules().get("enabled") == {FOG: true, C: true},
 			"legacy %d retains historical fog: %s" % [version, str(loaded.get("error", ""))])
 		if loaded.get("ok") == true:
 			_check(s.save_world(Vector2i.ZERO, 2.0, {}) and _read(s).get("version") == 4.0
@@ -188,7 +189,7 @@ func _test_refusals() -> void:
 			"verification rejects a valid but different policy")
 		_check(bytes == FileAccess.get_sha256(a.save_path())
 			and not FileAccess.file_exists(a.save_path() + ".tmp"), "previous file retained; temp removed")
-		_check(a.load_world().get("ok") == true and a.get_official_mod_rules().enabled == {FOG: false},
+		_check(a.load_world().get("ok") == true and a.get_official_mod_rules().enabled == {FOG: false, C: true},
 			"previous world and its archive still readable")
 
 
