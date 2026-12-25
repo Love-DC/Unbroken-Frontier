@@ -69,11 +69,26 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 			return
 		ledger.call("add_storage", ids[0], LOG, 2)
 		ledger.call("add_storage", ids[1], LOG, 3)
-		var ground: Dictionary = _controller.call("debug_add_ground_items", _seed_tile_near(center), LOG, 4)
-		ledger.call("add_cargo", _colonist_id(0), LOG, 1)
+		var ground: Dictionary = {}
+		# Ground storage requires a resident chunk, not just a walkable cell.
+		# Retry around the resident as neighboring chunks finish loading.
+		for attempt in 90:
+			for delta: Vector2i in [Vector2i.ZERO, Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]:
+				ground = _controller.call("debug_add_ground_items", center + delta, LOG, 4)
+				if ground.get("ok", false):
+					break
+			if ground.get("ok", false):
+				break
+			await _wait_frames(1)
+		var resident_id := _colonist_id(0)
+		var previous: int = int(ledger.call("cargo_of", resident_id).get("count", 0))
+		if previous > 0:
+			ledger.call("remove_cargo", resident_id, previous)
+		var held: Dictionary = ledger.call("add_cargo", resident_id, LOG, 1)
 		_check("all distinct sources exist", ledger.call("storage_total", ids[0], LOG) == 2
 			and ledger.call("storage_total", ids[1], LOG) == 3 and ground.get("ok", false)
-			and int(ledger.call("cargo_of", _colonist_id(0)).get("count", 0)) == 1)
+			and held.get("ok", false) and int(ledger.call("cargo_of", resident_id).get("count", 0)) == 1,
+			"ground=%s cargo=%s" % [str(ground), str(held)])
 		hud.call("refresh_now")
 		var item := DisplayText.item_name(LOG)
 		_check("one exact aggregate line excludes ground, cargo, and unfinished structures",
