@@ -38,7 +38,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          profile="$(mktemp -d "$RUNNER_TEMP/uf-evicted-ground.XXXXXXXX")"
+          profile="$(mktemp -d "/tmp/uf-evicted-ground.XXXXXXXX")"
           export HOME="$profile" XDG_DATA_HOME="$profile" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache"
           log="$RUNNER_TEMP/evicted-ground-save.log"
           timeout 2m godot --headless --path godot --script res://scripts/dev/test_evicted_ground_save.gd 2>&1 | tee "$log"
