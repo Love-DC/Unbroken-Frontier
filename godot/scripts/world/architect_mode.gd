@@ -40,6 +40,7 @@ var _origin: Vector2i = Vector2i.ZERO
 var _has_hover: bool = false
 var _colony: Object = null
 var _tile_is_visible: Callable
+var _tile_is_explored: Callable
 var _dragging: bool = false
 var _mouse_batch_armed: bool = false
 var _drag_start: Vector2i = Vector2i.ZERO
@@ -63,6 +64,19 @@ func set_colony(colony: Object) -> void:
 
 func set_tile_visibility(query: Callable) -> void:
 	_tile_is_visible = query
+
+
+func set_tile_exploration(query: Callable) -> void:
+	_tile_is_explored = query
+
+
+func _footprint_is_explored(origin: Vector2i) -> bool:
+	if not _tile_is_explored.is_valid():
+		return true # Standalone architect fixtures have no world information gate.
+	for tile: Vector2i in BuildingTypesScript.footprint_cells(_type_id, origin):
+		if not bool(_tile_is_explored.call(tile)):
+			return false
+	return true
 
 
 func colony() -> Object:
@@ -364,18 +378,21 @@ func preview() -> Dictionary:
 		return result
 	if _dragging:
 		var targets: Array = drag_cells()
+		var explored: Array = targets.filter(_footprint_is_explored)
 		var allowed: Array = []
-		if _type_id == BuildingTypesScript.TYPE_WOOD_WALL and targets.size() > 1 \
+		if explored.is_empty():
+			pass # No live placement query for an entirely unknown selection.
+		elif _type_id == BuildingTypesScript.TYPE_WOOD_WALL and targets.size() > 1 \
 				and _colony.has_method("preview_buildable_wall_tiles"):
-			allowed = _colony.call("preview_buildable_wall_tiles", targets)
+			allowed = _colony.call("preview_buildable_wall_tiles", explored)
 		elif BuildingTypesScript.is_roof(_type_id) and targets.size() > 1 \
 				and _colony.has_method("preview_buildable_roof_tiles"):
-			allowed = _colony.call("preview_buildable_roof_tiles", targets, _type_id)
+			allowed = _colony.call("preview_buildable_roof_tiles", explored, _type_id)
 		elif _type_id == BuildingTypesScript.TYPE_WOOD_FLOOR and targets.size() > 1 \
 				and _colony.has_method("preview_buildable_floor_tiles"):
-			allowed = _colony.call("preview_buildable_floor_tiles", targets)
+			allowed = _colony.call("preview_buildable_floor_tiles", explored)
 		else:
-			for tile: Vector2i in targets:
+			for tile: Vector2i in explored:
 				if _can_preview_drag_tile(tile) \
 						and bool(_colony.call("can_place", _type_id, tile).get("ok", false)):
 					allowed.append(tile)
@@ -384,6 +401,9 @@ func preview() -> Dictionary:
 		result["dragging"] = true
 		result["valid"] = not allowed.is_empty()
 		result["error"] = tr("Buildable tiles: %d / %d") % [allowed.size(), targets.size()]
+		return result
+	if not _footprint_is_explored(_origin):
+		result["error"] = tr("Explore the entire building site first")
 		return result
 	var gate: Dictionary = _colony.call("can_place", _type_id, _origin)
 	result["valid"] = bool(gate.get("ok", false))

@@ -557,12 +557,17 @@ func _ready() -> void:
 		_hud.call("bind", self)
 
 
+func _blueprint_tile_is_explored(tile: Vector2i) -> bool:
+	return tile_state(tile) in [ExplorationScript.VISIBLE, ExplorationScript.EXPLORED]
+
+
 ## MVP-03-A: the build session and its preview node. Built in code rather than in
 ## the scene file so every dev scene and the formal entry share one setup, and a
 ## scene cannot accidentally ship a session wired to nothing.
 func _bind_architect() -> void:
 	architect = ArchitectModeScript.new()
 	architect.call("set_tile_visibility", _tile_is_visible_for_drill_hint)
+	architect.call("set_tile_exploration", _blueprint_tile_is_explored)
 	architect.call("set_colony", colony)
 	_blueprint_preview = BlueprintPreviewScript.new()
 	_blueprint_preview.name = "BlueprintPreview"
