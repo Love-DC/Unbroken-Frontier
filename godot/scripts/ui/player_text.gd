@@ -865,6 +865,20 @@ static func inspection_lines(target: Dictionary) -> String:
 		_t("Command actor: %s") % (actor if actor != "" else _t("none")),
 		_t("Tile: %d,%d") % [tile.x, tile.y],
 	]
+	if bool(target.get("managed_blueprint", false)):
+		lines.append(_t("Blueprint"))
+		lines.append(_t("Resume new automatic jobs here") if target.get("blueprint_dispatch_paused", false) \
+			else _t("Pause new automatic jobs here"))
+		lines.append(_t("Not currently visible - no live details"))
+		return "\n".join(lines)
+	if bool(target.get("managed_farm", false)):
+		lines.append(_t("Resume automatic planting on this square") if target.get("sow_paused", false) \
+			else _t("Pause automatic planting on this square"))
+		lines.append(_t("Resume automatic harvest on this square") if target.get("harvest_paused", false) \
+			else _t("Pause automatic harvest on this square"))
+		lines.append(_t("Harvest mark kept. Bring a colonist back to see this tile.") \
+			if bool(target.get("hidden_harvest_mark", false)) else _t("Not currently visible - no live details"))
+		return "\n".join(lines)
 	if not bool(target.get("visible", false)) and not target.get("managed_workshop", false):
 		lines.append(_t("Harvest mark kept. Bring a colonist back to see this tile.") \
 			if bool(target.get("hidden_harvest_mark", false)) else _t("Not currently visible - no live details"))
