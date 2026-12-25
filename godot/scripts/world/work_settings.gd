@@ -279,22 +279,6 @@ func profile_policy(profile_id: String) -> Dictionary:
 	return out
 
 
-## (colonist, job) pairs that are actually enabled. Used by the save verifier to
-## compare a written payload against what was read back without touching the
-## internal layout.
-func enabled_pair_count() -> int:
-	var n: int = 0
-	for id in assignments.keys():
-		var profile_id: String = str(assignments[id])
-		if not profiles.has(profile_id):
-			continue
-		var row: Dictionary = (profiles[profile_id] as Dictionary).get("priorities", {}) as Dictionary
-		for job in row.keys():
-			if int(row[job]) > 0:
-				n += 1
-	return n
-
-
 ## Returns false for an unknown job, a malformed id or an out-of-range value. A
 ## legal no-op (writing the value it already had) returns true without marking
 ## the object dirty.
@@ -376,10 +360,6 @@ func ids_sorted_for_job(job: String = JOB_MINING) -> Array:
 	for entry in entries:
 		ordered.append(str((entry as Dictionary)["id"]))
 	return ordered
-
-
-func has_any_enabled() -> bool:
-	return enabled_pair_count() > 0
 
 
 # ------------------------------------------------------------- identity admin
