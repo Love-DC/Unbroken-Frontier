@@ -161,13 +161,36 @@ func _run_all() -> void:
 	_check("unload_record_tile_valid", recorded_state == ExplorationScript.VISIBLE or recorded_state == ExplorationScript.EXPLORED, "tile=%s state=%d" % [str(recorded_tile), recorded_state])
 	_check("unload_record_chunk_active_before", bool(_controller.call("chunk_active", recorded_chunk)), "chunk=%s" % str(recorded_chunk))
 	var unloaded_before: int = int((_controller.call("get_streamer_stats") as Dictionary).get("unloaded", 0))
-	await _command_move_colonist(1, Vector2(2400.0, 0.0), 900, 480.0)
-	await _wait_frames(90)
-	var unloaded_after: int = int((_controller.call("get_streamer_stats") as Dictionary).get("unloaded", 0))
+	# This section tests streaming independently of route acceptance. Keep the
+	# earlier real-movement checks; deliberately move the camera and both
+	# resident pins off-site rather than assume a far manual route succeeded.
+	var previous_positions: Array = _controller.call("colonist_positions")
+	var was_paused: bool = bool(_controller.call("is_simulation_paused"))
+	_controller.call("set_simulation_paused", true)
+	_controller.call("debug_reset_work_state")
+	var offsite := neg_pos + Vector2(8 * ChunkCoordsScript.CHUNK_SIZE * ChunkCoordsScript.TILE_SIZE, 0.0)
+	for actor_index in previous_positions.size():
+		_controller.call("debug_move_colonist_keep_work", actor_index,
+			offsite + Vector2(actor_index * ChunkCoordsScript.TILE_SIZE, 0.0))
+	_controller.call("debug_move_camera", offsite)
+	var unloaded_after := unloaded_before
+	for _frame in 600:
+		await _wait_frames(1)
+		unloaded_after = int((_controller.call("get_streamer_stats") as Dictionary).get("unloaded", 0))
+		if not bool(_controller.call("chunk_active", recorded_chunk)) and unloaded_after > unloaded_before:
+			break
 	_check("unload_chunk_left_active", not bool(_controller.call("chunk_active", recorded_chunk)), "chunk=%s" % str(recorded_chunk))
 	_check("unload_count_increased", unloaded_after > unloaded_before, "before=%d after=%d" % [unloaded_before, unloaded_after])
-	await _command_move_colonist(1, neg_pos, 900, 480.0)
-	await _wait_frames(90)
+	for actor_index in previous_positions.size():
+		_controller.call("debug_move_colonist_keep_work", actor_index, previous_positions[actor_index])
+	_controller.call("debug_move_camera", neg_pos)
+	for _frame in 600:
+		await _wait_frames(1)
+		if bool(_controller.call("chunk_active", recorded_chunk)) \
+				and str(_controller.call("rendered_kind", recorded_tile)) in ["normal", "dim"]:
+			break
+	_controller.call("set_camera_follow", true)
+	_controller.call("set_simulation_paused", was_paused)
 	_check("reload_chunk_active_again", bool(_controller.call("chunk_active", recorded_chunk)), "chunk=%s" % str(recorded_chunk))
 	var reloaded_state: int = _controller.call("tile_state", recorded_tile)
 	_check("unload_reload_keeps_exact_tile", reloaded_state == ExplorationScript.VISIBLE or reloaded_state == ExplorationScript.EXPLORED, "tile=%s state=%d" % [str(recorded_tile), reloaded_state])
@@ -195,17 +218,44 @@ func _run_all() -> void:
 	_check("apply_exploration", applied)
 
 	# --- Restored fog must repaint the real TileMap, not only logic state ---
+	# Slot adoption accepts the save before all actor positions and TileMap
+	# paints are ready. Observe readiness rather than sampling a stale tile.
+	for _frame in 600:
+		if not bool(_controller.call("save_blocked")):
+			break
+		await _wait_frames(1)
 	var restore_pos: Vector2 = (_controller.call("colonist_positions")[1] as Vector2)
 	var restore_tile: Vector2i = ExplorationScript.world_pos_to_tile(restore_pos)
-	await _wait_frames(4)
+	for _frame in 600:
+		if bool(_controller.call("chunk_active", ChunkCoordsScript.world_to_chunk(restore_tile))) \
+				and str(_controller.call("rendered_kind", restore_tile)) == "normal":
+			break
+		await _wait_frames(1)
 	var restore_state: int = _controller.call("tile_state", restore_tile)
 	_check("restore_colonist_tile_visible", restore_state == ExplorationScript.VISIBLE, "state=%d" % restore_state)
 	var restore_kind: String = str(_controller.call("rendered_kind", restore_tile))
-	_check("restore_tile_rendered_normal", restore_kind == "normal", "kind=%s" % restore_kind)
+	_check("restore_tile_rendered_normal", not bool(_controller.call("save_blocked")) \
+		and bool(_controller.call("chunk_active", ChunkCoordsScript.world_to_chunk(restore_tile))) \
+		and restore_kind == "normal", "kind=%s" % restore_kind)
 	await _shot("06_restore_visible_normal")
-	var away_pos: Vector2 = restore_pos + Vector2(float(ChunkCoordsScript.TILE_SIZE) * 14, 0.0)
-	await _command_move_colonist(1, away_pos, 180)
-	await _wait_frames(8)
+	# This check is about the restored tile's fog repaint, not path acceptance.
+	# Earlier assertions exercise real movement. Move every observer outside
+	# the configured sight radius and keep the camera on the tested tile.
+	var dim_was_paused: bool = bool(_controller.call("is_simulation_paused"))
+	_controller.call("set_simulation_paused", true)
+	_controller.call("debug_reset_work_state")
+	_controller.call("debug_move_camera", restore_pos)
+	var radius: int = int(_controller.get("fog").get("vision_radius"))
+	var hidden_observers := (_controller.call("colonist_positions") as Array).size()
+	for actor_index in hidden_observers:
+		var away_tile := restore_tile + Vector2i(radius + 2 + actor_index, 0)
+		_controller.call("debug_move_colonist_keep_work", actor_index, ExplorationScript.tile_center_world(away_tile))
+	for _frame in 600:
+		if int(_controller.call("tile_state", restore_tile)) == ExplorationScript.EXPLORED \
+				and str(_controller.call("rendered_kind", restore_tile)) == "dim":
+			break
+		await _wait_frames(1)
+	_controller.call("set_simulation_paused", dim_was_paused)
 	var dim_state: int = _controller.call("tile_state", restore_tile)
 	_check("restore_tile_explored_after_leave", dim_state == ExplorationScript.EXPLORED, "state=%d" % dim_state)
 	var dim_kind: String = str(_controller.call("rendered_kind", restore_tile))

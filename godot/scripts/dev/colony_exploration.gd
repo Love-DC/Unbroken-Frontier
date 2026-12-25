@@ -9178,6 +9178,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		var dispatch := _blueprint_auto_dispatch_offer(target)
 		if not dispatch.is_empty() and (not bool(target.get("visible", false)) or not _building_visible(colony.get_building(site))):
 			_append_blueprint_dispatch_action(actions, notes, dispatch)
+			var refund := _blueprint_refund(site)
+			actions.append({"id": "demolish", "building_id": site,
+				"label": tr("Cancel blueprint (no delivered materials)") if refund.is_empty() \
+					else tr("Cancel blueprint (return delivered materials)"), "refund_offer": refund})
 			return {"target": _known_blueprint_policy(site, tile, dispatch), "actions": actions, "notes": notes}
 		if _managed_storage(site, tile) and (not bool(target.get("visible", false)) or not _building_visible(colony.get_building(site))):
 			_append_storage_policy_actions(actions, notes, site, colony.get_building(site))
@@ -9780,8 +9784,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			if int(colony.call("storage_total", building_id)) > 0:
 				notes.append(PlayerTextScript.feedback("Empty this storage before demolishing it"))
 			else:
-				actions.append({"id": "demolish", "label": demolition_label,
-					"building_id": building_id})
+				var demolition := {"id": "demolish", "label": demolition_label, "building_id": building_id}
+				if str(target.get("state", "")) == "blueprint":
+					demolition["refund_offer"] = _blueprint_refund(building_id)
+				actions.append(demolition)
 			# A furniture hit keeps its anchor in target.tile. The floor action
 			# deliberately uses the actual pointer coordinate, not that anchor.
 			if kind == "building" and target.get("world_pos") is Vector2:
@@ -10535,6 +10541,8 @@ func _offer_context_actions(hit: Dictionary) -> Dictionary:
 			_context_target["offered_eat_from_pantry"] = choices
 		elif str(action.get("id", "")) in ManualStorageIntakeScript.ACTIONS:
 			_context_target["offered_pantry_deposit"] = action.duplicate()
+		elif str(action.get("id", "")) == "demolish" and action.has("refund_offer"):
+			_context_target["cancel_refund_offer"] = action.refund_offer.duplicate()
 		elif str(action.get("id", "")) == "toggle_blueprint_auto_dispatch":
 			_context_target["offered_blueprint_auto_dispatch"] = action.get("offer", {}).duplicate()
 		elif str(action.get("id", "")) == "automatic_construction_priority":
@@ -11415,6 +11423,19 @@ func execute_context_action(action_id: String) -> Dictionary:
 				error = str(result.get("error", ""))
 		"demolish":
 			var building_id: String = str(chosen.get("building_id", ""))
+			if bool(_context_target.get("managed_blueprint", false)) or (colony != null \
+					and str(_context_target.get("state", "")) == "blueprint" \
+					and not _building_visible(colony.get_building(building_id))):
+				var dispatch := _blueprint_auto_dispatch_offer(_context_target)
+				if dispatch.get("site", "") == building_id and not building_id.is_empty() \
+						and _blueprint_refund(building_id) == _context_target.get("cancel_refund_offer", null):
+					ok = demolish_building(building_id, true)
+				if not ok:
+					error = tr("Construction options changed. Open the menu again.")
+				_context_target = {}
+				if not ok:
+					show_toast(PlayerTextScript.feedback(error))
+				return {"ok": ok, "error": error}
 			if str(_context_target.get("state", "")) == "blueprint" and colony != null \
 					and str(colony.call("building_state", building_id)) == "complete":
 				# An open "Cancel blueprint" row never consents to finished demolition.
@@ -12724,40 +12745,49 @@ func _blueprint_refund(building_id: String) -> Dictionary:
 ## Keep the blueprint, its physical deliveries and its workers until every
 ## ground write can commit. Snapshots restore original stacks and IDs in reverse
 ## order. Finished buildings and non-player destruction never use this path.
-func _cancel_supplied_blueprint(building_id: String, origin: Vector2i, materials: Dictionary) -> bool:
+func _cancel_supplied_blueprint(building_id: String, origin: Vector2i, materials: Dictionary,
+		at_origin: bool = false) -> bool:
 	if _streamer == null:
 		return false
 	var drop := origin
-	var have_ground := false
-	for offset: Vector2i in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
-		var candidate := origin + offset
-		if is_tile_walkable(candidate):
-			drop = candidate
-			have_ground = true
-			break
-	if not have_ground:
-		return false
+	if not at_origin:
+		var have_ground := false
+		for offset: Vector2i in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var candidate := origin + offset
+			if is_tile_walkable(candidate):
+				drop = candidate
+				have_ground = true
+				break
+		if not have_ground:
+			return false
+	var removed := bool(_streamer.call("edit_ground_cell", drop,
+		func(data: Object, local: Vector2i) -> bool:
+			return _commit_blueprint_refund(data, local, building_id, materials), at_origin))
+	if removed and fog != null:
+		fog.call("refresh_visible")
+	return removed
+
+
+func _commit_blueprint_refund(data: Object, local: Vector2i, building_id: String, materials: Dictionary) -> bool:
 	var undo: Array[Dictionary] = []
 	var written := true
 	var ids := materials.keys()
 	ids.sort()
 	for id: String in ids:
-		var capture: Dictionary = _streamer.call("capture_ground_items_at", drop, id)
+		var capture: Dictionary = data.call("capture_item_group", local, id)
 		if not bool(capture.get("ok", false)):
 			written = false
 			break
 		undo.append({"id": id, "capture": capture})
-		var placed: Dictionary = _streamer.call("add_ground_items_at", drop, id, materials[id])
+		var placed: Dictionary = data.call("add_ground_items", local, id, materials[id])
 		if not bool(placed.get("ok", false)) or _inject_transfer_fault == "cancel_blueprint_ground":
 			written = false
 			break
 	if written and bool(colony.call("remove_building", building_id)):
-		if fog != null:
-			fog.call("refresh_visible")
 		return true
 	for i in range(undo.size() - 1, -1, -1):
 		var item: Dictionary = undo[i]
-		var restored: Dictionary = _streamer.call("restore_ground_items_at", drop, item.id, item.capture)
+		var restored: Dictionary = data.call("restore_item_group", local, item.id, item.capture)
 		if not bool(restored.get("ok", false)):
 			push_error("Canceled blueprint ground rollback failed")
 	return false
@@ -12765,7 +12795,7 @@ func _cancel_supplied_blueprint(building_id: String, origin: Vector2i, materials
 
 ## Demolition also clears any colonist working at that bench. Research progress
 ## and (later) discovered deposits are deliberately untouched.
-func demolish_building(building_id: String) -> bool:
+func demolish_building(building_id: String, refund_at_origin: bool = false) -> bool:
 	if colony == null:
 		return false
 	var record: Dictionary = colony.call("get_building", building_id)
@@ -12774,7 +12804,7 @@ func demolish_building(building_id: String) -> bool:
 	var interact: Vector2i = colony.call("building_interact_tile", building_id)
 	var refund := _blueprint_refund(building_id)
 	var removed := bool(colony.call("remove_building", building_id)) if refund.is_empty() \
-		else _cancel_supplied_blueprint(building_id, colony.call("building_origin", building_id), refund)
+		else _cancel_supplied_blueprint(building_id, colony.call("building_origin", building_id), refund, refund_at_origin)
 	if not removed:
 		return false
 	_zoned_berry_after.erase(building_id)
