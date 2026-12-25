@@ -32,7 +32,7 @@ func ck(value: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_SINGLE_NAMED_PLANK passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 5 else 1)
+	quit(0 if passed == total and total == 7 else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -253,6 +253,24 @@ func run() -> void:
 		"one real click creates exactly one task and immediately reserves it for the selected resident"):
 		finish()
 		return
+	# Interruption while moving must never turn a personal instruction into public work.
+	scheduler.call("claim", "independent-test-claim", chosen_id)
+	chosen.call("stop")
+	game.call("_release_auto", chosen)
+	ck(not colony.call("production_enabled", workshop) and colony.call("production_remaining", workshop) == 1
+		and scheduler.call("owner_of", "independent-test-claim") == chosen_id
+		and scheduler.call("owner_of", claim) == "" and colony.call("storage_total", storage, Items.ID_WOOD_LOG) == 4,
+		"interrupted personal bill stays paused and cannot dispatch another worker")
+	scheduler.call("release", "independent-test-claim", chosen_id)
+	if not colony.call("discard_paused_batch", workshop):
+		finish()
+		return
+	rows = await open_site(workshop_tile)
+	named_row = row_index(rows, "start_selected_single_plank")
+	if not ck(named_row >= 0, "new personal order can use released source"):
+		finish()
+		return
+	await click_row(named_row)
 	var interact: Vector2i = colony.call("building_interact_tile", workshop)
 	var output: Array = game.call("_production_output_cells", interact)
 	game.call("set_simulation_paused", false)

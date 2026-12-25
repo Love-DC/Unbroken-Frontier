@@ -49,3 +49,14 @@ powershell.exe -NoProfile -File tools/uf.ps1 Build
 **普通 ChatGPT / Dot**　读取 Love-DC/Unbroken-Frontier 的 main README 与 #103，核对当前认领，选择未认领的高价值事项并通过独立分支和 PR 交付。已有方案就找实际缺口，不重复产出。
 
 **WorkBuddy**　读取 Love-DC/Unbroken-Frontier 的最新 main README 与 #103，先续办自己的未完 PR，再顺序完成无冲突工程单和本地验证，回填精确 SHA 与证据，由总控合并。按总控交付清单从精确 main SHA 打包；不覆盖旧稳定包，不等待普通会话或高级模型回复。
+
+### 视野与生产集成回归（Linux）
+
+使用 Godot 4.7.2 stable，在干净的已提交检出中运行：
+
+```bash
+python3 tools/uf_vision_acceptance.py --godot /path/to/godot --expected-sha "$(git rev-parse HEAD)"
+```
+
+脚本分别验证指定烹饪（含可见地面对照）、工坊管理、完整生产回归、13 项界面与读盘一致性。
+各用例使用独立临时存档。退出非零、缺失摘要或零断言都不算通过。不会打印原始日志。
