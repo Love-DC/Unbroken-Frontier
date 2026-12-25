@@ -5,6 +5,8 @@ extends SceneTree
 ## Use a fresh canonical /tmp/uf-fresh-plank.XXXXXX XDG_DATA_HOME for both processes.
 ## Use --prepare-pending then --verify-pending to checkpoint before the first plank.
 ## Use --prepare then --verify for the established completed-order checkpoint.
+## Optional: append --fog-on or --fog-off to both completed-order phases.
+## Use a fresh isolated profile per arm; the default new-world seed and corruption ON must match.
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const ArchitectInput := preload("res://scripts/dev/architect_input.gd")
 const Memory := preload("res://scripts/world/exploration_state.gd")
@@ -15,11 +17,16 @@ const STORE := "wood_storage"
 const WORKSHOP := "wood_workshop"
 const LOG := "wood.log"
 const PLANK := "wood.plank"
+const FOG := "uf.fog_of_war"
+const CORRUPTION := "uf.corruption"
+const FOG_BUTTON := "Mod_uf_fog_of_war"
+const FOG_PAIR_SEED := 20261130
 const WITNESS := "user://fresh-plank-witness.json"
 var checks := 0
 var failures := 0
 var reading := false
 var pending_order := false
+var fog_mode := ""
 
 
 func _initialize() -> void:
@@ -28,6 +35,10 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
+	if args.size() == 2 and args[0] in ["--prepare", "--verify"] \
+			and args[1] in ["--fog-on", "--fog-off"]:
+		fog_mode = args[1]
+		args.resize(1)
 	pending_order = args in [PackedStringArray(["--prepare-pending"]), PackedStringArray(["--verify-pending"])]
 	reading = args in [PackedStringArray(["--verify"]), PackedStringArray(["--verify-pending"])]
 	if (not reading and args not in [PackedStringArray(["--prepare"]), PackedStringArray(["--prepare-pending"])]) \
@@ -56,6 +67,13 @@ func _run() -> void:
 			_finish()
 			return
 		witness = decoded
+		if str(witness.get("fog_mode", "")) != fog_mode:
+			_check(false, "matching fog witness arm")
+			_finish()
+			return
+	elif not fog_mode.is_empty() and not await _select_fog_arm():
+		_finish()
+		return
 	if not await _click_new_colony_button("ColoniesButton") \
 			or not await _click_new_colony_button("Load_" + str(witness.slot) if reading else "CreateColony"):
 		_finish()
@@ -71,6 +89,14 @@ func _run() -> void:
 			"normal session success"):
 		_finish()
 		return
+	if not fog_mode.is_empty():
+		var enabled: Dictionary = world.get("_session").call("get_bound_rules").get("enabled", {})
+		var seed := int(world.call("get_streamer_stats").get("seed", -1))
+		if not _check(enabled.get(FOG) == (fog_mode == "--fog-on") and enabled.get(CORRUPTION) == true \
+				and seed == FOG_PAIR_SEED, "fog selection bound to session with fixed seed and corruption",
+				"arm=%s seed=%s enabled=%s" % [fog_mode, seed, enabled]):
+			_finish()
+			return
 	if reading:
 		if pending_order:
 			await _verify_pending(world, witness)
@@ -79,6 +105,19 @@ func _run() -> void:
 	else:
 		await _produce(world)
 	_finish()
+
+
+func _select_fog_arm() -> bool:
+	if not await _click_new_colony_button("ModsButton"):
+		return false
+	var toggle := current_scene.find_child(FOG_BUTTON, true, false) as CheckBox
+	if not _check(toggle != null and toggle.button_pressed, "official fog defaults on"):
+		return false
+	var expect_on := fog_mode == "--fog-on"
+	if not expect_on and not await _click_new_colony_button(FOG_BUTTON):
+		return false
+	return _check(toggle.button_pressed == expect_on, "official fog checkbox matches arm") \
+			and await _click_new_colony_button("Apply")
 
 
 func _produce(world: Node) -> void:
@@ -211,9 +250,12 @@ func _produce(world: Node) -> void:
 		return
 	var file := FileAccess.open(WITNESS, FileAccess.WRITE)
 	if _check(file != null, "write independent test witness"):
-		file.store_string(JSON.stringify({"pid": OS.get_process_id(), "slot": "colony_1",
+		var saved_witness := {"pid": OS.get_process_id(), "slot": "colony_1",
 			"workshop": workshop, "storage": storage, "save_sha": FileAccess.get_sha256(save_path),
-			"logs": int(colony.call("storage_total", storage, LOG)), "cargo_logs": int(colony.call("cargo_total", LOG)), "pending_order": pending_order}))
+			"logs": int(colony.call("storage_total", storage, LOG)), "cargo_logs": int(colony.call("cargo_total", LOG)), "pending_order": pending_order}
+		if not fog_mode.is_empty():
+			saved_witness["fog_mode"] = fog_mode
+		file.store_string(JSON.stringify(saved_witness))
 		file.close()
 
 
