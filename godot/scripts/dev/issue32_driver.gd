@@ -130,15 +130,33 @@ func _check_font() -> void:
 
 func _check_help() -> void:
 	var help: String = str(_hud.call("help_text"))
+	var save_events := InputMap.action_get_events(&"save_world")
+	InputMap.action_erase_events(&"save_world")
+	var remapped_save := InputEventKey.new()
+	remapped_save.physical_keycode = KEY_F8
+	InputMap.action_add_event(&"save_world", remapped_save)
+	var remapped_help: String = str(_hud.call("help_text"))
+	InputMap.action_erase_events(&"save_world")
+	for event: InputEvent in save_events:
+		InputMap.action_add_event(&"save_world", event)
 	_check("help_matches_real_controls",
-		help.contains("1-9") and help.contains("Shift+0-4") and help.contains("Architect")
-		and help.contains("F5 / F9") and help.contains("G:") and help.contains("H / C"),
-		"real key table")
+		help.contains("1-9 pick, Tab category, Enter choose")
+		and help.contains("Shift+0-4: research priority")
+		and help.contains("F5: save / F9: reload the current slot")
+		and help.contains("G: drop the carried stack")
+		and help.contains("H / C: toggle hauling / construction")
+		and remapped_help.contains("F8: save / F9: reload the current slot")
+		and not remapped_help.contains("F5: save"), remapped_help)
 	_check("help_lists_escape_pause", help.contains("Esc: open the pause menu"),
 		"Esc entry")
+	var wood_lesson: String = PlayerTextScript.guide_detail(2)
+	var tree_menu_hint: String = PlayerTextScript.context_hint({"selected": true, "tree": true})
 	_check("guide_names_mature_tree_order",
-		str(PlayerTextScript.guide_detail(2)).contains("right-click a mature tree to assign chopping"),
-		PlayerTextScript.guide_detail(2))
+		PlayerTextScript.guide_action(2) == "mine"
+		and wood_lesson.contains("right-click") and wood_lesson.contains("mature trees to chop")
+		and tree_menu_hint.contains("mature tree's menu (mouse: right-click)")
+		and help.contains("RMB: open context actions on objects"),
+		"%s | %s" % [wood_lesson, tree_menu_hint])
 	_check("help_offers_guide_reopen", help.contains("reopen the first-entry guide"), "help entry")
 
 
@@ -201,8 +219,12 @@ func _check_zh_text() -> void:
 	_check("zh_help_no_english_header", not str(_hud.call("help_text")).contains("CONTROLS"),
 		"no mixed header")
 	var zh_guide: String = str(_hud.call("guide_text"))
-	_check("zh_guide_real_steps", zh_guide.contains("选择殖民者")
-		and zh_guide.contains("左键点击"), zh_guide.substr(0, 200))
+	_check("zh_guide_real_steps", _hud.call("guide_step_index") == 0
+		and PlayerTextScript.guide_action(0) == "select"
+		and zh_guide.contains("选择殖民者") and zh_guide.contains("点选居民")
+		and zh_guide.contains(str(tr("Start playing")))
+		and zh_guide.contains(str(tr("Harvest and Field Orders")))
+		and not zh_guide.contains("Select a colonist"), zh_guide)
 	_check("zh_job_and_item_names",
 		PlayerTextScript.building_name(BuildingTypesScript.TYPE_WOOD_WALL) == "木墙"
 		and PlayerTextScript.item_name("wood.log") == "木材"
@@ -314,7 +336,8 @@ func _check_context() -> void:
 	_check("unfinished_bench_context", bool(unfinished_ctx.get("bench", false))
 		and not bool(unfinished_ctx.get("bench_complete", true)), str(unfinished_ctx))
 	var unfinished_hint: String = _hint()
-	_check("unfinished_bench_hint_waits", unfinished_hint.contains("尚未完工")
+	_check("unfinished_bench_hint_waits", unfinished_hint.contains("研究台正在建造")
+		and unfinished_hint.contains("完工后才能研究")
 		and not unfinished_hint.contains("R") and unfinished_hint.contains("X 拆除"),
 		unfinished_hint)
 	await _shot("32_zh_context_bench_unfinished")
@@ -347,7 +370,7 @@ func _check_context() -> void:
 		not bool(no_selection_ctx.get("selected", true)), str(no_selection_ctx))
 	var no_selection_hint: String = _hint()
 	_check("bench_hint_names_selection_prerequisite",
-		no_selection_hint.contains("先选中殖民者") and no_selection_hint.contains("R 开始研究")
+		no_selection_hint.contains("先选择殖民者") and no_selection_hint.contains("R 开始研究")
 		and no_selection_hint.contains("X 拆除"), no_selection_hint)
 
 	var wall_site: Vector2i = _free_site_for(BuildingTypesScript.TYPE_WOOD_WALL,
@@ -383,7 +406,7 @@ func _check_context() -> void:
 		not bool(exhausted_ctx.get("research_available", true)), str(exhausted_ctx))
 	var exhausted_hint: String = _hint()
 	_check("exhausted_bench_hint_has_no_research",
-		exhausted_hint.contains("所有研究已完成") and not exhausted_hint.contains("R")
+		exhausted_hint.contains("所有研究均已完成") and not exhausted_hint.contains("R")
 		and exhausted_hint.contains("X 拆除"), exhausted_hint)
 	await _shot("32_zh_context_bench_exhausted")
 
