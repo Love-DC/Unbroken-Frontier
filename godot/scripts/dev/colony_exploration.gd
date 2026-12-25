@@ -126,6 +126,8 @@ var _camera_dragging: bool = false
 var _camera_drag_origin: Vector2 = Vector2.ZERO
 var _camera_drag_crossed_threshold: bool = false
 const CAMERA_DRAG_CHORD_PX: float = 8.0
+const WorldTouchGesture = preload("res://scripts/ui/world_touch_gesture.gd")
+var _world_touch := WorldTouchGesture.new()
 var _colonists: Array = []
 ## UX-01 keeps the command actor and the inspected object apart. `_selected` is
 ## the colonist that receives direct orders; `_inspect_target` is only what the
@@ -2482,6 +2484,10 @@ func mark_farm_rect(a: Vector2i, b: Vector2i, erase: bool) -> int:
 				continue
 			work_settings.farm_marks.erase(tile)
 			work_settings.paused_farm_tiles.erase(tile)
+			if _context_target.get("tile") == tile:
+				# A same-cell redesignation is not the field named by an old row.
+				_context_target.erase("offered_farm_pause_tile")
+				_context_target.erase("offered_farm_pause_harvest_tile")
 			changed += 1
 			var owner: String = scheduler.owner_of(_sow_key(tile))
 			if owner != "" and not _stop_named_seed_trip_for_removed_square(owner, tile):
@@ -2639,7 +2645,14 @@ func _cancel_automatic_sow(id: String, key: String) -> void:
 
 func _farm_pause_available(tile: Vector2i) -> bool:
 	return not _load_failed and work_settings != null and scheduler != null \
-		and tile_state(tile) == ExplorationScript.VISIBLE and work_settings.farm_marks.has(tile)
+		and not _outside_world(tile) and tile_state(tile) != ExplorationScript.UNEXPLORED \
+		and work_settings.farm_marks.has(tile)
+
+
+func _known_farm_policy(tile: Vector2i) -> Dictionary:
+	return {"kind": "tile", "tile": tile, "visible": false, "managed_farm": true,
+		"actor_id": selected_colonist_id(), "sow_paused": work_settings.farm_pause_active(tile, WorkSettings.FARM_PAUSE_SOW),
+		"harvest_paused": work_settings.farm_pause_active(tile, WorkSettings.FARM_PAUSE_HARVEST)}
 
 
 func _execute_farm_pause_tile(harvesting: bool = false) -> Dictionary:
@@ -3855,7 +3868,7 @@ func work_note_contains(colonist_id: String, text: String) -> bool:
 ## Only dispatch may cancel a stale shelter order. Inspection treats it as
 ## reserved until the next simulation pass, even while the game is paused.
 func _stationed_for_safety(id: String, reconcile_shelter: bool) -> bool:
-	if combat_mode(id) in ["hold", "hold_until_clear"]:
+	if combat_mode(id) in ["hold", "hold_until_clear", "draft"]:
 		return true
 	var actor := _colonist_by_id(id)
 	if not is_instance_valid(actor) or not actor.has_meta(SHELTER_ORDER_META):
@@ -3863,9 +3876,9 @@ func _stationed_for_safety(id: String, reconcile_shelter: bool) -> bool:
 	return not reconcile_shelter or not _valid_shelter_order(actor).is_empty()
 
 
-func _accepts_ordinary_automatic_work(id: String, reconcile_shelter: bool) -> bool:
+func _accepts_ordinary_automatic_work(id: String, reconcile_shelter: bool, ignore_pause := false) -> bool:
 	# Dispatch must still process any stale shelter state before this opt-out.
-	return not _stationed_for_safety(id, reconcile_shelter) and not _off_duty_workers.has(id)
+	return not _stationed_for_safety(id, reconcile_shelter) and (ignore_pause or not _off_duty_workers.has(id))
 
 
 func _dispatch_pass() -> void:
@@ -6362,9 +6375,18 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		# A release while another window owns the pointer may never arrive.
 		_camera_dragging = false
+	if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_PAUSED]:
+		_world_touch.reset()
 
 
 func _input(event: InputEvent) -> void:
+	if _world_touch.index != -1 and event is InputEventScreenTouch:
+		if event.canceled or (event.pressed and event.index != _world_touch.index):
+			_world_touch.reset()
+		elif not event.pressed and event.index == _world_touch.index:
+			# A release over GUI may not reach the world. Let GUI run first,
+			# then clean up any matching gesture still left unfinished.
+			_end_world_touch.call_deferred(_world_touch.generation)
 	if _camera_dragging:
 		# GUI receives releases before _unhandled_input. End the old camera
 		# gesture here without consuming the GUI's event or starting a drag.
@@ -6426,7 +6448,63 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 
 
+func _end_world_touch(generation: int) -> void:
+	if _world_touch.generation == generation:
+		_world_touch.reset()
+
+
+func _world_touch_mode() -> String:
+	if get_tree().paused or _load_failed or _actor_location_plan != null \
+			or _actor_location_restore_failed or _world_map_open() or _berry_overlay.active \
+			or not _ground_rest_tool_actor.is_empty() or not _combat_pending.is_empty() or _camera_dragging:
+		return ""
+	if architect != null and bool(architect.call("active")):
+		# Keep explicit box placement and zone tools on their existing paths.
+		if bool(architect.call("placing")) and not bool(architect.call("dragging")) \
+				and not bool(architect.call("mouse_batch_armed")):
+			return "place:" + str(architect.call("type_id"))
+		return ""
+	return "inspect"
+
+
+func _unhandled_world_touch(event: InputEvent) -> bool:
+	if event is InputEventMouseButton and event.device == InputEvent.DEVICE_ID_EMULATION \
+			and event.button_index == MOUSE_BUTTON_LEFT:
+		if _world_touch_mode().is_empty() and _world_touch.index == -1:
+			return false
+		if event.pressed:
+			_world_touch.pending_mouse = event.position
+			# Godot dispatches the matching screen press in the same input pass.
+			_end_world_touch.call_deferred(_world_touch.generation)
+		return true
+	if not (event is InputEventScreenTouch or event is InputEventScreenDrag):
+		return false
+	var mode := _world_touch_mode()
+	if event is InputEventScreenTouch and event.pressed:
+		return _world_touch.begin(event, mode)
+	if event.index != _world_touch.index:
+		return false
+	if mode != _world_touch.mode or _world_pointer_blocks_selection(event.position):
+		_world_touch.reset()
+		return true
+	if event is InputEventScreenDrag:
+		var delta := _world_touch.drag(event.position)
+		if delta != Vector2.ZERO and _camera != null:
+			pan_camera(-(delta / _camera.zoom))
+	elif _world_touch.finish(event):
+		if mode == "inspect":
+			inspect_at_screen(event.position)
+		else:
+			_pointer_screen = event.position
+			_pointer_seen = true
+			_confirm_pointer_blueprint(event.position, false)
+	return true
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if _unhandled_world_touch(event):
+		get_viewport().set_input_as_handled()
+		return
 	if _world_map_open():
 		_cancel_ground_rest_tool()
 		_cancel_world_selection_gesture()
@@ -6569,24 +6647,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		# selection or a move order.
 		if architect != null and bool(architect.call("placing")):
 			if mb.button_index == MOUSE_BUTTON_LEFT:
-				if _deposit_preview_origin is Vector2i:
-					var hovered := ExplorationScript.world_pos_to_tile(screen_to_world(mb.position))
-					var was_aimed_here: bool = hovered == _deposit_preview_origin
-					_deposit_preview_origin = null
-					if not was_aimed_here:
-						# A camera change or an unmoved pointer cannot confirm a
-						# ghost on a different tile; resume the usual cursor.
-						architect.call("set_origin", hovered)
-						return
-				if bool(architect.call("supports_drag")) \
-						and (mb.shift_pressed or bool(architect.call("mouse_batch_armed"))):
-					architect.call("begin_drag", ExplorationScript.world_pos_to_tile(screen_to_world(mb.position)))
-					return
-				var placement: Dictionary = place_blueprint_at_cursor()
-				if bool(placement.get("ok", false)):
-					architect.set("last_single_blueprint_id", str(placement.get("id", "")))
-					var type_id: String = str(architect.call("type_id"))
-					show_toast(tr("Placed %s") % PlayerTextScript.building_name(type_id))
+				_confirm_pointer_blueprint(mb.position, mb.shift_pressed or bool(architect.call("mouse_batch_armed")))
 				return
 			if mb.button_index == MOUSE_BUTTON_RIGHT:
 				architect.call("back_to_menu")
@@ -6617,6 +6678,27 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not _camera_drag_crossed_threshold and _camera_drag_origin.distance_squared_to(mm.position) >= CAMERA_DRAG_CHORD_PX * CAMERA_DRAG_CHORD_PX:
 			_camera_drag_crossed_threshold = true
 		pan_camera(-(mm.relative / _camera.zoom))
+
+
+## The existing preview/placement path is used by mouse press and touch tap.
+func _confirm_pointer_blueprint(position: Vector2, batch: bool) -> void:
+	if _deposit_preview_origin is Vector2i:
+		var hovered := ExplorationScript.world_pos_to_tile(screen_to_world(position))
+		var was_aimed_here: bool = hovered == _deposit_preview_origin
+		_deposit_preview_origin = null
+		if not was_aimed_here:
+			# A camera change or an unmoved pointer cannot confirm a
+			# ghost on a different tile; resume the usual cursor.
+			architect.call("set_origin", hovered)
+			return
+	if batch and bool(architect.call("supports_drag")):
+		architect.call("begin_drag", ExplorationScript.world_pos_to_tile(screen_to_world(position)))
+		return
+	var placement: Dictionary = place_blueprint_at_cursor()
+	if bool(placement.get("ok", false)):
+		architect.set("last_single_blueprint_id", str(placement.get("id", "")))
+		var type_id: String = str(architect.call("type_id"))
+		show_toast(tr("Placed %s") % PlayerTextScript.building_name(type_id))
 
 
 ## Keyboard ownership for the build session. Returns true when the key was
@@ -6751,7 +6833,10 @@ func _dispatch_selected_walk(tiles: Array, world_pos: Vector2, goal_tile: Vector
 	if moved:
 		var id := str((_selected as Object).get("stable_id"))
 		_clear_walk_waypoints(id, false)
-		_combat_orders.erase(id)
+		if combat_mode(id) == "draft":
+			_combat_orders[id]["anchor"] = goal_tile
+		else:
+			_combat_orders.erase(id)
 		_record_player_action("move")
 	return moved
 
@@ -7164,7 +7249,7 @@ func command_formation_move(ids: Array, ground_tile: Vector2i) -> Dictionary:
 		if not is_instance_valid(actor) or bool(actor.get("incapacitated")):
 			continue
 		var id := str(actor.get("stable_id"))
-		if not requested.has(id) or not bool(colony.call("is_alive", id)):
+		if not requested.has(id) or not bool(colony.call("is_alive", id)) or combat_mode(id) == "draft":
 			continue
 		var from: Vector2i = actor.call("world_tile")
 		# A colonist already in the formation keeps that place and its current
@@ -7309,6 +7394,11 @@ func inspect_target() -> Dictionary:
 		"actor_id": selected_colonist_id(),
 		"world_pos": spec.get("world_pos", ExplorationScript.tile_center_world(tile)),
 	}
+	if not visible_now and kind in ["tile", "plant", "item"] and _farm_pause_available(tile):
+		var field := _known_farm_policy(tile)
+		if work_settings.berry_marks.has(tile):
+			field["hidden_harvest_mark"] = true
+		return field
 	# The order is player-authored; keep it inspectable through fog without
 	# querying live plants, maturity, biomass, or a resource at this tile.
 	if (not visible_now and kind in ["tile", "plant"] and work_settings != null
@@ -7354,6 +7444,9 @@ func inspect_target() -> Dictionary:
 			if record.is_empty():
 				return {}
 			if not visible_now or not _building_visible(record):
+				var dispatch := _blueprint_auto_dispatch_offer(target)
+				if not dispatch.is_empty():
+					return _known_blueprint_policy(id, tile, dispatch)
 				if not _managed_workshop(id, tile):
 					return {}
 				# A narrow ledger projection. Never inspect surrounding hidden cells.
@@ -7518,6 +7611,9 @@ func inspect_target() -> Dictionary:
 				target["animal_breeding"] = int(animal.get("phase", FaunaTypesScript.PHASE_IDLE)) == FaunaTypesScript.PHASE_BREEDING
 	if bool(target.get("visible", false)) and colony != null and kind != "monster":
 		target["room"] = colony.call("room_at", target.get("tile", tile))
+	var ground_action := _inspection_ground_action(kind, tile)
+	if not ground_action.is_empty():
+		target["ground_context_action"] = ground_action
 	return target
 
 
@@ -7687,6 +7783,12 @@ func world_hit_at_screen(screen_pos: Vector2) -> Dictionary:
 				hit.merge({"kind": "building", "id": site, "tile": origin,
 					"type": owned.type, "state": owned.state, "visible": false}, true)
 				return hit
+		if not site.is_empty() and owned.get("state") == ColonyStateScript.STATE_BLUEPRINT and not _building_visible(owned):
+			var origin: Vector2i = colony.building_origin(site)
+			var plan := {"kind": "building", "id": site, "tile": origin}
+			var dispatch := _blueprint_auto_dispatch_offer(plan)
+			if not dispatch.is_empty():
+				return _known_blueprint_policy(site, origin, dispatch)
 	if colony != null and _building_view != null and _building_view.has_method("building_rect"):
 		for id_v in (colony.call("building_ids") as Array):
 			var building_id: String = str(id_v)
@@ -8970,6 +9072,27 @@ func _append_bill_actions(actions: Array, notes: Array, building_id: String, til
 			"building_id": building_id, "limit": quantity})
 
 
+func _append_farm_pause_actions(actions: Array, tile: Vector2i) -> void:
+	var paused: bool = work_settings.farm_pause_active(tile, WorkSettings.FARM_PAUSE_SOW)
+	var label := tr("Resume automatic planting on this square") if paused \
+		else tr("Pause automatic planting on this square")
+	actions.append({"id": "farm_pause_tile", "label": label, "offer": {"was_paused": paused}})
+	var harvest_paused: bool = work_settings.farm_pause_active(tile, WorkSettings.FARM_PAUSE_HARVEST)
+	var harvest_label := tr("Resume automatic harvest on this square") if harvest_paused \
+		else tr("Pause automatic harvest on this square")
+	actions.append({"id": "farm_pause_harvest_tile", "label": harvest_label,
+		"offer": {"was_paused": harvest_paused}})
+
+
+func _append_blueprint_dispatch_action(actions: Array, notes: Array, dispatch: Dictionary) -> void:
+	if not dispatch.is_empty():
+		actions.append({"id": "toggle_blueprint_auto_dispatch", "offer": dispatch,
+			"label": tr("Resume new automatic jobs here") if bool(dispatch.paused) \
+				else tr("Pause new automatic jobs here")})
+		if bool(dispatch.paused):
+			notes.append(tr("New automatic jobs paused. Existing and manual jobs can finish."))
+
+
 func context_actions_for_target(target: Dictionary) -> Dictionary:
 	var actions: Array = []
 	var notes: Array = []
@@ -8982,11 +9105,18 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		var site := str(target.get("id", ""))
 		if not site.is_empty() and not WorkshopOrders.registered_at(colony, site, tile):
 			return {"target": target.duplicate(true), "actions": actions, "notes": notes}
+		var dispatch := _blueprint_auto_dispatch_offer(target)
+		if not dispatch.is_empty() and (not bool(target.get("visible", false)) or not _building_visible(colony.get_building(site))):
+			_append_blueprint_dispatch_action(actions, notes, dispatch)
+			return {"target": _known_blueprint_policy(site, tile, dispatch), "actions": actions, "notes": notes}
 		if _managed_workshop(site, tile) and (not bool(target.get("visible", false)) \
 				or not _building_visible(colony.get_building(site))):
 			_append_named_workshop_actions(actions, notes, site, tile, selected_colonist_id())
 			_append_bill_actions(actions, notes, site, tile)
 			return {"target": target.duplicate(true), "actions": actions, "notes": notes}
+	if kind in ["tile", "plant", "item"] and tile_state(tile) == ExplorationScript.EXPLORED and _farm_pause_available(tile):
+		_append_farm_pause_actions(actions, tile)
+		return {"target": _known_farm_policy(tile), "actions": actions, "notes": notes}
 	if not bool(target.get("visible", false)):
 		notes.append("out of sight")
 		# Distinguish only the player's map memory; don't inspect hidden terrain.
@@ -9138,7 +9268,9 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 		var monster: Dictionary = colony.call("monster_record", id) if colony != null else {}
 		if not monster.is_empty() and int(monster.get("hp", 0)) > 0:
 			var at := Vector2i(int(monster["x"]), int(monster["y"]))
-			if actor_id != "" and tile_state(at) == ExplorationScript.VISIBLE:
+			if combat_mode(actor_id) == "draft":
+				notes.append(tr("Undraft to use tactical orders."))
+			elif actor_id != "" and tile_state(at) == ExplorationScript.VISIBLE:
 				actions.append({"id": "attack", "label": "Attack monster", "monster_id": id})
 			else:
 				notes.append("no colonist selected" if actor_id == "" else "out of sight")
@@ -9523,12 +9655,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 					actions.append({"id": "repair_wall_repeat", "offer": repeated,
 						"label": tr("Continue repairing (up to %d logs)") % int(repeated.repair_logs)})
 			var dispatch := _blueprint_auto_dispatch_offer(target)
-			if not dispatch.is_empty():
-				actions.append({"id": "toggle_blueprint_auto_dispatch", "offer": dispatch,
-					"label": tr("Resume new automatic jobs here") if bool(dispatch.paused) \
-						else tr("Pause new automatic jobs here")})
-				if bool(dispatch.paused):
-					notes.append(tr("New automatic jobs paused. Existing and manual jobs can finish."))
+			_append_blueprint_dispatch_action(actions, notes, dispatch)
 			var preference := _construction_preference_offer(target)
 			if not preference.is_empty() and not bool(dispatch.get("paused", false)):
 				var active := str(preference.current) == str(preference.site)
@@ -9617,15 +9744,7 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 						"label": floor_label, "offer": floor})
 	var farm_target := _farm_target_from_hit(target, tile)
 	if farm_target.get("field", false) and _farm_pause_available(tile):
-		var paused: bool = work_settings.farm_pause_active(tile, WorkSettings.FARM_PAUSE_SOW)
-		var label := tr("Resume automatic planting on this square") if paused \
-			else tr("Pause automatic planting on this square")
-		actions.append({"id": "farm_pause_tile", "label": label, "offer": {"was_paused": paused}})
-		var harvest_paused: bool = work_settings.farm_pause_active(tile, WorkSettings.FARM_PAUSE_HARVEST)
-		var harvest_label := tr("Resume automatic harvest on this square") if harvest_paused \
-			else tr("Pause automatic harvest on this square")
-		actions.append({"id": "farm_pause_harvest_tile", "label": harvest_label,
-			"offer": {"was_paused": harvest_paused}})
+		_append_farm_pause_actions(actions, tile)
 	if farm_target.get("seed_trip", false) and _plantable_farm_tile(tile):
 		var seed_trip := _farm_seed_trip_offer(actor_id, tile)
 		if not seed_trip.is_empty():
@@ -10111,15 +10230,19 @@ func _blueprint_auto_dispatch_offer(target: Dictionary) -> Dictionary:
 		return {}
 	var site := str(target.get("id", ""))
 	var origin: Vector2i = target.get("tile", Vector2i.ZERO)
-	var record := building_at(origin)
-	# The world picker already resolves the visible building footprint, even
-	# when the exact mouse pixel is in overhanging art outside the occupied tile.
-	# Recheck the canonical anchor and original identity instead of remapping a
-	# sprite pixel through the separate construction-priority selector.
-	if site.is_empty() or str(record.get("id", "")) != site or not _building_visible(record) \
+	# Only the colony's registered plan at its canonical anchor can be edited.
+	# A known plan's policy does not require any live footprint or terrain data.
+	if tile_state(origin) == ExplorationScript.UNEXPLORED \
+			or not WorkshopOrders.registered_at(colony, site, origin) \
 			or str(colony.call("building_state", site)) != ColonyStateScript.STATE_BLUEPRINT:
 		return {}
 	return {"site": site, "paused": bool(colony.call("blueprint_auto_dispatch_paused", site))}
+
+
+func _known_blueprint_policy(site: String, tile: Vector2i, dispatch: Dictionary) -> Dictionary:
+	return {"kind": "building", "id": site, "tile": tile, "visible": false,
+		"managed_blueprint": true, "actor_id": selected_colonist_id(),
+		"blueprint_dispatch_paused": bool(dispatch.paused)}
 
 
 func _construction_preference_offer(target: Dictionary) -> Dictionary:
@@ -10135,7 +10258,61 @@ func _construction_preference_offer(target: Dictionary) -> Dictionary:
 
 
 func context_actions_at_screen(screen_pos: Vector2) -> Dictionary:
-	var hit: Dictionary = world_hit_at_screen(screen_pos)
+	return _offer_context_actions(world_hit_at_screen(screen_pos))
+
+
+func _inspection_ground_action(kind: String, tile: Vector2i) -> String:
+	if kind not in ["tile", "plant"] or not is_instance_valid(_selected) or colony == null \
+			or bool(_selected.get("incapacitated")):
+		return ""
+	var actor := selected_colonist_id()
+	if actor.is_empty() or selected_colonist_ids() != [actor]:
+		return ""
+	if kind == "tile" and _can_offer_explore(tile, actor):
+		return "explore_frontier"
+	if _walk_waypoint_ground_ok(tile) and not _ordinary_click_goal_taken(tile):
+		return "move_to_tile"
+	return ""
+
+
+func context_actions_for_inspection(expected: Variant) -> Dictionary:
+	if not _world_context_available():
+		return {}
+	var hit := inspect_target()
+	if expected is Vector2i:
+		if hit.get("tile") == expected and bool(hit.get("managed_farm", false)):
+			return _offer_context_actions(hit)
+		var action := str(hit.get("ground_context_action", ""))
+		if action.is_empty() or hit.get("tile") != expected:
+			return {}
+		_context_target = hit
+		var label := "Explore toward here" if action == "explore_frontier" else "Move here"
+		return {"target": hit, "actions": [{"id": action, "label": label}], "notes": []}
+	var kind := str(hit.get("kind", ""))
+	var managed := kind == "building" and (bool(hit.get("managed_workshop", false)) \
+		or bool(hit.get("managed_blueprint", false)))
+	if not expected is String or expected.is_empty() or hit.get("id") != expected \
+			or kind not in ["colonist", "building"] or not (bool(hit.get("visible", false)) or managed):
+		return {}
+	return _offer_context_actions(hit)
+
+
+func _execute_inspected_ground_action(action_id: String) -> Dictionary:
+	var shown := _context_target
+	_context_target = {}
+	var live := inspect_target()
+	if not _world_context_available() or shown.get("ground_context_action") != action_id \
+			or live.get("ground_context_action") != action_id or live.get("actor_id") != shown.get("actor_id") \
+			or live.get("tile") != shown.get("tile") or live.get("kind") != shown.get("kind"):
+		return {"ok": false, "error": tr("Movement or selection changed. Open the menu again.")}
+	var tile: Vector2i = shown.tile
+	if action_id == "explore_frontier":
+		return _execute_frontier_explore(tile, str(shown.actor_id))
+	var ok := command_selected_move(ExplorationScript.tile_center_world(tile))
+	return {"ok": ok, "error": "" if ok else tr("There is no route to that target")}
+
+
+func _offer_context_actions(hit: Dictionary) -> Dictionary:
 	_context_target = hit
 	var payload := context_actions_for_target(hit)
 	for action: Dictionary in (payload.get("actions", []) as Array):
@@ -10459,6 +10636,8 @@ func _right_click_at_screen(screen_pos: Vector2, shift: bool = false) -> void:
 func execute_context_action(action_id: String) -> Dictionary:
 	if _context_target.is_empty():
 		return {"ok": false, "error": "no context target"}
+	if _context_target.has("ground_context_action"):
+		return _execute_inspected_ground_action(action_id)
 	if action_id.begins_with("alternate_recipe:") or action_id.begins_with("alternate_recipe_4:"):
 		var snapshot := _context_target
 		_context_target = {}
@@ -11379,12 +11558,61 @@ func combat_mode(id: String) -> String:
 	return str((_combat_orders.get(id, {}) as Dictionary).get("mode", ""))
 
 
+## Draft is a session-only tactical stance. Moving is still the actor's
+## existing path state, not a separate order or saved worker profile.
+func selected_draft_status() -> Dictionary:
+	var id := selected_colonist_id()
+	if id.is_empty() or selected_colonist_ids() != [id] or not _can_world_select(_selected):
+		return {}
+	var mode := combat_mode(id)
+	var drafted := mode == "draft"
+	return {"id": id, "drafted": drafted,
+		"available": drafted or (mode.is_empty() and not _draft_needs_release(_selected, id))}
+
+
+func _draft_needs_release(actor: Object, id: String) -> bool:
+	# An empty food bar is already the colony's starvation boundary, unlike
+	# ordinary low energy. Do not interrupt an active recovery or survival trip.
+	return colony == null or bool(actor.get("incapacitated")) \
+		or str(actor.get("work_source")) in [RECOVERY_BED_TRAVEL, RECOVERY_BED_REST] \
+		or str(actor.get("work_kind")) in ["eat", "emergency_forage"] \
+		or float(colony.call("food_value", id)) <= 0.0
+
+
+func toggle_selected_draft(expected_id: String, expected_drafted: bool) -> bool:
+	if not _world_context_available():
+		return false
+	var status := selected_draft_status()
+	if not bool(status.get("available", false)) or str(status.get("id", "")) != expected_id \
+			or bool(status.get("drafted", false)) != expected_drafted:
+		return false
+	if expected_drafted:
+		_release_draft(expected_id, _selected)
+		return true
+	_selected.call("stop")
+	_detach_auto(_selected, "drafted")
+	_release_manual(expected_id)
+	_clear_walk_waypoints(expected_id, false)
+	_combat_orders[expected_id] = {"mode": "draft", "anchor": _selected.call("world_tile")}
+	return true
+
+
+func _release_draft(id: String, actor: Object) -> void:
+	var order: Dictionary = _combat_orders[id]
+	# Do not cancel later recovery or food work when a stance is released.
+	if bool(actor.get("has_move_target")) and not bool(actor.get("has_work_target")) \
+			and str(actor.get("work_source")) == "manual" and actor.get("path_goal_tile") == order.anchor:
+		actor.call("stop")
+	_combat_orders.erase(id)
+
+
 func combat_pending() -> String:
 	return _combat_pending
 
 
 func prepare_combat_position(mode: String) -> bool:
-	if mode not in ["rally", "hold", "retreat"] or colony == null or (mode != "rally" and _selected == null):
+	if mode not in ["rally", "hold", "retreat"] or colony == null \
+			or (mode != "rally" and (_selected == null or combat_mode(selected_colonist_id()) == "draft")):
 		return false
 	_combat_pending = mode
 	show_toast(tr("Right-click visible ground for combat order"))
@@ -11397,18 +11625,18 @@ func cancel_combat_position() -> void:
 
 ## An off-camera portrait is only a mouse shortcut, not a fog bypass or
 ## a full world inspection. This menu can affect exactly the named resident.
-func _portrait_context_available() -> bool:
+func _world_context_available() -> bool:
 	return not (_load_failed or _actor_location_plan != null or _actor_location_restore_failed or get_tree().paused \
 		or _world_map_open() or not _combat_pending.is_empty() or (architect != null and bool(architect.call("active"))))
 
 
 func _can_follow_portrait(id: String) -> bool:
-	return _portrait_context_available() and selected_colonist_ids() == [id] and _can_world_select(_selected) \
+	return _world_context_available() and selected_colonist_ids() == [id] and _can_world_select(_selected) \
 		and tile_state(_selected.call("world_tile")) == ExplorationScript.VISIBLE
 
 
 func movement_portrait_context(clicked_id: String) -> Dictionary:
-	if not _portrait_context_available():
+	if not _world_context_available():
 		return {}
 	var payload := _portrait_work_or_movement_context(clicked_id)
 	var group := _selected_walk_stop_offer(clicked_id)
@@ -11570,7 +11798,7 @@ func issue_combat_position(mode: String, tile: Vector2i) -> int:
 	for id_v in actors:
 		var id: String = str(id_v)
 		var worker: Object = _colonist_by_id(id)
-		if worker == null or not colony.call("is_alive", id):
+		if worker == null or not colony.call("is_alive", id) or combat_mode(id) == "draft":
 			continue
 		var here: Vector2i = worker.call("world_tile")
 		var plan: Dictionary = {}
@@ -11653,6 +11881,14 @@ func _tick_combat_orders() -> void:
 			continue
 		var order: Dictionary = _combat_orders[id]
 		var mode: String = str(order["mode"])
+		if mode == "draft":
+			if _draft_needs_release(worker, id):
+				_release_draft(id, worker)
+				show_toast(tr("Draft ended for urgent needs."))
+			elif not bool(worker.get("has_move_target")):
+				order["anchor"] = worker.call("world_tile")
+			# A drafted resident waits here; unlike Hold, it never auto-attacks.
+			continue
 		if mode != "attack" and bool(worker.get("has_work_target")):
 			_combat_orders.erase(id)
 			continue
@@ -11798,7 +12034,7 @@ func command_selected_attack(id: String) -> bool:
 	if _selected == null or colony == null:
 		return false
 	var actor_id: String = str(_selected.get("stable_id"))
-	if not colony.call("is_alive", actor_id):
+	if not colony.call("is_alive", actor_id) or combat_mode(actor_id) == "draft":
 		return false
 	if not _attack_route(_selected, id):
 		return false
@@ -15668,10 +15904,7 @@ func _stockpile_plank_candidate(workshop: String, resident: String, shared: bool
 	if _streamer == null or work_settings == null:
 		return {}
 	var finish_at: Vector2i = colony.call("building_interact_tile", workshop)
-	var stack: Dictionary = {}
-	if not work_settings.stockpile_tiles.is_empty():
-		stack = _streamer.call("find_ground_stack", ItemTypesScript.ID_WOOD_LOG, finish_at,
-			HAUL_SEARCH_CHUNK_RADIUS, [], Callable(self, "_named_plank_stockpile_source"))
+	var stack := _marked_plank_input_source(finish_at)
 	var loose := false
 	if stack.is_empty() and shared:
 		stack = _visible_loose_plank_source(workshop, finish_at)
@@ -15684,6 +15917,14 @@ func _stockpile_plank_candidate(workshop: String, resident: String, shared: bool
 		"tile": source, "building": workshop, "destination": finish_at, "carrier": resident,
 		"ground_pickup": _ground_pickup_key(source), "stockpile_plank_source": true,
 		"shared_stockpile_plank": shared, "loose_plank_source": loose, "needs_empty_cargo": true}
+
+
+## Shared marked input query: no path search, claim or inventory write.
+func _marked_plank_input_source(finish_at: Vector2i) -> Dictionary:
+	if _streamer == null or work_settings == null or work_settings.stockpile_tiles.is_empty():
+		return {}
+	return _streamer.call("find_ground_stack", ItemTypesScript.ID_WOOD_LOG, finish_at,
+		HAUL_SEARCH_CHUNK_RADIUS, [], Callable(self, "_named_plank_stockpile_source"))
 
 
 ## Match the dispatch fallback without assigning a worker, reserving or routing.
@@ -16461,6 +16702,7 @@ func production_report(only_id: String = "") -> Array:
 			working = node != null and bool(node.call("is_working"))
 		var available: int = -1
 		var status: String = "not finished"
+		var input_wait_reason := ""
 		if complete:
 			if not enabled:
 				status = "order off"
@@ -16490,10 +16732,15 @@ func production_report(only_id: String = "") -> Array:
 				status = "waiting for worker" if supply.missing == 0 or available >= supply.missing else "waiting for input"
 				# Only a focused workshop report checks marked ground. The colony-wide
 				# HUD projection keeps its existing warehouse-only loop and cost.
-				if status == "waiting for input" and only_id == workshop and supply.carrier.is_empty() \
-						and (_visible_marked_smelter_input_available(workshop, input_item, input_count) \
-							or _visible_loose_plank_input_available(workshop, recipe)):
-					status = "waiting for worker"
+				if status == "waiting for input" and only_id == workshop and supply.carrier.is_empty():
+					if _visible_marked_smelter_input_available(workshop, input_item, input_count):
+						status = "waiting for worker"
+					else:
+						var fact := _focused_plank_input_fact(workshop, recipe, input_item, input_count)
+						if fact == "ground_available":
+							status = "waiting for worker"
+						elif fact == "off_duty_carrier":
+							input_wait_reason = fact
 		var row := {
 			"id": workshop,
 			"type": type_id,
@@ -16516,6 +16763,8 @@ func production_report(only_id: String = "") -> Array:
 			"seconds": float(colony.call("production_seconds", workshop)),
 			"fraction": float(colony.call("production_fraction", workshop)),
 		}
+		if not input_wait_reason.is_empty():
+			row["input_wait_reason"] = input_wait_reason
 		# A named single serving holds the existing claim but does not turn
 		# on the public bill. Never use its transient progress as bill progress.
 		if complete and type_id == BuildingTypesScript.TYPE_WOOD_COOKSTOVE and not enabled:
@@ -16549,13 +16798,47 @@ func _visible_marked_smelter_input_available(workshop: String, item: String, cou
 	return not _smelter_stockpile_sources(colony.call("building_interact_tile", workshop), item, count, true).is_empty()
 
 
-func _visible_loose_plank_input_available(workshop: String, recipe: String) -> bool:
+## Local input facts only: neither result is a route or dispatch verdict.
+func _focused_plank_input_fact(workshop: String, recipe: String, item: String, count: int) -> String:
 	if recipe != RecipeTypesScript.RECIPE_PLANK or scheduler == null:
-		return false
+		return ""
 	var key := "produce:%s" % workshop
 	if int(_failed_targets.get(key, 0)) >= MAX_TARGET_FAILURES or str(scheduler.call("owner_of", key)) != "":
+		return ""
+	var record: Dictionary = colony.call("get_building", workshop)
+	if record.get("type", "") != BuildingTypesScript.TYPE_WOOD_WORKSHOP or not _building_visible(record) \
+			or int(colony.call("production_remaining", workshop)) <= 0:
+		return ""
+	var finish_at: Vector2i = colony.call("building_interact_tile", workshop)
+	if tile_state(finish_at) != ExplorationScript.VISIBLE:
+		return ""
+	if not _marked_plank_input_source(finish_at).is_empty() \
+			or not _visible_loose_plank_source(workshop, finish_at).is_empty():
+		return "ground_available"
+	if not bool(colony.call("has_output_reserve", workshop)) and _paused_carrier_can_supply(item, count):
+		return "off_duty_carrier"
+	return ""
+
+
+## Reuse the production cargo choice with only the temporary pause lifted.
+func _paused_carrier_can_supply(item: String, count: int) -> bool:
+	var candidates: Array[String] = []
+	for id: String in _off_duty_workers:
+		var actor := _colonist_by_id(id)
+		if not _can_world_select(actor) or bool(actor.get("incapacitated")) \
+				or tile_state(actor.call("world_tile")) != ExplorationScript.VISIBLE:
+			continue
+		if not _accepts_ordinary_automatic_work(id, false, true) or _is_busy(id) \
+				or colony.should_seek_food(id) or _manual_claims.has(id):
+			continue
+		candidates.append(id)
+	if candidates.is_empty():
 		return false
-	return not _visible_loose_plank_source(workshop, colony.call("building_interact_tile", workshop)).is_empty()
+	# MaterialDemand indexes the first resident list it sees. Do not reuse the
+	# report's on-duty index for a different set of residents.
+	var demand := MaterialDemand.new(colony, _auto_assignments, _manual_blueprint_deliveries)
+	var supply := ProductionInput.choose_carrier(demand, work_settings, candidates, item, count, _auto_assignments)
+	return supply.missing == 0 and not supply.carrier.is_empty()
 
 
 ## The colonist currently assigned to this work leg at a building, or "".

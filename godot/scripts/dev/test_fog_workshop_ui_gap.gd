@@ -53,8 +53,27 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 		var tile := _origin_tile(id)
 		_focus(tile)
 		await _wait_frames(4)
-		_controller.call("map_memory").call("clear_visible")
-		return get_viewport().get_canvas_transform() * ExplorationScript.tile_center_world(tile)
+		var viewport := get_viewport()
+		var world := ExplorationScript.tile_center_world(tile)
+		var zoom: float = _controller.call("camera_zoom")
+		# Retain actual input; move the camera when the touch HUD covers the site.
+		for fraction: Vector2 in [Vector2(0.5, 0.5), Vector2(0.60, 0.68), Vector2(0.69, 0.46),
+				Vector2(0.68, 0.55), Vector2(0.50, 0.72), Vector2(0.26, 0.40)]:
+			var desired := viewport.get_visible_rect().size * fraction
+			var current: Vector2 = _controller.call("camera_position")
+			_controller.call("debug_move_camera", current + ((viewport.get_canvas_transform() * world) - desired) / zoom)
+			await _wait_frames(5)
+			var screen := viewport.get_canvas_transform() * world
+			var motion := InputEventMouseMotion.new()
+			motion.position = screen
+			motion.global_position = screen
+			viewport.push_input(motion, true)
+			await _wait_frames(1)
+			if viewport.gui_get_hovered_control() == null:
+				_controller.call("map_memory").call("clear_visible")
+				return screen
+		push_error("No unobstructed point for the fogged workshop test target")
+		return viewport.get_canvas_transform() * world
 
 	func open_rows(id: String) -> Array:
 		await click(await fog_point(id), MOUSE_BUTTON_RIGHT)

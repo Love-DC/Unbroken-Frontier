@@ -528,6 +528,15 @@ static func guide_detail(index: int) -> String:
 	if index < 0 or index >= GUIDE_STEPS.size():
 		return ""
 	match index:
+		0:
+			return "\n".join([
+				_t("Select a colonist, or choose %s for your first meal:") % _t("Start playing"),
+				_t("1. %s → %s (if shown)") % [_t("Colonists / Work"), _t("Harvest and Field Orders")],
+				_t("   %s, then tap ripe berries.") % _t("Mark berry harvest"),
+				"2. %s → %s: %s + %s" % [_t("Build"), _t("Function"), _t("Food Bin"), _t("Cooking Stove")],
+				_t("3. Select the finished stove: %s → %s") % [_t("Target actions"), _t("Cook 4 meals")],
+				"%s → %s" % [_t("Game menu"), _t("Save and return to main menu")],
+			])
 		1:
 			return _t("%s: pan; wheel: zoom. Right-click visible ground to move, or choose Explore toward here when offered.") % _camera_pan_hint()
 		3:
@@ -856,6 +865,20 @@ static func inspection_lines(target: Dictionary) -> String:
 		_t("Command actor: %s") % (actor if actor != "" else _t("none")),
 		_t("Tile: %d,%d") % [tile.x, tile.y],
 	]
+	if bool(target.get("managed_blueprint", false)):
+		lines.append(_t("Blueprint"))
+		lines.append(_t("Resume new automatic jobs here") if target.get("blueprint_dispatch_paused", false) \
+			else _t("Pause new automatic jobs here"))
+		lines.append(_t("Not currently visible - no live details"))
+		return "\n".join(lines)
+	if bool(target.get("managed_farm", false)):
+		lines.append(_t("Resume automatic planting on this square") if target.get("sow_paused", false) \
+			else _t("Pause automatic planting on this square"))
+		lines.append(_t("Resume automatic harvest on this square") if target.get("harvest_paused", false) \
+			else _t("Pause automatic harvest on this square"))
+		lines.append(_t("Harvest mark kept. Bring a colonist back to see this tile.") \
+			if bool(target.get("hidden_harvest_mark", false)) else _t("Not currently visible - no live details"))
+		return "\n".join(lines)
 	if not bool(target.get("visible", false)) and not target.get("managed_workshop", false):
 		lines.append(_t("Harvest mark kept. Bring a colonist back to see this tile.") \
 			if bool(target.get("hidden_harvest_mark", false)) else _t("Not currently visible - no live details"))
@@ -981,6 +1004,9 @@ static func inspection_lines(target: Dictionary) -> String:
 						and bool(production.get("enabled", false)) and material != ""
 						and required > 0 and stocked >= required):
 						lines.append(_t("In storage: %d × %s") % [stocked, item_name(material)])
+					if production.get("status", "") == "waiting for input" \
+							and production.get("input_wait_reason", "") == "off_duty_carrier":
+						lines.append(_t("A resident not taking new automatic jobs is carrying the required material."))
 					var loose_input := int(target.get("production_visible_loose_input", 0))
 					if str(production.get("status", "")) == "waiting for input" and loose_input > 0 and material != "":
 						lines.append(_t("Nearby on the ground: %d × %s (route not checked)") % [loose_input, item_name(material)])

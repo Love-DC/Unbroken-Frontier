@@ -63,10 +63,6 @@ func key(code: Key) -> void:
 		await process_frame
 
 
-func point(tile: Vector2i) -> Vector2:
-	return root.get_canvas_transform() * World.tile_center_world(tile)
-
-
 func mouse(pos: Vector2, which: MouseButton = MOUSE_BUTTON_LEFT, additive: bool = false) -> void:
 	var motion := InputEventMouseMotion.new()
 	motion.position = pos
@@ -85,17 +81,37 @@ func mouse(pos: Vector2, which: MouseButton = MOUSE_BUTTON_LEFT, additive: bool 
 		await process_frame
 
 
-func choose_actor(actor: Node2D, id: String) -> bool:
-	game.call("debug_move_camera", actor.global_position)
+func view_world_point(world: Vector2) -> Vector2:
+	game.call("debug_move_camera", world)
 	await frames(8)
-	await mouse(root.get_canvas_transform() * actor.global_position)
+	# The touch HUD occupies the old fixed center point on short screens.
+	# Reframe only the camera; keep the world target and real mouse input.
+	var zoom: float = game.call("camera_zoom")
+	for fraction: Vector2 in [Vector2(0.5, 0.5), Vector2(0.60, 0.68), Vector2(0.69, 0.46),
+			Vector2(0.68, 0.55), Vector2(0.50, 0.72), Vector2(0.26, 0.40)]:
+		var desired := Vector2(root.size) * fraction
+		var current: Vector2 = game.call("camera_position")
+		game.call("debug_move_camera", current + ((root.get_canvas_transform() * world) - desired) / zoom)
+		await frames(5)
+		var screen := root.get_canvas_transform() * world
+		var motion := InputEventMouseMotion.new()
+		motion.position = screen
+		motion.global_position = screen
+		root.push_input(motion, true)
+		await process_frame
+		if root.gui_get_hovered_control() == null:
+			return screen
+	push_error("No unobstructed point for the named cooking test target")
+	return root.get_canvas_transform() * world
+
+
+func choose_actor(actor: Node2D, id: String) -> bool:
+	await mouse(await view_world_point(actor.global_position))
 	return str(game.call("selected_colonist_id")) == id
 
 
 func open_site(tile: Vector2i) -> Array:
-	game.call("debug_move_camera", World.tile_center_world(tile))
-	await frames(8)
-	await mouse(point(tile), MOUSE_BUTTON_RIGHT)
+	await mouse(await view_world_point(World.tile_center_world(tile)), MOUSE_BUTTON_RIGHT)
 	return hud.call("context_menu_actions")
 
 
