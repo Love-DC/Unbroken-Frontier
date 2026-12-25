@@ -18,6 +18,7 @@ CASES = (
     ("workshop-ui-and-disk", "uf-fog-workshop-ui.", ["--script", "res://scripts/dev/test_fog_workshop_ui_gap.gd", "--", "--isolated-headless"], r"UF_FOG_WORKSHOP_UI passed=13 total=13"),
     ("known-farm-and-blueprint-management", "uf-known-management.", ["--script", "res://scripts/dev/test_known_farm_and_blueprint_management.gd", "--", "--isolated-headless"], r"UF_KNOWN_MANAGEMENT passed=16 total=16"),
     ("known-storage-management", "uf-known-storage.", ["--script", "res://scripts/dev/test_known_storage_management.gd", "--", "--isolated-headless"], r"UF_KNOWN_STORAGE passed=8 total=8"),
+    ("player-fog-movement", "uf-ground-touch.", ["--script", "res://scripts/dev/test_touch_ground_move.gd", "--", "--desktop"], r"UF_GROUND_ACCEPT 28/28 viewport=\(900, 600\)"),
 )
 
 def run(name, prefix, engine, flags, marker):
