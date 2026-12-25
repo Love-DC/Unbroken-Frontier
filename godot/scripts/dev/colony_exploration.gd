@@ -5799,7 +5799,6 @@ func set_work_priority(colonist_id: String, job: String, value: int) -> bool:
 	# release its claim, otherwise the other members keep mining a job the
 	# player just switched off. Members whose job is still enabled are left
 	# alone by the guard inside _enforce_policy_of.
-	_enforce_policy_of(colonist_id)
 	_enforce_profile_policy(work_profile_of(colonist_id))
 	return true
 
