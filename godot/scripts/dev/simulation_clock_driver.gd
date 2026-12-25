@@ -326,13 +326,26 @@ func _run_full() -> void:
 	_check("load_slot_b_restores_time", bool(loaded_b.get("ok", false))
 		and absf(_time() - file_b) < 0.01, "t=%.6f" % _time())
 
+	# An accepted load can still be placing residents in streamed chunks.
+	# Prove the premature switch is refused, then wait for actual save readiness.
+	var pending_guard_ok := true
+	if bool(_controller.call("save_blocked")):
+		var premature := bool(_controller.call("save_slot", SLOT_A))
+		pending_guard_ok = not premature \
+			and str(_controller.call("last_switch_error")) == "save waiting for actor locations" \
+			and str(_controller.call("session_slot")) == SLOT_B \
+			and absf(_slot_time(SLOT_A) - live_a) < 0.01
+		print("[CLOCK_RESTORE_BARRIER] premature=%s error=%s" % [premature, _controller.call("last_switch_error")])
+	var save_ready := await _wait_until(func(): return not bool(_controller.call("save_blocked")), 300)
+
 	# Cross-slot save from B back into A: A must keep its own stored time.
-	var switched: bool = bool(_controller.call("save_slot", SLOT_A))
-	_check("switch_slot_does_not_bleed_time", switched
+	var switched: bool = save_ready and bool(_controller.call("save_slot", SLOT_A))
+	_check("switch_slot_does_not_bleed_time", pending_guard_ok and save_ready and switched
 		and absf(_slot_time(SLOT_A) - file_b) > 0.01
 		and absf(_time() - _slot_time(SLOT_A)) < 0.01
 		and str(_controller.call("session_slot")) == SLOT_A,
-		"A=%.6f B=%.6f live=%.6f" % [_slot_time(SLOT_A), file_b, _time()])
+		"ready=%s A=%.6f B=%.6f live=%.6f error=%s" % [
+			save_ready, _slot_time(SLOT_A), file_b, _time(), _controller.call("last_switch_error")])
 
 	# Older saves without world_time remain loadable and start from zero.
 	var legacy: Dictionary = raw_a.duplicate(true)

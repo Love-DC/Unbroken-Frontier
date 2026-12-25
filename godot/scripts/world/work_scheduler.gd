@@ -232,9 +232,3 @@ func sort_by_path_cost(samples: Array) -> Array:
 			return ca < cb
 		return str(a.get("key", "")) < str(b.get("key", "")))
 	return ranked
-
-
-## True when `job` is one of the two implemented providers.
-static func is_supported_job(job: String) -> bool:
-	return WorkSettings.is_known_job(job)
-
