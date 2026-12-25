@@ -395,7 +395,7 @@ class Probe extends "res://scripts/dev/production_driver.gd":
 			await _wait_frames(1)
 		var unloaded := not bool(streamer.call("has_active_chunk_at", anchor)) \
 			and bool(streamer.call("is_chunk_cached", chunk))
-		var known := _controller.call("tile_state", anchor) == ExplorationScript.EXPLORED
+		var known: bool = _controller.call("tile_state", anchor) == ExplorationScript.EXPLORED
 		var menu: Dictionary = _controller.call("_offer_context_actions",
 			{"kind": "building", "id": offscreen_site, "tile": anchor, "visible": false, "managed_blueprint": true})
 		var canceled_offscreen: Dictionary = _controller.call("execute_context_action", "demolish")
