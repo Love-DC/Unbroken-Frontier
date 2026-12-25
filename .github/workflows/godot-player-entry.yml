@@ -11,6 +11,7 @@ on:
       - ".github/workflows/godot-player-entry.yml"
       - "godot/scripts/dev/entry_smoke.gd"
       - "godot/scripts/dev/test_fresh_plank_and_cold.gd"
+      - "godot/scripts/dev/test_cross_chunk_wood_cold.gd"
       - "godot/scripts/dev/test_marked_plank_input_report.gd"
       - "godot/scripts/ui/test_inspection_actions.gd"
       - "godot/scripts/dev/colony_exploration.gd"
@@ -184,6 +185,20 @@ jobs:
             timeout 4m godot --headless --path godot --fixed-fps 60 \
               --script res://scripts/dev/test_fresh_plank_and_cold.gd -- "--$phase" 2>&1 | tee "$log"
             grep -E "^UF_FRESH_PLANK phase=$phase passed=([1-9][0-9]*) total=\\1 failed=0$" "$log"
+            if grep -E '^(SCRIPT ERROR:|ERROR:)' "$log"; then exit 1; fi
+          done
+
+      - name: Camera-away cross-chunk woodworking through cold Continue
+        shell: bash
+        run: |
+          set -euo pipefail
+          profile="$(mktemp -d /tmp/uf-fresh-plank.XXXXXXXX)"
+          export HOME="$profile" XDG_DATA_HOME="$profile" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache"
+          for phase in prepare verify; do
+            log="$RUNNER_TEMP/cross-chunk-wood-$phase.log"
+            timeout 4m godot --headless --path godot \
+              --script res://scripts/dev/test_cross_chunk_wood_cold.gd -- "--$phase-pending" 2>&1 | tee "$log"
+            grep -Fx "UF_FRESH_PLANK phase=$phase passed=14 total=14 failed=0" "$log"
             if grep -E '^(SCRIPT ERROR:|ERROR:)' "$log"; then exit 1; fi
           done
 
