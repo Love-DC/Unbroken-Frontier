@@ -1,6 +1,7 @@
 shader_type canvas_item;
 uniform sampler2D plants : source_color, filter_linear_mipmap, repeat_disable;
 uniform float dim_factor = .34;
+uniform float atlas_columns = 12.;
 varying vec4 tint;
 varying vec2 world;
 
@@ -10,11 +11,12 @@ void vertex() {
 }
 
 void fragment() {
-	// PlantView has six columns, then their remembered counterparts.
-	float column = UV.x * 12.;
+	// Only the first twelve columns have painted replacements. Keep the
+	// generated atlas colors for creator species, including dim memories.
+	float column = UV.x * atlas_columns;
 	int kind = int(column) % 6;
 	// Leave the original corruption marker intact.
-	if (kind != 3 && kind != 0) {
+	if (column < 12. && kind != 3 && kind != 0) {
 		vec2 p = vec2(fract(column), UV.y);
 		vec2 tile = floor(world / 16.);
 		float variation = fract(dot(mod(tile, 127.), vec2(.413, .719)));

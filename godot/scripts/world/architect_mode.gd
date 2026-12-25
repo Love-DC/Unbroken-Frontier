@@ -18,6 +18,7 @@ extends RefCounted
 const BuildingTypesScript = preload("res://scripts/world/building_types.gd")
 const ArchitectMenuScript = preload("res://scripts/world/architect_menu.gd")
 const PlayerTextScript = preload("res://scripts/ui/player_text.gd")
+const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 
 const STATE_CLOSED: String = "closed"
 const STATE_MENU: String = "menu"
@@ -26,6 +27,8 @@ const STATE_PLACING: String = "placing"
 ## Set when the last commit succeeded, so callers (and tests) can read the id
 ## without having to scan the registry.
 var last_placed_id: String = ""
+# One ephemeral single-click placement, never saved or carried to another colony.
+var last_single_blueprint_id: String = ""
 ## Human-readable reason for the most recent refusal; "" after a success.
 var last_error: String = ""
 
@@ -36,7 +39,11 @@ var _type_id: String = ""
 var _origin: Vector2i = Vector2i.ZERO
 var _has_hover: bool = false
 var _colony: Object = null
+var _tile_is_visible: Callable
+var _tile_is_explored: Callable
+var _remembered_terrain: Callable
 var _dragging: bool = false
+var _mouse_batch_armed: bool = false
 var _drag_start: Vector2i = Vector2i.ZERO
 const MAX_FLOOR_SIDE: int = 12
 const MAX_WALL_LINE: int = 64
@@ -52,7 +59,44 @@ func _init() -> void:
 func set_colony(colony: Object) -> void:
 	if colony != _colony:
 		cancel_drag()
+		last_single_blueprint_id = ""
 	_colony = colony
+
+
+func set_tile_visibility(query: Callable) -> void:
+	_tile_is_visible = query
+
+
+func set_tile_exploration(query: Callable) -> void:
+	_tile_is_explored = query
+
+
+func set_remembered_terrain(query: Callable) -> void:
+	_remembered_terrain = query
+
+
+func _uses_placement_memory(origin: Vector2i) -> bool:
+	if not _remembered_terrain.is_valid() or not _tile_is_visible.is_valid():
+		return false
+	for tile: Vector2i in BuildingTypesScript.footprint_cells(_type_id, origin):
+		if not bool(_tile_is_visible.call(tile)):
+			return true
+	return false
+
+
+func _placement_preview(origin: Vector2i) -> Dictionary:
+	if _uses_placement_memory(origin):
+		return _colony.call("can_place", _type_id, origin, _remembered_terrain)
+	return _colony.call("can_place", _type_id, origin)
+
+
+func _footprint_is_explored(origin: Vector2i) -> bool:
+	if not _tile_is_explored.is_valid():
+		return true # Standalone architect fixtures have no world information gate.
+	for tile: Vector2i in BuildingTypesScript.footprint_cells(_type_id, origin):
+		if not bool(_tile_is_explored.call(tile)):
+			return false
+	return true
 
 
 func colony() -> Object:
@@ -97,6 +141,7 @@ func open_menu() -> void:
 ## cannot silently reuse it.
 func close() -> void:
 	cancel_drag()
+	last_single_blueprint_id = ""
 	_state = STATE_CLOSED
 	_type_id = ""
 	_has_hover = false
@@ -232,16 +277,33 @@ func set_origin(tile: Vector2i) -> void:
 ## Shift-drag builds rectangular floors or an axis-aligned line of walls.
 ## Keeping the normal click path unchanged preserves precision placement.
 func supports_drag() -> bool:
-	return placing() and _type_id in [BuildingTypesScript.TYPE_WOOD_FLOOR, BuildingTypesScript.TYPE_WOOD_WALL, BuildingTypesScript.TYPE_WOOD_ROOF]
+	return placing() and _type_id in [BuildingTypesScript.TYPE_WOOD_FLOOR, BuildingTypesScript.TYPE_WOOD_WALL,
+		BuildingTypesScript.TYPE_WOOD_ROOF, BuildingTypesScript.TYPE_THATCH_ROOF, BuildingTypesScript.TYPE_POWER_CONDUIT]
 
 
 func dragging() -> bool:
 	return _dragging
 
 
+func mouse_batch_armed() -> bool:
+	return _mouse_batch_armed
+
+
+func disarm_mouse_batch() -> void:
+	_mouse_batch_armed = false
+
+
+func toggle_mouse_batch() -> bool:
+	if not supports_drag() or _dragging:
+		return false
+	_mouse_batch_armed = not _mouse_batch_armed
+	return true
+
+
 func begin_drag(tile: Vector2i) -> bool:
 	if not supports_drag():
 		return false
+	_mouse_batch_armed = false
 	_dragging = true
 	_drag_start = tile
 	set_origin(tile)
@@ -250,6 +312,7 @@ func begin_drag(tile: Vector2i) -> bool:
 
 func cancel_drag() -> void:
 	_dragging = false
+	_mouse_batch_armed = false
 
 
 func drag_cells() -> Array:
@@ -259,7 +322,7 @@ func drag_cells() -> Array:
 	# a huge rectangular preview or millions of blueprint records.
 	var delta: Vector2i = _origin - _drag_start
 	var out: Array = []
-	if _type_id == BuildingTypesScript.TYPE_WOOD_WALL:
+	if _type_id in [BuildingTypesScript.TYPE_WOOD_WALL, BuildingTypesScript.TYPE_POWER_CONDUIT]:
 		var horizontal: bool = absi(delta.x) >= absi(delta.y)
 		var length: int = mini(absi(delta.x if horizontal else delta.y), MAX_WALL_LINE - 1)
 		var step := Vector2i(1 if delta.x >= 0 else -1, 0) if horizontal else Vector2i(0, 1 if delta.y >= 0 else -1)
@@ -281,12 +344,16 @@ func finish_drag(tile: Vector2i) -> Dictionary:
 	var targets: Array = drag_cells()
 	cancel_drag()
 	var count := 0
-	for target in targets:
+	for target: Vector2i in targets:
+		if not _can_preview_drag_tile(target):
+			continue
 		set_origin(target)
 		var result: Dictionary = commit()
 		if bool(result.get("ok", false)):
 			count += 1
 	set_origin(tile)
+	if count > 0:
+		last_single_blueprint_id = ""
 	return {"placed": count, "skipped": targets.size() - count}
 
 
@@ -303,6 +370,13 @@ func cells() -> Array:
 ## colony, an illegal overlap -- and `error` says which. A preview with no hover
 ## yet is reported as `valid=false` with a plain reason instead of pretending the
 ## cursor is at (0,0).
+## Only new conduit batches constrain the route preview/commit to visible cells.
+## Ordinary single placement and all existing building kinds keep their rules.
+func _can_preview_drag_tile(tile: Vector2i) -> bool:
+	return _type_id != BuildingTypesScript.TYPE_POWER_CONDUIT \
+		or (_tile_is_visible.is_valid() and bool(_tile_is_visible.call(tile)))
+
+
 func preview() -> Dictionary:
 	var result: Dictionary = {
 		"active": _state == STATE_PLACING,
@@ -324,17 +398,38 @@ func preview() -> Dictionary:
 		return result
 	if _dragging:
 		var targets: Array = drag_cells()
+		var explored: Array = targets.filter(_footprint_is_explored)
 		var allowed: Array = []
-		for tile in targets:
-			if bool(_colony.call("can_place", _type_id, tile).get("ok", false)):
-				allowed.append(tile)
+		if explored.any(_uses_placement_memory):
+			for tile: Vector2i in explored:
+				if _can_preview_drag_tile(tile) and bool(_placement_preview(tile).get("ok", false)):
+					allowed.append(tile)
+		elif explored.is_empty():
+			pass # No live placement query for an entirely unknown selection.
+		elif _type_id == BuildingTypesScript.TYPE_WOOD_WALL and targets.size() > 1 \
+				and _colony.has_method("preview_buildable_wall_tiles"):
+			allowed = _colony.call("preview_buildable_wall_tiles", explored)
+		elif BuildingTypesScript.is_roof(_type_id) and targets.size() > 1 \
+				and _colony.has_method("preview_buildable_roof_tiles"):
+			allowed = _colony.call("preview_buildable_roof_tiles", explored, _type_id)
+		elif _type_id == BuildingTypesScript.TYPE_WOOD_FLOOR and targets.size() > 1 \
+				and _colony.has_method("preview_buildable_floor_tiles"):
+			allowed = _colony.call("preview_buildable_floor_tiles", explored)
+		else:
+			for tile: Vector2i in explored:
+				if _can_preview_drag_tile(tile) \
+						and bool(_colony.call("can_place", _type_id, tile).get("ok", false)):
+					allowed.append(tile)
 		result["cells"] = targets
 		result["allowed_cells"] = allowed
 		result["dragging"] = true
 		result["valid"] = not allowed.is_empty()
 		result["error"] = tr("Buildable tiles: %d / %d") % [allowed.size(), targets.size()]
 		return result
-	var gate: Dictionary = _colony.call("can_place", _type_id, _origin)
+	if not _footprint_is_explored(_origin):
+		result["error"] = tr("Explore the entire building site first")
+		return result
+	var gate: Dictionary = _placement_preview(_origin)
 	result["valid"] = bool(gate.get("ok", false))
 	result["error"] = str(gate.get("error", ""))
 	return result
@@ -352,9 +447,13 @@ func commit() -> Dictionary:
 	if not bool(view.get("valid", false)):
 		last_error = str(view.get("error", "spot is not buildable"))
 		return {"ok": false, "id": "", "error": last_error}
-	var placed: Dictionary = _colony.call(
-		"place_building" if BuildingTypesScript.is_prototype_free(_type_id) else "place_blueprint",
-		_type_id, _origin)
+	var placed: Dictionary
+	if _uses_placement_memory(_origin):
+		placed = _colony.call("place_blueprint", _type_id, _origin, _remembered_terrain)
+	else:
+		placed = _colony.call(
+			"place_building" if BuildingTypesScript.is_prototype_free(_type_id) else "place_blueprint",
+			_type_id, _origin)
 	last_error = str(placed.get("error", ""))
 	if bool(placed.get("ok", false)):
 		last_placed_id = str(placed.get("id", ""))
@@ -362,8 +461,8 @@ func commit() -> Dictionary:
 	return {"ok": false, "id": "", "error": last_error}
 
 
-## A one-line status for the HUD: what is selected, where, and why it cannot be
-## built here. Empty when the session is closed.
+## A status for the HUD: what is selected, where, and why it cannot be built
+## here. Only buildable drill previews include the optional ore-range hint.
 func status_text() -> String:
 	if _state == STATE_MENU:
 		var row: Dictionary = selected_row()
@@ -379,9 +478,36 @@ func status_text() -> String:
 	var head: String = tr("Placing %s at (%d,%d)") % [
 		PlayerTextScript.building_name(str(view.get("type_id", ""))), _origin.x, _origin.y]
 	if _dragging:
-		return head + "   " + str(view.get("error", ""))
-	if supports_drag():
+		var count := (view.get("allowed_cells", []) as Array).size()
+		var bill := ArchitectMenuScript.batch_material_cost_text(_type_id, count)
+		var batch_status := head + "   " + str(view.get("error", ""))
+		if not bill.is_empty():
+			batch_status += "\n%d × %s → %s" % [count, PlayerTextScript.building_name(_type_id), bill]
+		return batch_status
+	if supports_drag() and not mouse_batch_armed():
 		head += "   " + tr("Shift+drag: batch build")
 	if bool(view.get("valid", false)):
-		return head + "   " + tr("[LMB: place  RMB/Esc: back]")
+		if not mouse_batch_armed():
+			head += "   " + tr("[LMB: place  RMB/Esc: back]")
+		if _type_id == BuildingTypesScript.TYPE_DEEP_DRILLER:
+			head += "\n" + _drill_range_hint()
+		return head
 	return head + "   " + tr("blocked: %s") % str(view.get("error", ""))
+
+
+## The placement origin is also the drill's extraction origin. This bounded
+## ledger query only considers deposits already revealed by a scanner.
+## It is advice, not a placement condition.
+func _drill_range_hint() -> String:
+	if int(_colony.call("deposit_count")) == 0:
+		return tr("No deposits discovered. Operate a scanner first.")
+	var target: Dictionary = _colony.call("underground_target", _origin)
+	if target.is_empty():
+		return tr("No discovered ore in range. Try a deposit with ore left.")
+	# Keep previously revealed range feedback, but only name the actual
+	# selected tile while it and the preview origin are currently visible.
+	if _tile_is_visible.is_valid() and bool(_tile_is_visible.call(_origin)) and bool(_tile_is_visible.call(target["tile"])):
+		var item := ItemTypesScript.ore_item_id(int(target["ore_id"]))
+		if not item.is_empty():
+			return tr("Next ore: %s. Power and operate the drill.") % PlayerTextScript.item_name(item)
+	return tr("Discovered ore in range. Power and operate the drill.")

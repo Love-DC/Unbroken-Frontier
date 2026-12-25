@@ -29,6 +29,7 @@ extends Node2D
 
 const CoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
+const ItemDefinition = preload("res://scripts/rules/item_definition.gd")
 
 const TILE: int = 16
 ## Icons are drawn 12x12 inside the 16 px cell, so a pile never covers the full
@@ -46,9 +47,8 @@ const MAX_STACKS: int = 2048
 ## stops drawing piles; nothing else in this file assumes the split.
 const ORE_VIEW_TYPES: Array[String] = ["ore.iron", "ore.copper"]
 
-## Append-only: existing icon columns must not move when a new item id appears.
-const ICON_ORDER: Array[String] = ["wood.log", "plant.material", "food.berry",
-	"wood.plank", "food.meal", "metal.iron"]
+## Append-only paint styles; item identities and style selection live in data.
+const ICON_ORDER: Array[String] = ItemDefinition.ICON_STYLES
 const UNKNOWN_ICON_KEY: String = "__unknown__"
 
 const OUTLINE := Color(0.06, 0.05, 0.04)
@@ -187,8 +187,8 @@ func _reindex(stacks: Array) -> void:
 	for tile_v in _drawn.keys():
 		var entries: Array = _drawn[tile_v] as Array
 		entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-			var ca: int = int(_column_of.get(str(a.get("item_type_id", "")), ICON_ORDER.size()))
-			var cb: int = int(_column_of.get(str(b.get("item_type_id", "")), ICON_ORDER.size()))
+			var ca: int = icon_column(str(a.get("item_type_id", "")))
+			var cb: int = icon_column(str(b.get("item_type_id", "")))
 			if ca != cb:
 				return ca < cb
 			return str(a.get("item_type_id", "")) < str(b.get("item_type_id", "")))
@@ -217,7 +217,7 @@ func _draw() -> void:
 
 
 func _draw_icon(tile: Vector2i, item_type_id: String, offset: Vector2i, size: int) -> void:
-	var column: int = int(_column_of.get(item_type_id, _column_of.get(UNKNOWN_ICON_KEY, -1)))
+	var column: int = icon_column(item_type_id)
 	if column < 0:
 		return
 	var target := Rect2(
@@ -235,15 +235,20 @@ var _cargo_icons: Dictionary = {}
 
 
 ## Share the same wood, plank and food symbols on the ground and in transit.
+func icon_column(item: String) -> int:
+	return int(_column_of.get(ItemTypesScript.icon_style(item), _column_of.get(UNKNOWN_ICON_KEY, -1)))
+
+
 func cargo_icon(item: String) -> Texture2D:
-	if not _column_of.has(item):
+	var column: int = icon_column(item)
+	if column < 0 or column == int(_column_of[UNKNOWN_ICON_KEY]):
 		return null
-	if not _cargo_icons.has(item):
+	if not _cargo_icons.has(column):
 		var icon := AtlasTexture.new()
 		icon.atlas = _atlas
-		icon.region = Rect2(16 * int(_column_of[item]), 0, 16, 16)
-		_cargo_icons[item] = icon
-	return _cargo_icons[item]
+		icon.region = Rect2(16 * column, 0, 16, 16)
+		_cargo_icons[column] = icon
+	return _cargo_icons[column]
 
 
 func _build_atlas() -> void:
@@ -254,23 +259,28 @@ func _build_atlas() -> void:
 		_column_of[item] = i
 		var ox: int = i * 16
 		match item:
-			"wood.log":
+			"wood":
 				_paint_wood(img, ox)
-			"plant.material":
+			"plant":
 				_paint_plant(img, ox)
-			"food.berry":
+			"berry":
 				_paint_berries(img, ox)
-			"wood.plank":
+			"plank":
 				_paint_planks(img, ox)
-			"food.meal":
+			"meal":
 				_fill_rect(img, ox + 2, 5, 12, 8, OUTLINE)
 				_fill_rect(img, ox + 3, 6, 10, 6, Color("e3d7b3"))
 				_fill_rect(img, ox + 5, 7, 6, 4, Color("a84e47"))
-			"metal.iron":
+			"ingot":
 				# Readable interim ingot icon, not formal artwork.
 				_fill_rect(img, ox + 3, 5, 10, 7, OUTLINE)
 				_fill_rect(img, ox + 4, 6, 8, 4, Color("a8b0b6"))
 				_fill_rect(img, ox + 4, 10, 8, 1, Color("657582"))
+			"meat":
+				_fill_rect(img, ox + 2, 5, 12, 7, OUTLINE)
+				_fill_rect(img, ox + 3, 6, 10, 5, Color("bd555b"))
+				_fill_rect(img, ox + 5, 7, 5, 2, Color("f09694"))
+				_fill_rect(img, ox + 10, 8, 2, 2, Color("ffd4ad"))
 			_:
 				_paint_unknown(img, ox)
 	_column_of[UNKNOWN_ICON_KEY] = ICON_ORDER.size()
@@ -374,4 +384,8 @@ func items_at(tile: Vector2i) -> Array:
 
 
 func icon_columns() -> Dictionary:
-	return _column_of.duplicate()
+	var projected := {UNKNOWN_ICON_KEY: _column_of.get(UNKNOWN_ICON_KEY, -1)}
+	for id: String in ItemTypesScript.all_ids():
+		if not ItemTypesScript.icon_style(id).is_empty():
+			projected[id] = icon_column(id)
+	return projected

@@ -92,6 +92,17 @@ func _copy_border(coord: Vector2i, img: Image) -> void:
 				img.blit_rect(other.image, Rect2i(dest - direction * N, size), dest)
 
 
+## Old pages must disappear now, even if a deferred flush is pending.
+func reset_view() -> void:
+	for page in _pages.values():
+		var sprite: Sprite2D = page.sprite
+		if sprite != null:
+			sprite.hide()
+			sprite.queue_free()
+	_pages.clear()
+	_dirty.clear()
+
+
 func _flush() -> void:
 	for coord in _dirty:
 		if not _pages.has(coord):

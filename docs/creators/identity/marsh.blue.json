@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "marsh.blue",
+  "version": 1,
+  "default_enabled": false,
+  "provider": "content",
+  "plants": [
+    {
+      "id": 3,
+      "name": "蓝星菖蒲",
+      "color": "#2764EF",
+      "weight": 0.5,
+      "harvest": "crop.blue"
+    }
+  ]
+}

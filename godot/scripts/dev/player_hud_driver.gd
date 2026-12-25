@@ -22,6 +22,7 @@ const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
 const SurfaceOreScript = preload("res://scripts/world/surface_ore.gd")
+const ActiveContentScript = preload("res://scripts/rules/active_content.gd")
 const RegressionResultScript = preload("res://scripts/dev/regression_result.gd")
 
 const SLOT: String = "mvp03c_hud"
@@ -91,6 +92,7 @@ func _run_full() -> void:
 				str(DisplayServer.screen_get_size()), str(DisplayServer.window_get_size())])
 	_run_scene_checks()
 	_run_wording_checks()
+	_run_copper_inspection_checks()
 	_run_food_inspection_checks()
 	await _run_hud_checks()
 	await _run_storage_food_world_check()
@@ -266,6 +268,22 @@ func _run_wording_checks() -> void:
 		and PlayerTextScript.job_label({"job": "mine", "state": "working"}) == "Mining ore",
 		str(PlayerTextScript.job_label({"job": "build", "state": "working",
 			"building": "building:1", "building_type": "wood_wall"})))
+	_check("meal_travel_not_reported_as_eating",
+		PlayerTextScript.job_label({"job": "eat", "state": "moving to work",
+			"food_item": "food.meal"}) == "Going to get a meal", "live eat travel state")
+	_check("berry_travel_not_reported_as_eating",
+		PlayerTextScript.job_label({"job": "eat", "state": "moving to work",
+			"food_item": "food.berry"}) == "Going to get berries", "ground or pantry berries")
+	_check("dining_travel_and_eating_are_distinct",
+		PlayerTextScript.job_label({"job": "eat", "state": "moving to work",
+			"dining": true}) == "Going to eat at table"
+		and PlayerTextScript.job_label({"job": "eat", "state": "working",
+			"dining": true}) == "Eating at table", "same dining target, two stages")
+	_check("stationary_meal_and_berries_keep_eating_label",
+		PlayerTextScript.job_label({"job": "eat", "state": "working",
+			"food_item": "food.meal"}) == "Eating meal"
+		and PlayerTextScript.job_label({"job": "eat", "state": "working",
+			"food_item": "food.berry"}) == "Eating berries", "working eat state")
 	_check("manual_move_job_label_is_walking",
 		PlayerTextScript.job_label({"job": "", "state": "manual moving"}) == "Walking",
 		PlayerTextScript.job_label({"job": "", "state": "manual moving"}))
@@ -279,10 +297,12 @@ func _run_wording_checks() -> void:
 		PlayerTextScript.site_status("paused") == "Paused"
 		and PlayerTextScript.site_status("waiting for materials") == "Waiting for materials"
 		and PlayerTextScript.site_status("building") == "Under construction", "paused/waiting/building")
+	var build_guide: String = PlayerTextScript.guide_detail(4)
 	_check("guide_is_short_and_concrete",
 		PlayerTextScript.guide_lines().size() == PlayerTextScript.GUIDE_STEPS.size()
-		and PlayerTextScript.guide_detail(4).contains("B")
-		and PlayerTextScript.guide_detail(4).contains("1-9"), "real action steps")
+		and build_guide.contains("Click Build or press B")
+		and build_guide.contains("food bin") and build_guide.contains("cookstove")
+		and build_guide.contains("valid tile"), build_guide)
 	_check("help_lists_the_jobs",
 		"C" in "\n".join(PlayerTextScript.help_lines())
 		and "F1" in "\n".join(PlayerTextScript.help_lines()), "construction and help")
@@ -302,6 +322,48 @@ func _run_wording_checks() -> void:
 		PlayerTextScript.ground_line([{"item_type_id": "wood.log", "count": 0}]) == ""
 		and PlayerTextScript.ground_line([]) == "",
 		"no pile, no line")
+
+
+func _architect_help_line() -> String:
+	var matching := PlayerTextScript.help_lines().filter(
+		func(line: String) -> bool: return line.contains(": Architect menu -"))
+	return str(matching[0]) if matching.size() == 1 else ""
+
+
+## Exercise the inspector card across the same content swaps used by new worlds.
+func _run_copper_inspection_checks() -> void:
+	const PRODUCTION := "Production uses include: "
+	var copper := {"kind": "ore", "visible": true, "ore_id": SurfaceOreScript.ORE_COPPER, "remaining": 3}
+	var iron := copper.merged({"ore_id": SurfaceOreScript.ORE_IRON}, true)
+	var fogged := copper.merged({"visible": false}, true)
+	var pile := {"kind": "item", "visible": true, "items": [{"item_type_id": ItemTypesScript.ID_COPPER_ORE, "count": 2}]}
+	var original_content := ActiveContentScript.swap({})
+	_check("copper_inspection_names_smelter_in_base_world",
+		PlayerTextScript.inspection_lines(copper).contains(PRODUCTION + "Iron Smelter")
+		and PlayerTextScript.inspection_lines(pile).contains(PRODUCTION + "Iron Smelter"),
+		"visible copper consumed by the existing copper recipe")
+	_check("ore_inspection_preserves_visibility_and_exhaustion",
+		not PlayerTextScript.inspection_lines(fogged).contains(PRODUCTION)
+		and not PlayerTextScript.inspection_lines(fogged).contains("Copper vein")
+		and PlayerTextScript.inspection_lines(iron).contains(PRODUCTION + "Iron Smelter")
+		and not PlayerTextScript.inspection_lines(copper.merged({"remaining": 0}, true)).contains(PRODUCTION),
+		"no details behind fog or for exhausted veins")
+	ActiveContentScript.swap({"recipes": [{"id": "fixture.copper_output", "name": "Ore press",
+		"input": {"wood.log": 1}, "output": {"ore.copper": 1}, "seconds": 4.0}]})
+	_check("copper_output_does_not_count_as_a_use",
+		not PlayerTextScript.inspection_lines(copper).contains("Ore press"))
+	ActiveContentScript.swap({"recipes": [{"id": "fixture.copper_input", "name": "Copper press",
+		"input": {"ore.copper": 1}, "output": {"metal.iron": 1}, "seconds": 4.0}]})
+	_check("copper_consumer_in_active_mod_appears_on_both_inspectors",
+		PlayerTextScript.inspection_lines(copper).contains("Copper press")
+		and PlayerTextScript.inspection_lines(pile).contains("Copper press"))
+	ActiveContentScript.swap({})
+	LocaleScript.set_locale(LocaleScript.ZH, false)
+	var localized := PlayerTextScript.inspection_lines(copper)
+	_check("copper_uses_refresh_after_world_change_and_localize",
+		localized.contains("可用于生产：炼铁炉") and not localized.contains("Copper press"))
+	LocaleScript.set_locale(LocaleScript.EN, false)
+	ActiveContentScript.swap(original_content)
 
 
 ## Prove that real gameplay handlers follow the same InputMap bindings
@@ -335,21 +397,21 @@ func _run_input_map_checks() -> void:
 	_check("inputmap_old_build_key_stops_matching",
 		not _input_test_key(KEY_B).is_action_pressed("open_architect"),
 		"old default is no longer active after remapping")
-	var remapped_architect_help: Array = PlayerTextScript.help_lines()
+	var remapped_architect_help := _architect_help_line()
 	var remapped_architect_label: String = PlayerTextScript._shortcut("open_architect", "B")
 	_check("inputmap_help_shows_remapped_build_key",
-		remapped_architect_label == "K" and str(remapped_architect_help[2]).begins_with("K"),
-		"label=%s line=%s" % [remapped_architect_label, str(remapped_architect_help[2])])
+		remapped_architect_label == "K" and remapped_architect_help.begins_with("K: Architect menu -"),
+		"label=%s line=%s" % [remapped_architect_label, remapped_architect_help])
 	_check("inputmap_guide_shows_remapped_build_key",
 		remapped_architect_label == "K" and PlayerTextScript.guide_detail(4).contains("K"),
 		"label=%s guide=%s" % [remapped_architect_label, PlayerTextScript.guide_detail(4)])
 	InputMap.action_erase_events("open_architect")
-	var unbound_architect_help: Array = PlayerTextScript.help_lines()
+	var unbound_architect_help := _architect_help_line()
 	var translated_unbound: String = PlayerTextScript._t("Unbound")
 	_check("inputmap_help_marks_empty_binding_unbound",
 		PlayerTextScript._shortcut("open_architect", "B") == translated_unbound
-			and str(unbound_architect_help[2]).begins_with(translated_unbound),
-		"expected=%s line=%s" % [translated_unbound, str(unbound_architect_help[2])])
+			and unbound_architect_help.begins_with("%s: Architect menu -" % translated_unbound),
+		"expected=%s line=%s" % [translated_unbound, unbound_architect_help])
 	InputMap.action_add_event("open_architect", _input_test_key(KEY_K, false))
 	_controller.call("_unhandled_input", remapped_build)
 	var architect: Object = _controller.get("architect") as Object
@@ -510,6 +572,65 @@ func _run_hud_checks() -> void:
 	_check("hud_summary_toolbar_strip_order",
 		summary.end.y <= tools.position.y and tools.end.y <= people.position.y,
 		"summary=%s toolbar=%s strip=%s" % [summary, tools, people])
+	# Combat shares the Architect slot beneath the dynamic colonist strip.
+	# Check actual settled rectangles in both supported player languages.
+	for locale: String in [LocaleScript.EN, LocaleScript.ZH]:
+		LocaleScript.set_locale(locale, false)
+		_hud.call("refresh_now")
+		await _wait_frames(4)
+		_hud.call("refresh_now")
+		await _wait_frames(2)
+		var combat: Control = _hud.get_node("CombatToolbar") as Control
+		var strip: Control = _hud.get_node("ColonistStripPanel") as Control
+		var management: Control = _hud.get_node("ManagementToolbar") as Control
+		var combat_rect: Rect2 = combat.get_global_rect()
+		var strip_rect: Rect2 = strip.get_global_rect()
+		_check("hud_combat_below_colonists_" + locale,
+			combat.visible and strip.visible and combat_rect.size.y > 0.0
+				and combat_rect.position.y >= strip_rect.end.y
+				and not combat_rect.intersects(management.get_global_rect()),
+			"combat=%s strip=%s" % [str(combat_rect), str(strip_rect)])
+	LocaleScript.set_locale(LocaleScript.EN, false)
+	_hud.call("refresh_now")
+	await _wait_frames(4)
+	# Real HUD entry and the controller's input boundary.
+	var map_camera_before: Vector2 = _controller.call("camera_position")
+	var map_zoom_before: float = _controller.call("camera_zoom")
+	var map_speed_before: float = _controller.call("player_simulation_speed")
+	_hud.call("_input", _input_test_key(KEY_M))
+	_check("map_opens_from_player_hud", bool(_hud.call("world_map_open")), "M opens map")
+	var map_wheel := InputEventMouseButton.new()
+	map_wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	map_wheel.pressed = true
+	_controller.call("_unhandled_input", map_wheel)
+	_controller.call("_unhandled_input", _input_test_key(KEY_B))
+	_check("map_blocks_world_zoom_and_build", is_equal_approx(float(_controller.call("camera_zoom")), map_zoom_before)
+		and not bool((_controller.call("architect_status") as Dictionary).get("active", false)),
+		"world input remains isolated")
+	_hud.call("_input", _input_test_key(KEY_ESCAPE))
+	_check("map_escape_restores_world_without_movement", not bool(_hud.call("world_map_open"))
+		and (_controller.call("camera_position") as Vector2).is_equal_approx(map_camera_before)
+		and is_equal_approx(float(_controller.call("player_simulation_speed")), map_speed_before),
+		"close does not change camera or speed")
+	# Exercise actual GUI dispatch: M is text in a focused identity name,
+	# not the map shortcut. Cancel without changing the saved profile.
+	if DisplayServer.get_name() != "headless":
+		_hud.call("toggle_roster")
+		_hud.call("_begin_rename")
+		await _wait_frames(2)
+		var rename_edit: LineEdit = _hud.get("_rename_edit") as LineEdit
+		var rename_ready: bool = bool(_hud.call("is_renaming")) and rename_edit.has_focus()
+		rename_edit.select_all()
+		var letter_m: InputEventKey = _input_test_key(KEY_M)
+		letter_m.unicode = 109
+		get_viewport().push_input(letter_m, true)
+		get_viewport().push_input(_input_test_key(KEY_M, false), true)
+		await _wait_frames(2)
+		_check("map_shortcut_preserves_identity_text_input", rename_ready
+			and rename_edit.text == "m" and not bool(_hud.call("world_map_open")),
+			"M remains text in the focused rename field")
+		_hud.call("_cancel_rename")
+		_hud.call("close_roster")
 	var pause_rect: Rect2 = _hud.call("time_control_button_rect", "pause")
 	var speed_one_rect: Rect2 = _hud.call("time_control_button_rect", "1x")
 	var speed_two_rect: Rect2 = _hud.call("time_control_button_rect", "2x")
@@ -602,7 +723,7 @@ func _run_hud_checks() -> void:
 			"the selected colonist remains visible in the strip without left-column overlap")
 		_hud.call("refresh_now")
 		await _wait_frames(3)
-		var category_button: Button = _hud.get_node_or_null("ArchitectPanel/Scroll/Choices/Categories/Category_function") as Button
+		var category_button: Button = _hud.get_node_or_null("ArchitectPanel/Menu/Categories/Category_function") as Button
 		_check("hud_architect_has_clickable_category", category_button != null and category_button.is_visible_in_tree(), "Function category")
 		if category_button != null:
 			var before_zoom: float = float(_controller.call("camera_zoom"))
@@ -614,10 +735,10 @@ func _run_hud_checks() -> void:
 			_check("hud_architect_mouse_changes_category",
 				str(category_status.get("category", "")) == "function" and str(category_status.get("state", "")) == "menu", str(category_status))
 			await _wait_frames(3)
-			var workshop_button: Button = _hud.get_node_or_null("ArchitectPanel/Scroll/Choices/Building_wood_workshop") as Button
+			var workshop_button: Button = _hud.get_node_or_null("ArchitectPanel/Menu/Scroll/Choices/Building_wood_workshop") as Button
 			_check("hud_architect_has_clickable_building", workshop_button != null and workshop_button.is_visible_in_tree(), "Wood Workshop")
 			if workshop_button != null:
-				var scroll: ScrollContainer = _hud.get_node("ArchitectPanel/Scroll") as ScrollContainer
+				var scroll: ScrollContainer = _hud.get_node("ArchitectPanel/Menu/Scroll") as ScrollContainer
 				scroll.ensure_control_visible(workshop_button)
 				await _wait_frames(3)
 				_check("hud_architect_bottom_row_is_inside_scroll_view",
@@ -667,11 +788,16 @@ func _run_hud_checks() -> void:
 		_check("hud_colonist_strip_hides_behind_roster",
 			not bool((_hud.get_node("ColonistStripPanel") as Control).visible),
 			"no overlap with the right-side roster")
+		var roster_scroll: ScrollContainer = _hud.get_node("RosterPanel").find_child("Scroll", true, false) as ScrollContainer
 		# Mouse orders must use the real roster buttons and enter the same drag
 		# mode as the existing G/H keyboard commands, without editing the map yet.
 		for spec in [["GrowZone", true, false], ["RemoveZone", true, true], ["Harvest", false, false], ["UnmarkHarvest", false, true]]:
-			var order_button: Button = _hud.find_child(str(spec[0]), true, false) as Button
-			_check("hud_order_button_exists_" + str(spec[0]), order_button != null and order_button.is_visible_in_tree(), "visible order button")
+			await _wait_frames(4)
+			var order_button: Button = roster_scroll.find_child(str(spec[0]), true, false) as Button
+			if order_button != null and order_button.is_visible_in_tree():
+				roster_scroll.ensure_control_visible(order_button)
+				await _wait_frames(2)
+			_check("hud_order_button_exists_" + str(spec[0]), order_button != null and order_button.is_visible_in_tree() and roster_scroll.get_global_rect().has_point(order_button.get_global_rect().get_center()), "clickable order button")
 			if order_button == null:
 				continue
 			var before_farm: Dictionary = _controller.work_settings.farm_marks.duplicate()
@@ -689,6 +815,18 @@ func _run_hud_checks() -> void:
 			not bool(_hud.call("roster_visible")), "roster closed")
 		_hud.call("refresh_now")
 
+		await _wait_frames(3)
+		var strip_panel: PanelContainer = _hud.get_node("ColonistStripPanel") as PanelContainer
+		var strip_scroll: ScrollContainer = strip_panel.find_child("Scroll", true, false) as ScrollContainer
+		var second_portrait: Button = null
+		for item in strip_scroll.get_node("Rows").get_children():
+			if item.get_meta("colonist_id", "") == "Colonist1":
+				second_portrait = item as Button
+				break
+		_check("hud_colonist_strip_has_second_portrait", second_portrait != null, "live second resident")
+		if second_portrait != null:
+			strip_scroll.ensure_control_visible(second_portrait)
+			await _wait_frames(3)
 		var camera_before_select: Vector2 = _controller.call("camera_position")
 		var zoom_before_select: float = float(_controller.call("camera_zoom"))
 		var follow_before_select: bool = bool(_controller.call("camera_follow_enabled"))
@@ -697,7 +835,7 @@ func _run_hud_checks() -> void:
 		await _click_at(second_colonist_rect.get_center())
 		_check("hud_colonist_strip_selects_clicked_colonist",
 			str(_controller.call("selected_colonist_id")) == "Colonist1",
-			str(_controller.call("selected_colonist_id")))
+			str(_controller.call("selected_colonist_id")) + " portrait=" + str(second_colonist_rect) + " scroller=" + str(strip_scroll.get_global_rect()))
 		var camera_after_select: Vector2 = _controller.call("camera_position")
 		_check("hud_colonist_selection_does_not_move_camera",
 			camera_after_select.distance_to(camera_before_select) < 0.01
@@ -712,25 +850,25 @@ func _run_hud_checks() -> void:
 			is_equal_approx(float(_controller.call("camera_zoom")), zoom_before_strip_wheel),
 			"wheel over strip stays out of the world camera")
 
-		# Force the same two real entries into a one-entry viewport. This proves
-		# the strip scrolls when content is wider than the visible width without
-		# adding fake colonists to the live simulation.
-		var strip_panel: PanelContainer = _hud.get_node("ColonistStripPanel") as PanelContainer
-		var strip_scroll: ScrollContainer = strip_panel.get_node("Scroll") as ScrollContainer
-		var original_strip_right: float = strip_panel.offset_right
-		strip_panel.offset_right = 180.0
-		await _wait_frames(4)
-		var max_scroll: float = strip_scroll.get_h_scroll_bar().max_value
-		_check("hud_colonist_strip_scrolls_when_narrow",
-			max_scroll > 0.0, "horizontal scroll max=%d" % int(max_scroll))
-		if max_scroll > 0.0:
-			strip_scroll.scroll_horizontal = int(max_scroll)
-			await _wait_frames(2)
-			second_colonist_rect = _hud.call("colonist_strip_button_rect", "Colonist1")
-			_check("hud_colonist_strip_scroll_reveals_later_entry",
-				strip_scroll.get_global_rect().has_point(second_colonist_rect.get_center()),
-				"second entry reaches the visible strip")
-		strip_panel.offset_right = original_strip_right
+		# A long portrait simulates overflow without setting panel offsets
+		# that normal responsive layout recalculates on every refresh.
+		if second_portrait != null:
+			var original_minimum: Vector2 = second_portrait.custom_minimum_size
+			second_portrait.custom_minimum_size.x = strip_scroll.size.x * 1.2
+			strip_scroll.scroll_horizontal = 0
+			await _wait_frames(4)
+			var horizontal_bar: HScrollBar = strip_scroll.get_h_scroll_bar()
+			var max_scroll: float = horizontal_bar.max_value - horizontal_bar.page
+			_check("hud_colonist_strip_scrolls_when_narrow", max_scroll > 0.0,
+				"horizontal scroll range=%d" % int(max_scroll))
+			if max_scroll > 0.0:
+				strip_scroll.scroll_horizontal = int(max_scroll)
+				await _wait_frames(2)
+				second_colonist_rect = _hud.call("colonist_strip_button_rect", "Colonist1")
+				_check("hud_colonist_strip_scroll_reveals_later_entry",
+					strip_scroll.get_global_rect().has_point(second_colonist_rect.get_center()),
+					"second entry reaches the visible strip")
+			second_portrait.custom_minimum_size = original_minimum
 		strip_scroll.scroll_horizontal = 0
 		await _wait_frames(3)
 
@@ -1063,6 +1201,11 @@ func _run_manual_move_gui_check() -> void:
 		_check("issue50_gui_colonist_present", false, "Colonist0")
 		return
 	var start_tile: Vector2i = colonist.call("world_tile")
+	# The preceding build-site shot uses a different camera anchor. At 900x600
+	# that can leave the actor under the left HUD, where a click must not select.
+	# Frame the actor and its eastward destination in the open world instead.
+	_focus(start_tile - Vector2i(3, 4), 2.0)
+	await _wait_frames(4)
 	var goal_tile: Vector2i = _find_open_move_tile(start_tile)
 	_check("issue50_gui_open_move_goal_found", goal_tile != Vector2i(-1, -1), str(goal_tile))
 	if goal_tile == Vector2i(-1, -1):

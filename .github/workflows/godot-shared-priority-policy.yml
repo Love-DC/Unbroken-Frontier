@@ -1,0 +1,52 @@
+name: Godot shared work priority policy
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/godot-shared-priority-policy.yml'
+      - 'godot/scripts/dev/work_identity_driver.gd'
+      - 'godot/scripts/world/work_settings.gd'
+permissions:
+  contents: read
+jobs:
+  existing-work-identity-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          submodules: recursive
+      - name: Install pinned Godot and compare existing identity scenarios
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          curl -fL --retry 3 "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-engine"
+          sudo install "$RUNNER_TEMP/godot-engine/Godot_v4.7.2-stable_linux.x86_64" /usr/local/bin/godot
+          godot --headless --version | grep -E '^4\.7\.2\.stable\.'
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          git worktree add --detach "$RUNNER_TEMP/identity-base" "$BASE_SHA"
+          git -C "$RUNNER_TEMP/identity-base" submodule update --init --recursive
+          probe() (
+            local ref="$1" checkout="$2" label="$3"
+            local profile="$(mktemp -d /tmp/uf-shared-priority.XXXXXXXX)"
+            local log="$RUNNER_TEMP/identity-$label.log"
+            test "$(git -C "$checkout" rev-parse HEAD)" = "$ref"
+            echo "$label source=$ref tree=$(git -C "$checkout" rev-parse 'HEAD^{tree}')"
+            export HOME="$profile" XDG_DATA_HOME="$profile" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache"
+            timeout 4m godot --headless --editor --path "$checkout/godot" --import --quit
+            timeout 4m godot --headless --path "$checkout/godot" --fixed-fps 30 \
+              res://scenes/dev/work_identity_test.tscn -- --uf-identity-mode=full 2>&1 | tee "$log"
+            grep -E '^\[IDENTITY_RESULT\] total=[1-9][0-9]* failed=0 ok=true mode=full$' "$log"
+            for check in disabling_a_job_stops_every_member disabling_a_job_releases_each_claim lowering_a_priority_does_not_interrupt_the_job manual_order_is_not_cancelled_by_an_identity_edit; do
+              grep -F "[PASS] $check" "$log"
+            done
+            if grep -E '^SCRIPT ERROR:' "$log"; then exit 1; fi
+          )
+          probe "$BASE_SHA" "$RUNNER_TEMP/identity-base" base
+          probe "$CANDIDATE_SHA" "$GITHUB_WORKSPACE" candidate

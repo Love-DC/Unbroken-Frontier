@@ -14,12 +14,14 @@ extends RefCounted
 
 const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const GeneratorScript = preload("res://scripts/world/chunk_generator.gd")
+const BoundsScript = preload("res://scripts/world/world_chunk_bounds.gd")
 
 const REASON_WALKABLE: String = "walkable"
 const REASON_OCEAN: String = "ocean"
 const REASON_BUILDING: String = "building"
 const REASON_DYNAMIC: String = "dynamic"
 const REASON_UNAVAILABLE: String = "data_unavailable"
+const REASON_WORLD_BOUNDARY: String = "world_boundary"
 const REASON_INVALID: String = "invalid"
 
 const COORD_MIN: int = -2147483648
@@ -34,6 +36,7 @@ var _session: Object = null
 var _colony: Object = null
 ## Optional test/provider override: must implement terrain_id_at(world_tile).
 var _terrain_provider: Object = null
+var _world_bounds: BoundsScript.Finite = null
 
 var _dynamic_blocked: Dictionary = {}
 var _active_cache: Dictionary = {}
@@ -56,6 +59,14 @@ func configure(streamer: Object, session: Object, colony_state: Object, seed: in
 func set_terrain_provider(provider: Object) -> void:
 	if _terrain_provider != provider:
 		_terrain_provider = provider
+		invalidate()
+
+
+## Session integration must bind this before gameplay, never mid-query. Null is
+## the existing unbounded policy; no production caller enables it yet.
+func set_world_bounds(bounds: BoundsScript.Finite) -> void:
+	if _world_bounds != bounds:
+		_world_bounds = bounds
 		invalidate()
 
 
@@ -127,7 +138,7 @@ func invalidate() -> void:
 
 ## Single query result. `available=false` means the caller must not treat the
 ## tile as passable; A* turns that into a distinct failure status.
-func check(tile: Vector2i) -> Dictionary:
+func check(tile: Vector2i, for_wildlife: bool = false) -> Dictionary:
 	var base := {
 		"tile": tile,
 		"walkable": false,
@@ -137,6 +148,13 @@ func check(tile: Vector2i) -> Dictionary:
 		"cost": 0.0,
 	}
 	if not _valid_tile(tile):
+		return base
+
+	# Outside is known impassable, not unloaded data. This must run before any
+	# terrain/session lookup or A* aborts a valid path merely for probing an edge.
+	if _world_bounds != null and not _world_bounds.contains_tile(tile):
+		base["reason"] = REASON_WORLD_BOUNDARY
+		base["available"] = true
 		return base
 
 	if bool(_dynamic_blocked.get(_dynamic_key(tile), false)):
@@ -152,10 +170,11 @@ func check(tile: Vector2i) -> Dictionary:
 
 	var terrain: int = _terrain_id_at(tile)
 	var blocked_by_building: bool = false
-	if _colony != null and _colony.has_method("blocks_movement_at"):
-		# MVP-03-A: only a FINISHED building blocks. A blueprint owns its cells and
-		# refuses overlaps, but it has to stay walkable -- otherwise no colonist
-		# could ever reach the site to deliver materials to it or to build it.
+	if for_wildlife and _colony != null and _colony.has_method("blocks_wildlife_movement_at"):
+		blocked_by_building = bool(_colony.call("blocks_wildlife_movement_at", tile))
+	elif _colony != null and _colony.has_method("blocks_movement_at"):
+		# Only finished buildings block; blueprints reserve the site without
+		# stopping creatures or the residents delivering its materials.
 		blocked_by_building = bool(_colony.call("blocks_movement_at", tile))
 	elif _colony != null and _colony.has_method("building_at_tile"):
 		# Fallback for a colony implementation that predates the lifecycle.
@@ -193,6 +212,10 @@ func terrain_is_available(result: Dictionary) -> bool:
 
 func is_walkable(tile: Vector2i) -> bool:
 	return bool(check(tile).get("walkable", false))
+
+
+func is_walkable_for_wildlife(tile: Vector2i) -> bool:
+	return bool(check(tile, true).get("walkable", false))
 
 
 func _valid_tile(tile: Vector2i) -> bool:

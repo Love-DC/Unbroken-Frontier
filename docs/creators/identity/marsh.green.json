@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "marsh.green",
+  "version": 1,
+  "default_enabled": false,
+  "provider": "content",
+  "plants": [
+    {
+      "id": 15,
+      "name": "碧玉芦",
+      "color": "#35E05A",
+      "weight": 0.5,
+      "harvest": "crop.green"
+    }
+  ]
+}

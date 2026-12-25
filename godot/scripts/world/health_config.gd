@@ -7,7 +7,10 @@ const MIN_HEALTH: float = 0.0
 const MAX_HEALTH: float = 100.0
 const INITIAL_HEALTH: float = 100.0
 
-## Prototype rates per simulated hour, not final balance.
-const STARVATION_DAMAGE_PER_HOUR: float = 8.0
-const REST_RECOVERY_PER_HOUR: float = 4.0
+## Prototype balance per visible colony day; the existing health ledger takes raw hours.
+const Clock = preload("res://scripts/world/simulation_clock.gd")
+const STARVATION_DAMAGE_PER_COLONY_DAY: float = 25.0
+const REST_RECOVERY_PER_COLONY_DAY: float = 12.0
+const STARVATION_DAMAGE_PER_HOUR: float = STARVATION_DAMAGE_PER_COLONY_DAY * 3600.0 / Clock.SECONDS_PER_COLONY_DAY
+const REST_RECOVERY_PER_HOUR: float = REST_RECOVERY_PER_COLONY_DAY * 3600.0 / Clock.SECONDS_PER_COLONY_DAY
 const RECOVERY_MIN_FOOD: float = 50.0

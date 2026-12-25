@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "id": "mistvale.bakery",
+  "version": 2,
+  "default_enabled": false,
+  "provider": "content",
+  "requires": {
+    "mistvale.nursery": 2
+  },
+  "recipes": [
+    {
+      "id": "mistvale.steam",
+      "name": "灯莓蒸糕坊",
+      "input": { "food.berry": 4 },
+      "output": { "food.meal": 2 },
+      "seconds": 8
+    }
+  ]
+}

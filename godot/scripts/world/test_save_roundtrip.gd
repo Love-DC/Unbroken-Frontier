@@ -75,6 +75,12 @@ func _initialize() -> void:
 		_check("load_colony_research_progress", absf(float((loaded_colony as Object).call("progress_of", ResearchTreeScript.TECH_DEEP_DRILLING)) - 1.5) < 0.0001)
 		_check("load_colony_research_locked", not bool((loaded_colony as Object).call("is_unlocked", ResearchTreeScript.TECH_DEEP_DRILLING)))
 
+	_check_save_time_guard("negative", -1.0)
+	_check_save_time_guard("nan", NAN)
+	_check_save_time_guard("positive_inf", INF)
+	_check_save_time_guard("negative_inf", -INF)
+
+	_check_chunk_batch()
 	var mismatch := WorldSaveScript.new("version_mismatch")
 	var dir_ok: bool = DirAccess.make_dir_recursive_absolute("user://saves/version_mismatch") == OK
 	var f: FileAccess = FileAccess.open("user://saves/version_mismatch/world.json", FileAccess.WRITE)
@@ -96,7 +102,73 @@ func _initialize() -> void:
 		out.close()
 	print("[SAVE_RESULT] backend=%s ok=%s checks=%s" % [backend, str(all_ok), str(_report["checks"])])
 	print("[SAVE_REPORT] " + REPORT_PATH)
-	quit()
+	quit(0 if all_ok else 1)
+
+func _check_chunk_batch() -> void:
+	var writer := WorldSaveScript.new("roundtrip_batch")
+	var old := ChunkGeneratorScript.generate(Vector2i.ZERO)
+	old.set_tile(Vector2i.ZERO, 5)
+	if not writer.save_world(Vector2i.ZERO, 1.0, {}, [old]):
+		_check("batch_setup", false)
+		return
+	var digest := FileAccess.get_sha256(writer.save_path())
+	var good := ChunkGeneratorScript.generate(Vector2i.LEFT)
+	var other := ChunkGeneratorScript.generate(Vector2i.RIGHT)
+	good.set_tile(Vector2i.ZERO, 5)
+	other.set_tile(Vector2i.ZERO, 5)
+	var key: String = other.key
+	other.key = ""
+	var written := writer.save_world(Vector2i.ZERO, 2.0, {}, [good, other])
+	_check("reject_partial_batch", not written and not writer.last_save_error().is_empty())
+	_check("batch_unchanged", FileAccess.get_sha256(writer.save_path()) == digest
+		and writer.modified_keys() == [old.key] and good.modified and other.modified)
+	other.key = good.key
+	_check("reject_wrong_coordinate", not writer.save_world(Vector2i.ZERO, 2.0, {}, [other]))
+	other.key = key
+	var duplicate := ChunkGeneratorScript.generate(good.coord)
+	_check("reject_duplicate", not writer.save_world(Vector2i.ZERO, 2.0, {}, [good, duplicate]))
+	old.key = other.key
+	_check("reject_changed_staged_key", not writer.save_world(Vector2i.ZERO, 2.0, {}))
+	old.key = ChunkCoordsScript.chunk_key(old.coord)
+	_check("bad_keys_leave_slot_intact", FileAccess.get_sha256(writer.save_path()) == digest
+		and writer.modified_keys() == [old.key])
+	var retry := writer.save_world(Vector2i.ZERO, 2.0, {}, [good, other])
+	var reader := WorldSaveScript.new("roundtrip_batch")
+	_check("batch_retry", retry and reader.load_world().get("ok", false)
+		and reader.modified_chunk_count() == 3 and not good.modified and not other.modified)
+	var finite := WorldSaveScript.new("roundtrip_finite_batch")
+	var configured := finite.configure_new_world_mods({"uf.finite_world": true})
+	var outside := ChunkGeneratorScript.generate(WorldSaveScript.FINITE_STOP)
+	var inside := ChunkGeneratorScript.generate(Vector2i.ZERO)
+	inside.modified = true
+	_check("finite_batch_refused", configured.ok and not finite.save_world(Vector2i.ZERO, 1.0, {}, [inside, outside])
+		and not finite.has_save_file() and finite.modified_chunk_count() == 0 and inside.modified)
+	_check("finite_batch_retry", finite.save_world(Vector2i.ZERO, 1.0, {}, [inside])
+		and not inside.modified and WorldSaveScript.new("roundtrip_finite_batch").load_world().ok)
+
+
+func _check_save_time_guard(label: String, invalid_time: float) -> void:
+	var slot := "roundtrip_clock_" + label
+	var writer := WorldSaveScript.new(slot)
+	var seeded := writer.save_world(Vector2i.ZERO, 12.5, {})
+	_check(label + "_seed", seeded)
+	if not seeded:
+		return
+	var original := FileAccess.get_sha256(writer.save_path())
+	print("[EXPECTED_FAILURE_INJECTION] invalid world_time: " + label)
+	var written := writer.save_world(Vector2i.ONE, invalid_time, {})
+	_check(label + "_rejected", not written and not writer.last_save_ok()
+		and writer.last_save_error().contains("world_time"))
+	_check(label + "_unchanged", not original.is_empty()
+		and FileAccess.get_sha256(writer.save_path()) == original)
+	var restored := WorldSaveScript.new(slot).load_world()
+	_check(label + "_still_readable", bool(restored.get("ok", false))
+		and float(restored.get("world_time", -1.0)) == 12.5)
+	var retried := writer.save_world(Vector2i.ONE, 0.0, {})
+	var fresh := WorldSaveScript.new(slot).load_world()
+	_check(label + "_zero_retry", retried and writer.last_save_error().is_empty()
+		and bool(fresh.get("ok", false)) and float(fresh.get("world_time", -1.0)) == 0.0)
+
 
 func _check(key: String, ok: bool) -> void:
 	(_report["checks"] as Dictionary)[key] = ok

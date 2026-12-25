@@ -23,6 +23,7 @@ extends "res://scripts/world/foliage_layer.gd"
 
 const CoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const TypesScript = preload("res://scripts/world/plant_types.gd")
+const Content = preload("res://scripts/rules/active_content.gd")
 
 
 const TILE: int = 16
@@ -55,8 +56,9 @@ const OUTLINE_COLOR := Color(0.09, 0.14, 0.08)
 
 var _fog_state: Object = null
 var _active_data: Dictionary = {}
+var _atlas_plants: Array = []
 ## world tile key -> atlas index currently painted (only non-empty entries).
-var _drawn: Dictionary = {}
+var _drawn: Dictionary[Vector2i, int] = {}
 var _set_ops: int = 0
 var _erased_ops: int = 0
 
@@ -70,11 +72,23 @@ func set_fog_state(state: Object) -> void:
 
 
 func _build_tileset() -> void:
-	var img := Image.create(TILE * ATLAS_COLUMNS, TILE, false, Image.FORMAT_RGBA8)
+	_atlas_plants = Content.plants
+	# Four additional columns per species (young, mature and their memories).
+	# Sparse ids map directly so different module orders keep the same indices.
+	var columns := ATLAS_COLUMNS
+	for entry: Dictionary in _atlas_plants:
+		columns = maxi(columns, _extra_column(int(entry.id)) + 4)
+	var img := Image.create(TILE * columns, TILE, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	for kind in range(1, KIND_COUNT):
 		_draw_kind(img, kind, false, kind)
 		_draw_kind(img, kind, true, kind + DIM_OFFSET)
+	for entry: Dictionary in _atlas_plants:
+		var color := TypesScript.color_for(int(entry.id))
+		for dim in [false, true]:
+			var col := _extra_column(int(entry.id)) + (2 if dim else 0)
+			_paint_vegetation(img, col * TILE, color, dim, 3, 12)
+			_paint_vegetation(img, (col + 1) * TILE, color, dim, 6, 10)
 	var tex := ImageTexture.create_from_image(img)
 	var source := TileSetAtlasSource.new()
 	source.texture = tex
@@ -86,8 +100,9 @@ func _build_tileset() -> void:
 		paint.shader = preload("res://assets/art/plants/painted_plants.gdshader")
 		paint.set_shader_parameter("plants", preload("res://assets/art/plants/frontier_plants.png"))
 		paint.set_shader_parameter("dim_factor", DIM_FACTOR)
+		paint.set_shader_parameter("atlas_columns", float(columns))
 		material = paint
-	for i in ATLAS_COLUMNS:
+	for i in columns:
 		source.create_tile(Vector2i(i, 0))
 	var ts := TileSet.new()
 	ts.add_source(source, 0)
@@ -172,12 +187,18 @@ func _paint_corrupted(img: Image, ox: int, dim: bool) -> void:
 			img.set_pixel(ox + x, y, speck if (x + y) % 2 == 0 else base)
 
 
+static func _extra_column(species: int) -> int:
+	return ATLAS_COLUMNS + (species - TypesScript.MAX_SPECIES - 1) * 4
+
+
 func _atlas_for(species: int, mature: bool, corrupted: bool, dim: bool) -> int:
 	var kind: int = KIND_NONE
 	if corrupted:
 		kind = KIND_CORRUPTED
 	elif species == TypesScript.BERRY_BUSH:
 		kind = KIND_BERRY_MATURE if mature else KIND_BERRY_YOUNG
+	elif species > TypesScript.MAX_SPECIES:
+		return _extra_column(species) + int(mature) + 2 * int(dim)
 	elif species != TypesScript.NONE:
 		kind = KIND_VEGETATION_MATURE if mature else KIND_VEGETATION_YOUNG
 	if kind == KIND_NONE:
@@ -219,25 +240,37 @@ func _desired_atlas(world_tile: Vector2i) -> int:
 
 
 func _paint(world_tile: Vector2i, atlas: int) -> void:
-	var k: String = CoordsScript.chunk_key(world_tile)
+	# Use the TileMap cell itself as the key; hidden cells are the hot path.
 	if atlas < 0:
-		if _drawn.has(k):
+		if _drawn.erase(world_tile):
 			erase_cell(world_tile)
-			_drawn.erase(k)
 			_erased_ops += 1
 		return
-	if int(_drawn.get(k, -1)) == atlas:
+	if int(_drawn.get(world_tile, -1)) == atlas:
 		return
 	set_cell(world_tile, 0, Vector2i(atlas, 0), 0)
-	_drawn[k] = atlas
+	_drawn[world_tile] = atlas
 	_set_ops += 1
 
 
 func apply_chunk(data: Object) -> int:
+	# The scene's child nodes become ready before the parent adopts its slot.
+	if not is_same(_atlas_plants, Content.plants):
+		_build_tileset()
 	var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
 	var size: int = CoordsScript.CHUNK_SIZE
 	_active_data[str(data.key)] = data
 	var before: int = _set_ops + _erased_ops
+	if _fog_state != null and _fog_state.has_method("can_skip_unobserved_chunk") \
+			and bool(_fog_state.call("can_skip_unobserved_chunk", data.coord)):
+		# No live or remembered plant can be shown here under ordinary fog.
+		# Still clear old sprites if this layer is being reapplied after a
+		# memory replacement, and keep the active data for later fog reveals.
+		if not _drawn.is_empty():
+			for y in size:
+				for x in size:
+					_paint(origin + Vector2i(x, y), -1)
+		return (_set_ops + _erased_ops) - before
 	for ly in size:
 		for lx in size:
 			var world_tile := Vector2i(origin.x + lx, origin.y + ly)
@@ -279,10 +312,8 @@ func erase_chunk(data: Object) -> int:
 ## until apply_chunk() registers the chunk again.
 func reset_view() -> int:
 	var before: int = _set_ops + _erased_ops
-	for k in _drawn.keys():
-		var parts: PackedStringArray = str(k).split(",")
-		if parts.size() == 2:
-			erase_cell(Vector2i(int(parts[0]), int(parts[1])))
+	for tile: Vector2i in _drawn:
+		erase_cell(tile)
 	_erased_ops += _drawn.size()
 	_drawn.clear()
 	_active_data.clear()
@@ -307,6 +338,11 @@ func rendered_plant_atlas(world_tile: Vector2i) -> int:
 func plant_kind(atlas: int) -> String:
 	if atlas < 0:
 		return "none"
+	if atlas >= ATLAS_COLUMNS:
+		var offset := atlas - ATLAS_COLUMNS
+		@warning_ignore("integer_division")
+		var species := TypesScript.MAX_SPECIES + 1 + offset / 4
+		return ("dim_" if offset % 4 >= 2 else "") + "plant_%d_" % species + ("mature" if offset % 2 else "young")
 	var dim: bool = atlas >= DIM_OFFSET
 	var kind: int = atlas - DIM_OFFSET if dim else atlas
 	var prefix: String = "dim_" if dim else ""

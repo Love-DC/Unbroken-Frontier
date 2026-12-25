@@ -31,13 +31,26 @@ const TreeEcologyScript = preload("res://scripts/world/tree_ecology.gd")
 const FaunaEcologyScript = preload("res://scripts/world/fauna_ecology.gd")
 const FaunaTypesScript = preload("res://scripts/world/fauna_types.gd")
 const PlantHistoryArchiveSourceScript = preload("res://scripts/world/plant_history_archive_source.gd")
+const OfficialModSaveScript = preload("res://scripts/rules/official_mod_save.gd")
+const ActiveContent = preload("res://scripts/rules/active_content.gd")
+const BoundsSave = preload("res://scripts/world/world_bounds_save.gd")
+const BuildingTypes = preload("res://scripts/world/building_types.gd")
+
+const ActorLocations = preload("res://scripts/world/actor_location_adoption.gd")
+const ACTOR_LOCATION_FIELD := "actor_locations"
 
 const SAVE_ROOT: String = "user://saves/"
+const INCOMPLETE_BUNDLE := "incomplete_bundle"
 const FORMAT: String = "uf_world"
 ## Root save version 4 replaces the dedicated ground-ore channels with the
 ## unified item stacks of SDD-02 Phase 1. Versions 1/2/3 stay readable and are
-## migrated in memory; only version 4 is written from now on.
+## migrated in memory; implicit (unmodded) saves keep writing version 4.
 const VERSION: int = 4
+## Same chunk/colony shape as v4, with a mandatory official MOD snapshot.
+const MOD_WORLD_VERSION: int = OfficialModSaveScript.MOD_WORLD_VERSION
+const FINITE_WORLD_VERSION: int = OfficialModSaveScript.FINITE_WORLD_VERSION
+const FINITE_FIRST := Vector2i(-4, -4)
+const FINITE_STOP := Vector2i(5, 5)
 const LEGACY_VERSION: int = 1
 ## Version 2 introduced the surface resource channels; still loadable and
 ## migrated in memory.
@@ -82,6 +95,16 @@ var _last_save_error: String = ""
 var _last_save_path: String = ""
 var _last_saved_chunks: int = 0
 var _plant_history_archive_source: Object = null
+var _format_bound: bool = false
+var _disk_authorized: bool = false
+# Exact bytes last read or committed by this session; empty means absent.
+var _disk_world_sha: String = ""
+var _official_mod_payload: Dictionary = {}
+var _bound_rules: Dictionary = {}
+var _finite_payload: Dictionary = {}
+var _finite_policy: Object = null
+var _last_load_error: String = ""
+var _actor_locations: Variant = null
 
 func _init(slot_: String = "default") -> void:
 	slot = slot_
@@ -96,28 +119,126 @@ func save_path() -> String:
 func has_save_file() -> bool:
 	return FileAccess.file_exists(save_path())
 
+## Location snapshots are optional, slot-local hints, independent of the root
+## terrain format and of work/cargo/needs ledgers. Capture only the live slot.
+func set_actor_locations(locations: Dictionary) -> void:
+	_actor_locations = ActorLocations.encode(slot, locations) if not locations.is_empty() else null
+
+
+func actor_location_section() -> Variant:
+	return _actor_locations.duplicate(true) if _actor_locations is Dictionary else null
+
+
+## Only a fresh session with an empty slot may choose its rules. No disk
+## write occurs here, and a failed load is never an implicit new world.
+func configure_new_world_mods(selection: Variant, confirmed_snapshot: Variant = null) -> Dictionary:
+	if _format_bound or not _last_load_error.is_empty() or not _modified.is_empty():
+		return {"ok": false, "error": "official mods can only be selected for a fresh world"}
+	if has_save_file():
+		return {"ok": false, "error": "slot is occupied; choose a new empty slot"}
+	var resolved: Dictionary = OfficialModSaveScript.for_new_world(selection)
+	if bool(resolved.get("ok", false)) and confirmed_snapshot != null \
+			and (not confirmed_snapshot is Dictionary or resolved.payload != confirmed_snapshot):
+		return {"ok": false, "error": "Enabled MOD content changed after confirmation; confirm the new colony again."}
+	if bool(resolved.get("ok", false)):
+		if resolved.enabled.get(OfficialModSaveScript.Mods.FINITE_WORLD, false):
+			var extent := BoundsSave.encode_finite(FINITE_FIRST, FINITE_STOP)
+			if not extent.ok:
+				return extent
+			_finite_payload = extent.payload
+			_finite_policy = extent.bounds
+		_official_mod_payload = (resolved.get("payload") as Dictionary).duplicate(true)
+		_bound_rules = resolved.duplicate(true)
+		_format_bound = true
+	return resolved
+
+
+## The same validated session-local object is supplied to all bounded
+## providers. Null is the original unbounded runtime.
+func world_extent_policy() -> Object:
+	return _finite_policy
+
+
+static func _uses_mod_snapshot(version: int) -> bool:
+	return version == MOD_WORLD_VERSION or version == FINITE_WORLD_VERSION
+
+
+func _target_building_shape(type_id: String) -> Dictionary:
+	if not BuildingTypes.is_placeable(type_id):
+		return {}
+	return {
+		"size": BuildingTypes.footprint(type_id),
+		"interact_offset": BuildingTypes.interact_tile(type_id, Vector2i.ZERO)
+			if BuildingTypes.has_interaction_marker(type_id) else null,
+	}
+
+
+func _verify_finite_current_channels(data: Dictionary) -> bool:
+	return data.get("ecology_version") == ECOLOGY_VERSION \
+		and data.get("ecology_generator_version") == ECOLOGY_GENERATOR_VERSION \
+		and data.get("tree_version") == TreeTypesScript.SCHEMA_VERSION \
+		and data.get("fauna_version") == FAUNA_VERSION \
+		and data.get("plant_history_archive_version") == PLANT_HISTORY_ARCHIVE_VERSION \
+		and not data.has("plant_history_archive_file") \
+		and data.get("ecs_snapshot") == {}
+
+
+## Detached result: prepare the target in a fresh WorldSave, check load_world,
+## and bind its rule before attaching the streamer or painting that world.
+func get_bound_rules() -> Dictionary:
+	return _bound_rules.duplicate(true) if not _bound_rules.is_empty() else get_official_mod_rules()
+
+
+func get_official_mod_rules() -> Dictionary:
+	if _official_mod_payload.is_empty():
+		return OfficialModSaveScript.from_world({"version": VERSION})
+	return OfficialModSaveScript.from_world({
+		"version": FINITE_WORLD_VERSION if _finite_policy != null else MOD_WORLD_VERSION,
+		OfficialModSaveScript.FIELD: _official_mod_payload,
+	})
+
+
 ## --- Phase 1: staging (memory only) --------------------------------------
 
 ## Hand a modified chunk to this session's in-memory dictionary. Returns false
-## only for a null/keyless object; staging never touches the disk and never
-## clears the dirty flag.
+## for a null/keyless object or one outside a finite world. Staging never
+## touches the disk and never clears the dirty flag.
 func save_modified_chunk(data: Object) -> bool:
-	if data == null:
+	if not _can_stage(data):
 		return false
-	var key: String = str(data.key)
-	if key == "":
-		return false
-	if data.has_method("set_plant_history_archive_source"):
-		data.call("set_plant_history_archive_source", _plant_history_archive_source, key)
-	_modified[key] = data
+	_stage_chunk(data)
 	return true
 
-func stage_chunks(chunks: Array) -> int:
-	var staged: int = 0
+
+func _can_stage(data: Variant) -> bool:
+	return data is ChunkDataScript and data.key == ChunkCoordsScript.chunk_key(data.coord) \
+		and (_finite_policy == null or _finite_policy.contains_chunk(data.coord))
+
+
+func _stage_chunk(data: ChunkDataScript) -> void:
+	data.set_plant_history_archive_source(_plant_history_archive_source, data.key)
+	_modified[data.key] = data
+
+
+## Validate before changing the session. Two different records for one
+## coordinate must not silently overwrite each other in the staging map.
+func _batch_error(chunks: Array) -> String:
+	var seen := {}
 	for item in chunks:
-		if item is Object and save_modified_chunk(item):
-			staged += 1
-	return staged
+		if not _can_stage(item):
+			return "Cannot stage chunk with invalid identity or outside world bounds"
+		if seen.has(item.key):
+			return "Duplicate chunk in save batch: " + item.key
+		seen[item.key] = true
+	return ""
+
+
+func stage_chunks(chunks: Array) -> int:
+	if not _batch_error(chunks).is_empty():
+		return 0
+	for item in chunks:
+		_stage_chunk(item)
+	return chunks.size()
 
 func has_modified_chunk(key: String) -> bool:
 	return _modified.has(key)
@@ -158,13 +279,61 @@ func modified_keys() -> Array:
 ## object. A settings object that still holds an un-migrated version 1 index list
 ## refuses to save: writing it now would replace the player's settings with an
 ## empty current-version object.
+func _disk_base_matches(expected: String) -> bool:
+	var path := save_path()
+	if expected.is_empty():
+		return not FileAccess.file_exists(path)
+	return FileAccess.get_sha256(path) == expected
+
+
 func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Dictionary, merge_modified_chunks: Array = [], exploration_data: Dictionary = {}, colony_state: Object = null, work_settings: Object = null) -> bool:
 	_last_save_ok = false
 	_last_save_error = ""
 	_last_saved_chunks = 0
-	stage_chunks(merge_modified_chunks)
+	# Reject before staging chunks or replacing a good save with an unreadable one.
+	if not is_finite(world_time) or world_time < 0.0:
+		return _fail("world_time is not a finite non-negative number")
+	if not _last_load_error.is_empty():
+		return _fail("cannot replace a world after a failed load: " + _last_load_error)
+	var expected_world_sha := _disk_world_sha
+	if not _disk_authorized and has_save_file():
+		if _format_bound:
+			return _fail("slot was occupied before the new world could be saved")
+		# Compatibility with existing implicit save callers: an unbound session
+		# may only replace a readable legacy-format file. This probe is not on the
+		# autosave path after a successful load, configuration, or commit.
+		var probe: WorldSave = WorldSave.new(slot)
+		var existing: Dictionary = probe.load_world()
+		if not bool(existing.get("ok", false)):
+			return _fail("cannot replace an unreadable world: " + str(existing.get("error", "")))
+		if _uses_mod_snapshot(int(existing.get("version", -1))):
+			return _fail("load the existing MOD world before saving it")
+		expected_world_sha = probe._disk_world_sha
+	if not _disk_base_matches(expected_world_sha):
+		return _fail("the save changed on disk; reload this colony before saving again")
+	var mods: Dictionary = get_official_mod_rules()
+	if not bool(mods.get("ok", false)):
+		return _fail(str(mods.get("error", "invalid official mod rules")))
+	var write_version: int = VERSION if _official_mod_payload.is_empty() else MOD_WORLD_VERSION
+	if _finite_policy != null:
+		if not ecs_snapshot.is_empty():
+			return _fail("opaque ECS snapshots are not supported by the finite world")
+		write_version = FINITE_WORLD_VERSION
+	var batch_error := _batch_error(merge_modified_chunks)
+	if not batch_error.is_empty():
+		return _fail(batch_error)
+	# Previously staged chunks are live references until commit.
+	for key in _modified:
+		if not _can_stage(_modified[key]) or _modified[key].key != key:
+			return _fail("Staged chunk identity changed: " + str(key))
 
-	var exploration_payload: Dictionary = _normalize_exploration_for_save(exploration_data)
+	var exploration_payload: Dictionary
+	if write_version == FINITE_WORLD_VERSION:
+		var previous := ActiveContent.swap(mods.content)
+		exploration_payload = _normalize_exploration_for_save(exploration_data)
+		ActiveContent.swap(previous)
+	else:
+		exploration_payload = _normalize_exploration_for_save(exploration_data)
 	if exploration_payload.is_empty():
 		return _fail("exploration payload is not a valid %d-version payload" % ExplorationScript.STATE_VERSION)
 
@@ -190,13 +359,43 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 			return _fail("work_settings did not serialize into an object")
 		settings_payload = serialized as Dictionary
 
+	var chunk_records: Array
+	if write_version == FINITE_WORLD_VERSION:
+		# Do not mutate staged state, allocate the slot, or read/write archive
+		# pages until every pending record and position has passed validation.
+		var prospective := _modified.duplicate()
+		for item in merge_modified_chunks:
+			prospective[item.key] = item
+		chunk_records = _serialize_chunk_records(prospective)
+		var keys := {}
+		for row in chunk_records:
+			keys[row.key] = {}
+		var preview := {
+			"format": FORMAT, "version": FINITE_WORLD_VERSION,
+			BoundsSave.FIELD: _finite_payload, "camera_chunk": [camera_chunk.x, camera_chunk.y],
+			"plant_history_archive_manifest": {"chunks": keys},
+			"modified_chunks": chunk_records, "exploration": exploration_payload,
+			"colony_state": colony_payload, "work_settings": settings_payload,
+		}
+		var descriptor := BoundsSave.from_world(preview)
+		if not descriptor.ok:
+			return _fail(descriptor.error)
+		var previous := ActiveContent.swap(mods.content)
+		var nested := BoundsSave.validate_nested(preview, descriptor.bounds, _target_building_shape)
+		ActiveContent.swap(previous)
+		if not nested.ok:
+			return _fail(nested.error)
+	for item in merge_modified_chunks:
+		_stage_chunk(item)
+
 	if DirAccess.make_dir_recursive_absolute(slot_dir()) != OK:
 		return _fail("cannot create save directory: " + slot_dir())
+	if write_version != FINITE_WORLD_VERSION:
+		chunk_records = _serialize_modified()
 
 	# Keep the main JSON save independent of the number of past plant
-	# mutations. Preserve every event in compressed pages; do not truncate
-	# history because a never-observed neighbour may still need t=0 replay.
-	var chunk_records: Array = _serialize_modified()
+	# mutations; preserve the complete journal in compressed pages.
+
 	var history_split: Dictionary = _split_plant_history_records(chunk_records)
 	if not bool(history_split.get("ok", false)):
 		return _fail(str(history_split.get("error", "cannot stage plant history")))
@@ -209,7 +408,7 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 
 	var data: Dictionary = {
 		"format": FORMAT,
-		"version": VERSION,
+		"version": write_version,
 		"generator_version": GENERATOR_VERSION,
 		"surface_resource_generator_version": SURFACE_RESOURCE_GENERATOR_VERSION,
 		"seed": ChunkCoordsScript.SEED,
@@ -237,12 +436,19 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 		"plant_history_archive_version": PLANT_HISTORY_ARCHIVE_VERSION,
 		"plant_history_archive_manifest": history_archive_manifest,
 	}
+	if _uses_mod_snapshot(write_version):
+		data[OfficialModSaveScript.FIELD] = mods.get("payload")
+	if write_version == FINITE_WORLD_VERSION:
+		data[BoundsSave.FIELD] = _finite_payload
+	if _actor_locations != null:
+		data[ACTOR_LOCATION_FIELD] = _actor_locations
 	var expected_chunks: int = (data["modified_chunks"] as Array).size()
 	var expected_buildings: int = int(colony.call("building_count"))
 	var expected_settings: Dictionary = settings_payload
 	var text: String = JSON.stringify(data, "  ")
 	var final_path: String = save_path()
-	var tmp_path: String = final_path + ".tmp"
+	var tmp_path: String = "%s.tmp.%d.%d.%d" % [
+		final_path, OS.get_process_id(), get_instance_id(), Time.get_ticks_usec()]
 
 	var f: FileAccess = FileAccess.open(tmp_path, FileAccess.WRITE)
 	if f == null:
@@ -260,20 +466,33 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 	# Verify the complete temporary JSON and every referenced history page
 	# BEFORE replacing the prior save. A failed read-back must never leave a new
 	# world.json pointing at an unverified manifest or discard the old save.
-	var verified: Dictionary = _verify_written(tmp_path, expected_chunks,
-		expected_buildings, expected_settings, history_archive_manifest)
+	var verified: Dictionary
+	if write_version == FINITE_WORLD_VERSION:
+		var previous := ActiveContent.swap(mods.content)
+		verified = _verify_written(tmp_path, expected_chunks, expected_buildings,
+			expected_settings, history_archive_manifest, write_version, _official_mod_payload)
+		ActiveContent.swap(previous)
+	else:
+		verified = _verify_written(tmp_path, expected_chunks, expected_buildings,
+			expected_settings, history_archive_manifest, write_version, _official_mod_payload)
 	if not bool(verified.get("ok", false)):
 		DirAccess.remove_absolute(tmp_path)
 		_remove_plant_history_pages(history_archive_files)
 		return _fail(str(verified.get("error", "write verification failed")))
 
-	# Replace atomically only after the temporary save is proven readable.
+	var written_sha := FileAccess.get_sha256(tmp_path)
+	if written_sha.is_empty() or not _disk_base_matches(expected_world_sha):
+		DirAccess.remove_absolute(tmp_path)
+		_remove_plant_history_pages(history_archive_files)
+		return _fail("the save changed on disk or its staged file cannot be read; reload before saving again")
+	# This check narrows races; it is not a cross-process compare-and-swap.
 	var rename_error: int = DirAccess.rename_absolute(tmp_path, final_path)
 	if rename_error != OK:
 		DirAccess.remove_absolute(tmp_path)
 		_remove_plant_history_pages(history_archive_files)
 		return _fail("cannot replace %s (rename error %d)" % [final_path, rename_error])
 
+	_disk_world_sha = written_sha
 	# Disk state confirmed. Swap the shared page source before clearing pending
 	# arrays so existing views can remap their cursors without losing events.
 	if not _plant_history_archive_source.call("replace_manifest", history_archive_manifest):
@@ -286,8 +505,12 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 		chunk.call("mark_persisted")
 	if colony_state != null:
 		colony_state.set("modified", false)
-	_prune_plant_history_archives(history_archive_files)
+	# Other sessions may have staged pages or still reference an earlier
+	# manifest. Keep prior generations until a mutually exclusive maintenance
+	# path can decide which files are safe to reclaim.
 
+	_format_bound = true
+	_disk_authorized = true
 	_last_save_ok = true
 	_last_save_path = final_path
 	_last_saved_chunks = expected_chunks
@@ -318,7 +541,9 @@ func _fail(message: String) -> bool:
 ## checked for presence: a building id or research value that the loader would
 ## reject must fail the save too, while the file is still the caller's problem
 ## and not yet a save the player trusts.
-func _verify_written(path: String, expected_chunks: int, expected_buildings: int, expected_settings: Dictionary = {}, expected_history_manifest: Dictionary = {}) -> Dictionary:
+func _verify_written(path: String, expected_chunks: int, expected_buildings: int,
+		expected_settings: Dictionary, expected_history_manifest: Dictionary,
+		write_version: int, expected_mods: Dictionary) -> Dictionary:
 	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		return {"ok": false, "error": "saved file cannot be reopened (%s), error=%d" % [path, FileAccess.get_open_error()]}
@@ -330,8 +555,26 @@ func _verify_written(path: String, expected_chunks: int, expected_buildings: int
 	var d: Dictionary = parsed as Dictionary
 	if str(d.get("format", "")) != FORMAT:
 		return {"ok": false, "error": "saved file lost its format marker"}
-	if int(d.get("version", -1)) != VERSION:
+	if not _is_version_number(d.get("version")) or int(d.get("version")) != write_version:
 		return {"ok": false, "error": "saved file has an unexpected version"}
+	if ActorLocations.normalize(slot, d.get(ACTOR_LOCATION_FIELD)) != _actor_locations:
+		return {"ok": false, "error": "actor location snapshot changed on disk"}
+	var mods := OfficialModSaveScript.from_world(d)
+	if not bool(mods.get("ok", false)):
+		return mods
+	if _uses_mod_snapshot(write_version) and mods.get("payload") != expected_mods:
+		return {"ok": false, "error": "official mod rules changed on disk"}
+	if write_version == FINITE_WORLD_VERSION:
+		var descriptor := BoundsSave.from_world(d)
+		if not descriptor.ok:
+			return descriptor
+		if descriptor.payload != _finite_payload or not _verify_finite_current_channels(d):
+			return {"ok": false, "error": "finite world rules or channels changed on disk"}
+		var previous := ActiveContent.swap(mods.content)
+		var nested := BoundsSave.validate_nested(d, descriptor.bounds, _target_building_shape)
+		ActiveContent.swap(previous)
+		if not nested.ok:
+			return nested
 	if int(d.get("item_version", -1)) != ITEM_VERSION:
 		return {"ok": false, "error": "saved file lost its item schema version"}
 	if int(d.get("surface_resource_generator_version", -1)) != SURFACE_RESOURCE_GENERATOR_VERSION:
@@ -552,7 +795,8 @@ func _read_plant_history_page(file_name: String) -> Dictionary:
 		return {"ok": false, "error": "invalid history page filename"}
 	var path: String = "%s/%s" % [slot_dir(), file_name]
 	if not FileAccess.file_exists(path):
-		return {"ok": false, "error": "history page file is missing: " + file_name}
+		return {"ok": false, "error": "history page file is missing: " + file_name,
+			"category": INCOMPLETE_BUNDLE}
 	var file: FileAccess = FileAccess.open_compressed(
 		path, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
 	if file == null:
@@ -635,7 +879,7 @@ func _history_archive_manifests_match(stored_v: Variant, expected: Dictionary) -
 	return true
 
 func _write_plant_history_archive(archive: Dictionary) -> Dictionary:
-	var generation: int = Time.get_ticks_usec()
+	var generation := "%d_%d_%d" % [OS.get_process_id(), get_instance_id(), Time.get_ticks_usec()]
 	var manifest: Dictionary = {"version": PLANT_HISTORY_ARCHIVE_VERSION, "chunks": {}}
 	var chunk_manifest: Dictionary = {}
 	var written_files: Array = []
@@ -674,11 +918,11 @@ func _write_plant_history_archive(archive: Dictionary) -> Dictionary:
 				page.append(pending_event.duplicate(true))
 				pending_index += 1
 			if page.size() >= PLANT_HISTORY_PAGE_EVENTS:
-				var file_name: String = "%s%d_%d.bin" % [
+				var file_name: String = "%s%s_%d.bin" % [
 					PLANT_HISTORY_ARCHIVE_PREFIX, generation, page_ordinal]
 				while FileAccess.file_exists("%s/%s" % [slot_dir(), file_name]):
 					page_ordinal += 1
-					file_name = "%s%d_%d.bin" % [
+					file_name = "%s%s_%d.bin" % [
 						PLANT_HISTORY_ARCHIVE_PREFIX, generation, page_ordinal]
 				page_ordinal += 1
 				var written: Dictionary = _write_plant_history_page(file_name, page)
@@ -689,11 +933,11 @@ func _write_plant_history_archive(archive: Dictionary) -> Dictionary:
 				written_files.append(file_name)
 				page = []
 		if not page.is_empty():
-			var final_name: String = "%s%d_%d.bin" % [
+			var final_name: String = "%s%s_%d.bin" % [
 				PLANT_HISTORY_ARCHIVE_PREFIX, generation, page_ordinal]
 			while FileAccess.file_exists("%s/%s" % [slot_dir(), final_name]):
 				page_ordinal += 1
-				final_name = "%s%d_%d.bin" % [
+				final_name = "%s%s_%d.bin" % [
 					PLANT_HISTORY_ARCHIVE_PREFIX, generation, page_ordinal]
 			page_ordinal += 1
 			var final_write: Dictionary = _write_plant_history_page(final_name, page)
@@ -786,7 +1030,7 @@ func _read_plant_history_archive_manifest_v3(
 			files_seen[file_name] = true
 			var page_result: Dictionary = _read_plant_history_page(file_name)
 			if not bool(page_result.get("ok", false)):
-				return {"ok": false, "error": str(page_result.get("error", ""))}
+				return page_result
 			var page_events: Array = page_result.get("events", []) as Array
 			if page_events.size() != page_count:
 				return {"ok": false, "error": "history page count does not match its descriptor"}
@@ -881,7 +1125,7 @@ func _read_plant_history_archive_manifest_v2(
 			files_seen[file_name] = true
 			var page_result: Dictionary = _read_plant_history_page(file_name)
 			if not bool(page_result.get("ok", false)):
-				return {"ok": false, "error": str(page_result.get("error", ""))}
+				return page_result
 			var page_events: Array = page_result.get("events", []) as Array
 			if page_index < pages.size() - 1 and page_events.size() != PLANT_HISTORY_PAGE_EVENTS:
 				return {"ok": false, "error": "non-final history page is not full"}
@@ -949,30 +1193,12 @@ func _remove_plant_history_pages(file_names: Array) -> void:
 			DirAccess.remove_absolute("%s/%s" % [slot_dir(), file_name])
 
 
-## Called only after the new world.json and its complete sidecar manifest have
-## been verified. Old page files are retained on every failed save attempt.
-func _prune_plant_history_archives(keep_files: Array) -> void:
-	var keep: Dictionary = {}
-	for file_v in keep_files:
-		keep[str(file_v)] = true
-	var directory: DirAccess = DirAccess.open(slot_dir())
-	if directory == null:
-		return
-	directory.list_dir_begin()
-	var entry: String = directory.get_next()
-	while entry != "":
-		if not directory.current_is_dir() and entry.begins_with(PLANT_HISTORY_ARCHIVE_PREFIX) \
-				and entry.ends_with(".bin") and not keep.has(entry):
-			DirAccess.remove_absolute("%s/%s" % [slot_dir(), entry])
-		entry = directory.get_next()
-	directory.list_dir_end()
-
-
 ## --- Load -----------------------------------------------------------------
 
 ## Shared failure shape for load_world(). Load failures are loud on purpose: a
 ## caller that ignores `ok` is exactly how a broken save gets overwritten.
 func _load_fail(message: String) -> Dictionary:
+	_last_load_error = message
 	push_error("[WorldSave:%s] load failed: %s" % [slot, message])
 	return {"ok": false, "error": message}
 
@@ -981,7 +1207,7 @@ func _load_fail(message: String) -> Dictionary:
 ## when it was written as `2`. Accept an int or an exactly integral float and
 ## reject everything else: `2.5` must not be truncated into version 2, and a
 ## string "2" must not sneak past the version gate.
-func _is_version_number(v: Variant) -> bool:
+static func _is_version_number(v: Variant) -> bool:
 	var t: int = typeof(v)
 	if t == TYPE_INT:
 		return int(v) >= 0
@@ -1006,9 +1232,16 @@ func load_world() -> Dictionary:
 	var f: FileAccess = FileAccess.open(save_path(), FileAccess.READ)
 	if f == null:
 		return _load_fail("cannot open save file, error=%d" % FileAccess.get_open_error())
-	var text: String = f.get_as_text()
+	var byte_count := f.get_length()
+	var bytes := f.get_buffer(byte_count)
 	f.close()
-	var parsed: Variant = JSON.parse_string(text)
+	if bytes.size() != byte_count:
+		return _load_fail("save file could not be read completely")
+	var digest := HashingContext.new()
+	if digest.start(HashingContext.HASH_SHA256) != OK or digest.update(bytes) != OK:
+		return _load_fail("cannot record the save file revision")
+	var loaded_sha := digest.finish().hex_encode()
+	var parsed: Variant = JSON.parse_string(bytes.get_string_from_utf8())
 	if not (parsed is Dictionary):
 		return _load_fail("save file is not valid JSON")
 	var data: Dictionary = parsed as Dictionary
@@ -1019,15 +1252,52 @@ func load_world() -> Dictionary:
 	if not _is_version_number(data.get("version")):
 		return _load_fail("save version is not an integer")
 	var version: int = int(data.get("version"))
-	if version != LEGACY_VERSION and version != V2_VERSION and version != V3_VERSION and version != VERSION:
-		return _load_fail("unsupported save version: %d (supported: %d, %d, %d, %d)" % [version, LEGACY_VERSION, V2_VERSION, V3_VERSION, VERSION])
+	var max_version := FINITE_WORLD_VERSION
+	if version < LEGACY_VERSION or version > max_version:
+		return _load_fail("unsupported save version: %d (supported: %d through %d)" % [
+			version, LEGACY_VERSION, max_version])
+	var descriptor: Dictionary = {}
+	if version == FINITE_WORLD_VERSION or data.has(BoundsSave.FIELD):
+		descriptor = BoundsSave.from_world(data)
+		if not descriptor.ok:
+			return _load_fail(descriptor.error)
+		if descriptor.payload != BoundsSave.encode_finite(FINITE_FIRST, FINITE_STOP).payload:
+			return _load_fail("unknown finite world preset")
+		if not _verify_finite_current_channels(data):
+			return _load_fail("finite snapshot requires current ecology and archive channels")
+	var mods := OfficialModSaveScript.from_world(data)
+	if not bool(mods.get("ok", false)):
+		var failure := _load_fail(str(mods.get("error", "invalid official mod rules")))
+		failure.module_error = failure.error
+		return failure
+	# Probing a second slot cannot alter the running colony. Resolve footprints
+	# under the target's definitions before pages are opened or data adopted.
+	var previous := ActiveContent.swap(mods.content)
+	if version == FINITE_WORLD_VERSION:
+		var nested := BoundsSave.validate_nested(data, descriptor.bounds, _target_building_shape)
+		if not nested.ok:
+			ActiveContent.swap(previous)
+			return _load_fail(nested.error)
+	var result := _decode_world(data, version, mods, descriptor)
+	ActiveContent.swap(previous)
+	if bool(result.get("ok", false)):
+		_disk_world_sha = loaded_sha
+	return result
+
+
+## Reconstruct against the target save's rules, not the current scene.
+func _generate_target_chunk(coord: Vector2i, mods: Dictionary) -> Object:
+	return ChunkGeneratorScript.generate(coord, ChunkCoordsScript.SEED, {}, bool(mods.get("enabled", {}).get("uf.corruption", true)))
+
+
+func _decode_world(data: Dictionary, version: int, mods: Dictionary, extent: Dictionary = {}) -> Dictionary:
 
 	# The item marker separates v4 stack records from the v1-v3 dedicated
 	# ground-ore channels. It must not be smuggled into an old file, and a v4
 	# file must not claim an item schema this build cannot decode.
-	if version == VERSION:
+	if version >= VERSION:
 		if not data.has("item_version"):
-			return _load_fail("missing item_version in a version 4 save")
+			return _load_fail("missing item_version in a version %d save" % version)
 		if not _is_version_number(data.get("item_version")) or int(data.get("item_version")) != ITEM_VERSION:
 			return _load_fail("item_version mismatch: expected %d" % ITEM_VERSION)
 	elif data.has("item_version"):
@@ -1086,7 +1356,7 @@ func load_world() -> Dictionary:
 	# other way round) and be silently reinterpreted.
 	var legacy_trees: bool = true
 	var root_tree_version: int = 0
-	if version != VERSION and data.has("tree_version"):
+	if version < VERSION and data.has("tree_version"):
 		return _load_fail("version %d save must not carry a tree marker" % version)
 	if data.has("tree_version"):
 		var tree_version_v: Variant = data.get("tree_version")
@@ -1102,7 +1372,7 @@ func load_world() -> Dictionary:
 	# A current tree marker inside an ecology-blind v4 root would let a chunk
 	# record without `ecology` reset the tree channels while the root still
 	# claims a forest. Refuse that combination instead of silently clearing it.
-	if version == VERSION and not legacy_trees and legacy_ecology:
+	if version >= VERSION and not legacy_trees and legacy_ecology:
 		return _load_fail("tree_version in a save without an ecology marker")
 
 	# Issue #82: the fauna marker follows the same three-state rule as the tree
@@ -1129,7 +1399,7 @@ func load_world() -> Dictionary:
 	var page_backed_manifest: Dictionary = {}
 	var staged_history_source: Object = PlantHistoryArchiveSourceScript.new(slot_dir())
 	if has_history_archive_version:
-		if version != VERSION or not _is_version_number(data.get("plant_history_archive_version")):
+		if version < VERSION or not _is_version_number(data.get("plant_history_archive_version")):
 			return _load_fail("plant history archive version marker is invalid")
 		var archive_version: int = int(data.get("plant_history_archive_version"))
 		var archive_result: Dictionary
@@ -1152,7 +1422,10 @@ func load_world() -> Dictionary:
 		else:
 			return _load_fail("plant history archive version mismatch")
 		if not bool(archive_result.get("ok", false)):
-			return _load_fail("plant history archive cannot be read: " + str(archive_result.get("error", "")))
+			var failure := _load_fail("plant history archive cannot be read: " + str(archive_result.get("error", "")))
+			if archive_result.get("category") == INCOMPLETE_BUNDLE:
+				failure.category = INCOMPLETE_BUNDLE
+			return failure
 		if page_backed_history:
 			if not staged_history_source.call("configure", slot_dir(), page_backed_manifest):
 				return _load_fail("plant history v3 page source could not be configured")
@@ -1235,12 +1508,12 @@ func load_world() -> Dictionary:
 				return _load_fail("modified_chunks[%d] is an ecology-only record in a pre-ecology save" % i)
 			if (item as Dictionary).has("tiles_b64"):
 				return _load_fail("modified_chunks[%d] is marked ecology-only but also carries terrain" % i)
-			if version == VERSION and ((item as Dictionary).has("item_stacks") or (item as Dictionary).has("ground_ore_ids_b64")):
+			if version >= VERSION and ((item as Dictionary).has("item_stacks") or (item as Dictionary).has("ground_ore_ids_b64")):
 				return _load_fail("modified_chunks[%d] ecology-only record carries ground items" % i)
 			var record_coord: Variant = ChunkDataScript.coord_from_record(item)
 			if record_coord == null:
 				return _load_fail("modified_chunks[%d] is an ecology-only record with an invalid coord" % i)
-			var rebuilt: Object = ChunkGeneratorScript.generate(record_coord)
+			var rebuilt: Object = _generate_target_chunk(record_coord, mods)
 			if not bool(rebuilt.call("deserialize_ecology", (item as Dictionary).get("ecology"),
 					legacy_trees, saved_world_time, root_tree_version, legacy_fauna,
 					record_coord)):
@@ -1251,9 +1524,9 @@ func load_world() -> Dictionary:
 				return _load_fail("duplicate chunk record: " + rebuilt_key)
 			decoded[rebuilt_key] = rebuilt
 			continue
-		if version == VERSION:
+		if version >= VERSION:
 			if not (item as Dictionary).has("item_stacks"):
-				return _load_fail("modified_chunks[%d] is a version 4 record without item stacks" % i)
+				return _load_fail("modified_chunks[%d] is a version %d record without item stacks" % [i, version])
 			if (item as Dictionary).has("ground_ore_ids_b64") or (item as Dictionary).has("ground_ore_counts_b64"):
 				return _load_fail("modified_chunks[%d] has two ground item authorities" % i)
 		var chunk: Object = ChunkDataScript.new()
@@ -1278,7 +1551,7 @@ func load_world() -> Dictionary:
 			# the saved terrain tiles and the saved `modified` flag are kept
 			# exactly as they were.
 			if not (item as Dictionary).has("surface_ore_ids_b64"):
-				var generated: Object = ChunkGeneratorScript.generate(chunk.coord)
+				var generated: Object = _generate_target_chunk(chunk.coord, mods)
 				chunk.surface_ore_ids = generated.surface_ore_ids
 				chunk.surface_ore_remaining = generated.surface_ore_remaining
 				# The generated ground channels are empty by construction, and
@@ -1308,7 +1581,7 @@ func load_world() -> Dictionary:
 	if legacy_ecology:
 		for key in decoded.keys():
 			var legacy_chunk: Object = decoded[key]
-			var generated: Object = ChunkGeneratorScript.generate(legacy_chunk.coord)
+			var generated: Object = _generate_target_chunk(legacy_chunk.coord, mods)
 			legacy_chunk.plant_type = generated.plant_type
 			legacy_chunk.plant_biomass = generated.plant_biomass
 			legacy_chunk.plant_flags = generated.plant_flags
@@ -1326,7 +1599,7 @@ func load_world() -> Dictionary:
 	if legacy_trees:
 		for key in decoded.keys():
 			var tree_chunk: Object = decoded[key]
-			var tree_generated: Object = ChunkGeneratorScript.generate(tree_chunk.coord)
+			var tree_generated: Object = _generate_target_chunk(tree_chunk.coord, mods)
 			TreeEcologyScript.adopt_baseline(tree_chunk, tree_generated)
 
 	# Pre-fauna save (Issue #82): the baseline population is a pure function of
@@ -1358,14 +1631,25 @@ func load_world() -> Dictionary:
 	# Validation finished: only now replace the session's in-memory state.
 	_plant_history_archive_source = staged_history_source
 	_modified = decoded
+	_official_mod_payload = mods.get("payload", {}) if _uses_mod_snapshot(version) else {}
+	_finite_payload = extent.get("payload", {})
+	_finite_policy = extent.get("bounds", null)
+	if _finite_policy != null:
+		data["finite_world_policy"] = _finite_policy
+	_bound_rules = mods.duplicate(true)
+	_format_bound = true
+	_disk_authorized = true
+	_last_load_error = ""
+	_actor_locations = ActorLocations.normalize(slot, data.get(ACTOR_LOCATION_FIELD))
 	var restored_chunks: int = decoded.size()
 
+	data["official_mod_rules"] = mods.duplicate(true)
 	data["exploration"] = exploration_payload
 	data["legacy_exploration"] = bool(exploration_check.get("legacy", false))
 	data["colony_state"] = colony_instance
 	data["work_settings"] = settings_instance
 	data["work_settings_absent"] = bool(settings_check.get("absent", false))
-	data["migrated_from_version"] = version if version != VERSION else 0
+	data["migrated_from_version"] = version if version < VERSION else 0
 	data["surface_resource_generator_version"] = SURFACE_RESOURCE_GENERATOR_VERSION
 	data["ecology_version"] = ECOLOGY_VERSION
 	data["ecology_generator_version"] = ECOLOGY_GENERATOR_VERSION
@@ -1559,16 +1843,20 @@ func _validate_work_settings(data: Dictionary, version: int) -> Dictionary:
 ## through ExplorationState so the file never mixes versions.
 func _normalize_exploration_for_save(exploration_data: Dictionary) -> Dictionary:
 	if exploration_data.is_empty():
-		return {"version": ExplorationScript.STATE_VERSION, "cells": []}
+		return ExplorationScript.new().serialize()
 	var probe: Object = ExplorationScript.new()
 	if not bool(probe.call("deserialize", exploration_data)):
 		return {}
 	return probe.call("serialize")
 
 func _serialize_modified() -> Array:
+	return _serialize_chunk_records(_modified)
+
+
+func _serialize_chunk_records(chunks: Dictionary) -> Array:
 	var result: Array = []
-	var keys: Array = _modified.keys()
+	var keys: Array = chunks.keys()
 	keys.sort()
 	for key in keys:
-		result.append(_modified[key].call("serialize_for_save"))
+		result.append(chunks[key].call("serialize_for_save"))
 	return result

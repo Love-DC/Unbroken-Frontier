@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "garden.field_grazer",
+  "version": 1,
+  "provider": "content",
+  "default_enabled": false,
+  "animals": [
+    {"key": "garden.field_grazer", "species_id": 2, "name": "Field grazer",
+     "template": "wild_herbivore", "appearance": "coat.teal"}
+  ]
+}

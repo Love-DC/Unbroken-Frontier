@@ -9,13 +9,23 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/godot-player-entry.yml"
+      - "tools/uf_vision_acceptance.py"
+      - "godot/tests/test_blueprint_*.gd"
+      - "godot/scripts/dev/test_architect_batch_bill.gd"
+      - "godot/scripts/dev/test_auto_construction_priority.gd"
+      - "godot/scripts/world/architect_mode.gd"
       - "godot/scripts/dev/entry_smoke.gd"
+      - "godot/scripts/dev/test_fresh_plank_and_cold.gd"
+      - "godot/scripts/dev/test_cross_chunk_wood_cold.gd"
+      - "godot/scripts/dev/test_marked_plank_input_report.gd"
+      - "godot/scripts/ui/test_inspection_actions.gd"
       - "godot/scripts/dev/colony_exploration.gd"
       - "godot/scenes/menus/main_menu/main_menu.tscn"
       - "godot/scenes/game/colony_world.tscn"
       - "godot/scripts/world/world_save.gd"
       - "godot/scripts/world/colony_state.gd"
       - "godot/scripts/ui/player_hud.gd"
+      - "godot/scripts/dev/test_work_mouse_priorities.gd"
   workflow_dispatch:
 
 permissions:
@@ -115,3 +125,123 @@ jobs:
           name: player-entry-persistence-${{ github.run_id }}
           path: artifacts/player-entry/**
           if-no-files-found: warn
+
+  exact-production-and-touch:
+    name: Exact head touch and natural woodworking
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      LIBGL_ALWAYS_SOFTWARE: "1"
+    steps:
+      - name: Check out the exact candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          submodules: recursive
+
+      - name: Install Godot 4.7.2 and Xvfb
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+          curl -fL --retry 3 \
+            "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" \
+            -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-engine"
+          sudo install "$RUNNER_TEMP/godot-engine/Godot_v4.7.2-stable_linux.x86_64" /usr/local/bin/godot
+
+      - name: Verify candidate and import project
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          echo "source=$(git rev-parse HEAD) tree=$(git rev-parse 'HEAD^{tree}')"
+          godot --headless --version | grep -E '^4\.7\.2\.stable\.'
+          godot --headless --editor --path godot --import --quit
+
+      - name: Touch and focused woodworking regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          profile="$(mktemp -d /tmp/uf-inspection-qa.XXXXXXXX)"
+          env HOME="$profile" XDG_DATA_HOME="$profile" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache" \
+            timeout 4m xvfb-run -a -s "-screen 0 1600x900x24" \
+            godot --path godot --fixed-fps 30 --resolution 900x600 --rendering-method gl_compatibility \
+              --script res://scripts/ui/test_inspection_actions.gd -- --uf-inspection-actions 900x600 \
+              | tee "$RUNNER_TEMP/inspection.log"
+          grep -E '^UF_INSPECTION_ACTIONS checks=[1-9][0-9]* failures=0$' "$RUNNER_TEMP/inspection.log"
+
+          profile="$(mktemp -d /tmp/uf-marked-plank.XXXXXXXX)"
+          env HOME="$profile" XDG_DATA_HOME="$profile" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache" \
+            timeout 4m godot --headless --path godot --fixed-fps 30 \
+              --script res://scripts/dev/test_marked_plank_input_report.gd -- --uf-marked-plank-source \
+              | tee "$RUNNER_TEMP/marked-plank.log"
+          grep -Fx 'UF1022_RESULT 75/75' "$RUNNER_TEMP/marked-plank.log"
+
+      - name: Natural workshop operation and cold Continue
+        shell: bash
+        run: |
+          set -euo pipefail
+          profile="$(mktemp -d /tmp/uf-fresh-plank.XXXXXXXX)"
+          export HOME="$profile" XDG_DATA_HOME="$profile" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache"
+          for phase in prepare verify; do
+            log="$RUNNER_TEMP/fresh-plank-$phase.log"
+            timeout 4m godot --headless --path godot --fixed-fps 60 \
+              --script res://scripts/dev/test_fresh_plank_and_cold.gd -- "--$phase" 2>&1 | tee "$log"
+            grep -E "^UF_FRESH_PLANK phase=$phase passed=([1-9][0-9]*) total=\\1 failed=0$" "$log"
+            if grep -E '^(SCRIPT ERROR:|ERROR:)' "$log"; then exit 1; fi
+          done
+
+      - name: Camera-away cross-chunk woodworking through cold Continue
+        shell: bash
+        run: |
+          set -euo pipefail
+          profile="$(mktemp -d /tmp/uf-fresh-plank.XXXXXXXX)"
+          export HOME="$profile" XDG_DATA_HOME="$profile" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache"
+          for phase in prepare verify; do
+            log="$RUNNER_TEMP/cross-chunk-wood-$phase.log"
+            timeout 4m godot --headless --path godot \
+              --script res://scripts/dev/test_cross_chunk_wood_cold.gd -- "--$phase-pending" 2>&1 | tee "$log"
+            grep -Fx "UF_FRESH_PLANK phase=$phase passed=14 total=14 failed=0" "$log"
+            if grep -E '^(SCRIPT ERROR:|ERROR:)' "$log"; then exit 1; fi
+          done
+
+      - name: Fog, workshop and owned-site management
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/uf_vision_acceptance.py --godot "$(command -v godot)" --expected-sha "$EXPECTED_SHA"
+
+      - name: Normal blueprint placement and construction regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_blueprint_window() {
+            local script="$1" profile_prefix="$2" marker="$3"
+            local profile log
+            profile="$(mktemp -d "/tmp/$profile_prefix.XXXXXXXX")"
+            log="$RUNNER_TEMP/$profile_prefix.log"
+            env HOME="$profile" XDG_DATA_HOME="$profile" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache" \
+              timeout 4m xvfb-run -a -s "-screen 0 1600x900x24" \
+              godot --audio-driver Dummy --path godot --fixed-fps 30 --resolution 900x600 --rendering-method gl_compatibility \
+              --script "res://scripts/dev/$script.gd" 2>&1 | tee "$log"
+            grep -Fx "$marker" "$log"
+            if grep -E '^(SCRIPT ERROR:|ERROR:)' "$log"; then exit 1; fi
+          }
+          run_blueprint_window test_architect_batch_bill uf-architect-batch-bill 'UF_ARCHITECT_BATCH_BILL passed=4 total=4'
+          run_blueprint_window test_auto_construction_priority uf-auto-construction-priority 'UF_AUTO_CONSTRUCTION_PRIORITY passed=5 total=5'
+
+      - name: Work roster assignment through the visible controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          profile="$(mktemp -d /tmp/uf-work-first-mouse.XXXXXXXX)"
+          export HOME="$profile" XDG_DATA_HOME="$profile" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache"
+          log="$RUNNER_TEMP/work-roster-assign.log"
+          timeout 4m xvfb-run -a -s "-screen 0 1600x900x24" \
+            godot --audio-driver Dummy --path godot --fixed-fps 30 --resolution 900x600 --rendering-method gl_compatibility \
+              --script res://scripts/dev/test_work_mouse_priorities.gd -- --uf-work-mouse-assign 2>&1 | tee "$log"
+          grep -Fx 'UF_WORK_MOUSE_ASSIGN passed=9 total=9' "$log"
+          if grep -E '^(SCRIPT ERROR:|ERROR:)' "$log"; then exit 1; fi

@@ -853,11 +853,13 @@ func _test_cross_chunk_history_determinism() -> void:
 func _test_cross_chunk_history_budget() -> void:
 	var expected_budget: int = StreamerScript.MAX_HISTORY_VIEW_SLICES_PER_TICK
 	var jump: float = 600.0
+	var first_debt := _next_round_robin_debt(float(_controller.call("simulation_time")) + jump)
 	var first: Dictionary = _controller.call("debug_advance_ecology", jump, false)
 	var first_stats: Dictionary = first.get("stats", {})
 	var samples: Array = []
 	var created: Array = []
 	var deferred: Array = []
+	var stressed_ticks: int = int(_high_history_debt_tick(first_debt, first_stats))
 	samples.append(int(first_stats.get("history_slices", -1)))
 	created.append(int(first_stats.get("history_view_created", -1)))
 	deferred.append(int(first_stats.get("history_budget_deferred", -1)))
@@ -865,9 +867,11 @@ func _test_cross_chunk_history_budget() -> void:
 	# touches two per tick. Run long enough that every active chunk has received
 	# a view, then compare the late window with the warm-up window.
 	for i in 33:
+		var debt := _next_round_robin_debt(float(_controller.call("simulation_time")) + PlantEcologyScript.SPREAD_INTERVAL)
 		var step: Dictionary = _controller.call(
 			"debug_advance_ecology", PlantEcologyScript.SPREAD_INTERVAL, false)
 		var stats: Dictionary = step.get("stats", {})
+		stressed_ticks += int(_high_history_debt_tick(debt, stats))
 		samples.append(int(stats.get("history_slices", -1)))
 		created.append(int(stats.get("history_view_created", -1)))
 		deferred.append(int(stats.get("history_budget_deferred", -1)))
@@ -877,8 +881,10 @@ func _test_cross_chunk_history_budget() -> void:
 	var early_max: int = 0
 	var late_max: int = 0
 	var deferred_total: int = 0
+	var samples_in_budget := true
 	for i in samples.size():
 		var value: int = int(samples[i])
+		samples_in_budget = samples_in_budget and value >= 0 and value <= expected_budget
 		max_slices = maxi(max_slices, value)
 		if i < split:
 			early_max = maxi(early_max, value)
@@ -891,17 +897,48 @@ func _test_cross_chunk_history_budget() -> void:
 	var report: Dictionary = _controller.call("ecology_report")
 	_check("cross_history_budget_bounded_in_real_streamer",
 		int(first_stats.get("history_budget", -1)) == expected_budget \
-			and int(first_stats.get("backlog", -1)) > 10 \
-			and max_slices <= expected_budget and max_slices > 0 \
+			and stressed_ticks > 0 and deferred_total > 0 \
+			and samples_in_budget and max_slices > 0 \
 			and late_max <= early_max,
-		"budget=%d backlog=%d slices=%s max=%d early=%d late=%d deferred=%d" % [
-			expected_budget, int(first_stats.get("backlog", -1)), str(samples),
+		"budget=%d initial_selected_debt=%s initial_spread_backlog=%d stressed_ticks=%d slices=%s max=%d early=%d late=%d deferred=%d" % [
+			expected_budget, str(first_debt), int(first_stats.get("backlog", -1)), stressed_ticks, str(samples),
 			max_slices, early_max, late_max, deferred_total])
 	_check("cross_history_views_reused_not_rebuilt",
 		int(report.get("history_views", 0)) > 0 and late_created == 0,
 		"views=%d created_total=%d late_rebuilds=%d" % [int(report.get("history_views", 0)),
 			int(report.get("history_view_created_total", 0)), late_created])
 
+
+## Fixture-only observation: mirror the next round-robin selection, not the
+## processing it will do. The caller samples and ticks without yielding.
+func _next_round_robin_debt(deadline: float) -> Array[int]:
+	var streamer: Object = _controller.get("_streamer")
+	var debt: Array[int] = []
+	if streamer == null:
+		return debt
+	var keys: Array = streamer.call("active_chunk_keys")
+	if keys.is_empty():
+		return debt
+	var cursor: int = int(streamer.get("_ecology_cursor"))
+	for i in keys.size():
+		var key := str(keys[(cursor + i) % keys.size()]).split(",")
+		var data: Object = streamer.call("get_active_chunk", Vector2i(int(key[0]), int(key[1])))
+		if data == null:
+			continue
+		var plant_cursor := maxf(float(data.get("plant_next_slice")), 0.0)
+		debt.append(floori(maxf(deadline - plant_cursor, 0.0) / PlantEcologyScript.SPREAD_INTERVAL))
+		if debt.size() == StreamerScript.ECOLOGY_CHUNKS_PER_TICK:
+			break
+	return debt
+
+
+func _high_history_debt_tick(debt: Array[int], stats: Dictionary) -> bool:
+	if debt.is_empty() or int(stats.get("history_budget_deferred", 0)) <= 0:
+		return false
+	for due in debt:
+		if due <= 10:
+			return false
+	return true
 
 ## Review 6158124615: `_ecology_baseline_cache` used to grow with every chunk the
 ## player had ever explored, because it had no limit and no eviction path. It is
@@ -1360,9 +1397,10 @@ func _test_fog_memory_file_roundtrip() -> void:
 	var payload_a: Dictionary = (_read_raw_slot(SLOT_FOG_A).get("exploration", {}) as Dictionary)
 	var code_a: int = _cell_plant_code(payload_a, tile)
 	var seen_a: Dictionary = ExplorationScript.decode_plant(code_a)
+	# Legacy-only plant observations intentionally keep the v4 payload.
 	_check("fog_file_a_written",
-		saved_a and int(payload_a.get("version", -1)) == ExplorationScript.STATE_VERSION
-		and code_a >= 0 and int(seen_a.get("species", 0)) == TypesScript.WILD
+		saved_a and int(payload_a.get("version", -1)) == ExplorationScript.V4_STATE_VERSION
+		and code_a == 17 and int(seen_a.get("species", 0)) == TypesScript.WILD
 		and bool(seen_a.get("mature", false)),
 		"saved=%s version=%d code=%d tile=%s" % [str(saved_a), int(payload_a.get("version", -1)), code_a, str(tile)])
 
@@ -1391,8 +1429,8 @@ func _test_fog_memory_file_roundtrip() -> void:
 	var seen_b: Dictionary = ExplorationScript.decode_plant(code_b)
 	_check("fog_file_b_written",
 		saved_b and bool(corrupt.get("ok", false))
-		and int(payload_b.get("version", -1)) == ExplorationScript.STATE_VERSION
-		and code_b >= 0 and bool(seen_b.get("corrupted", false)),
+		and int(payload_b.get("version", -1)) == ExplorationScript.V4_STATE_VERSION
+		and code_b == 32 and bool(seen_b.get("corrupted", false)),
 		"saved=%s version=%d code=%d tile=%s" % [str(saved_b), int(payload_b.get("version", -1)), code_b, str(tile)])
 	_check("fog_file_slots_have_different_memory", code_a >= 0 and code_b >= 0 and code_a != code_b,
 		"a=%d b=%d" % [code_a, code_b])

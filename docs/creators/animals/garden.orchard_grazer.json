@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "garden.orchard_grazer",
+  "version": 1,
+  "provider": "content",
+  "default_enabled": false,
+  "animals": [
+    {
+      "key": "garden.orchard_grazer",
+      "species_id": 3,
+      "name": "Orchard grazer",
+      "template": "wild_herbivore",
+      "appearance": "coat.teal",
+      "drop": {
+        "item": "game.orchard_harvest",
+        "name": "Orchard cut",
+        "count": 2,
+        "nutrition": 18
+      }
+    },
+    {
+      "key": "garden.ridge_grazer",
+      "species_id": 4,
+      "name": "Ridge grazer",
+      "template": "wild_herbivore",
+      "appearance": "coat.ochre",
+      "drop": {
+        "item": "game.ridge_harvest",
+        "name": "Ridge cut",
+        "count": 1
+      }
+    },
+    {
+      "key": "garden.field_observer",
+      "species_id": 5,
+      "name": "Field observer",
+      "template": "wild_herbivore",
+      "appearance": "coat.teal"
+    }
+  ]
+}

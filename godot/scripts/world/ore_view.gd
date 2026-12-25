@@ -16,6 +16,7 @@ extends TileMapLayer
 ## Ore and ground piles have independent identities, so a depleted cell keeps
 ## showing its pile after the vein disappears.
 
+const ChunkDataModel = preload("res://scripts/world/chunk_data.gd")
 const CoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const SurfaceOreScript = preload("res://scripts/world/surface_ore.gd")
 
@@ -43,7 +44,7 @@ const COLUMNS := KIND_COUNT * 2
 var _fog_state: Object = null
 var _active_data: Dictionary = {}
 ## world tile key -> atlas index currently painted (only non-empty entries).
-var _drawn: Dictionary = {}
+var _drawn: Dictionary[Vector2i, int] = {}
 var _set_ops: int = 0
 var _erased_ops: int = 0
 
@@ -156,11 +157,7 @@ func _desired_atlas(world_tile: Vector2i) -> int:
 	if state == 0: # UNEXPLORED: never draw
 		return -1
 	if state == 1: # EXPLORED: memory only
-		var mem: Dictionary = _fog_state.call("get_remembered_ore", world_tile)
-		return _atlas_for(
-			int(mem.get("ore_id", 0)), int(mem.get("ore_remaining", 0)),
-			int(mem.get("ground_id", 0)), int(mem.get("ground_count", 0)), true
-		)
+		return _remembered_atlas(world_tile)
 	# VISIBLE: live data only. A not-yet-active chunk draws nothing rather than
 	# presenting a remembered value as the current truth.
 	var chunk: Vector2i = CoordsScript.world_to_chunk(world_tile)
@@ -168,27 +165,32 @@ func _desired_atlas(world_tile: Vector2i) -> int:
 	if data_v == null:
 		return -1
 	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
-	return _atlas_for(
-		int((data_v as Object).call("get_surface_ore_id", local)),
-		int((data_v as Object).call("get_surface_ore_remaining", local)),
-		int((data_v as Object).call("get_ground_ore_id", local)),
-		int((data_v as Object).call("get_ground_ore_count", local)), false
-	)
+	var data: Object = data_v as Object
+	var ore_id: int = int(data.call("get_surface_ore_id", local))
+	var ground_id: int = int(data.call("get_ground_ore_id", local))
+	# An absent resource ID cannot affect the atlas regardless of its count.
+	var remaining: int = int(data.call("get_surface_ore_remaining", local)) if ore_id != SurfaceOreScript.ORE_NONE else 0
+	var ground_count: int = int(data.call("get_ground_ore_count", local)) if ground_id != SurfaceOreScript.ORE_NONE else 0
+	return _atlas_for(ore_id, remaining, ground_id, ground_count, false)
+
+
+func _remembered_atlas(world_tile: Vector2i) -> int:
+	var mem: Dictionary = _fog_state.call("get_remembered_ore", world_tile)
+	return _atlas_for(int(mem.get("ore_id", 0)), int(mem.get("ore_remaining", 0)),
+		int(mem.get("ground_id", 0)), int(mem.get("ground_count", 0)), true)
 
 
 func _paint(world_tile: Vector2i, atlas: int) -> void:
-	# Same "x,y" formatting as chunk keys; used here as a per-tile key.
-	var k: String = CoordsScript.chunk_key(world_tile)
+	# Use the TileMap cell itself as the key; hidden cells are the hot path.
 	if atlas < 0:
-		if _drawn.has(k):
+		if _drawn.erase(world_tile):
 			erase_cell(world_tile)
-			_drawn.erase(k)
 			_erased_ops += 1
 		return
-	if int(_drawn.get(k, -1)) == atlas:
+	if int(_drawn.get(world_tile, -1)) == atlas:
 		return
 	set_cell(world_tile, 0, Vector2i(atlas % COLUMNS, atlas / COLUMNS), 0)
-	_drawn[k] = atlas
+	_drawn[world_tile] = atlas
 	_set_ops += 1
 
 
@@ -197,6 +199,38 @@ func apply_chunk(data: Object) -> int:
 	var size: int = CoordsScript.CHUNK_SIZE
 	_active_data[str(data.key)] = data
 	var before: int = _set_ops + _erased_ops
+	if _fog_state == null or (_fog_state.has_method("can_skip_unobserved_chunk") \
+			and bool(_fog_state.call("can_skip_unobserved_chunk", data.coord))):
+		# No ore or piles are visible or remembered here. Preserve the actual
+		# old-paint erase on a reapply (e.g. exploration replaced on load).
+		if not _drawn.is_empty():
+			for y in size:
+				for x in size:
+					_paint(origin + Vector2i(x, y), -1)
+		return (_set_ops + _erased_ops) - before
+	if data is ChunkDataModel:
+		var veins: PackedByteArray = data.surface_ore_ids
+		var remaining: PackedByteArray = data.surface_ore_remaining
+		# Exactly the same compatibility projection as the public ore
+		# getters; authoritative ground stacks still own inventory.
+		var piles: PackedByteArray = data.ground_ore_ids
+		var counts: PackedByteArray = data.ground_ore_counts
+		var cells := size * size
+		if veins.size() == cells and remaining.size() == cells and piles.size() == cells and counts.size() == cells:
+			for y in size:
+				for x in size:
+					var world_tile := origin + Vector2i(x, y)
+					var state: int = int(_fog_state.call("get_state", world_tile))
+					var atlas := -1
+					if state == 1:
+						atlas = _remembered_atlas(world_tile)
+					elif state != 0:
+						var i: int = y * size + x
+						if veins[i] != SurfaceOreScript.ORE_NONE or piles[i] != SurfaceOreScript.ORE_NONE:
+							atlas = _atlas_for(veins[i], remaining[i], piles[i], counts[i], false)
+					_paint(world_tile, atlas)
+			return (_set_ops + _erased_ops) - before
+	# Preserve the accessor path for lightweight custom preview/probe data.
 	for ly in size:
 		for lx in size:
 			var world_tile := Vector2i(origin.x + lx, origin.y + ly)
@@ -227,6 +261,14 @@ func erase_chunk(data: Object) -> int:
 		for lx in size:
 			_paint(Vector2i(origin.x + lx, origin.y + ly), -1)
 	return (_set_ops + _erased_ops) - before
+
+
+## Drop remembered piles as well as live ore before a different slot paints.
+func reset_view() -> void:
+	_erased_ops += _drawn.size()
+	clear()
+	_drawn.clear()
+	_active_data.clear()
 
 
 ## Read-only inspection used by regression tests: what is actually painted.

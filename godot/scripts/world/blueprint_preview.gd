@@ -107,7 +107,11 @@ func _draw() -> void:
 	drawn_type_id = type_id
 
 	if bool(view.get("dragging", false)):
-		var allowed: Array = view.get("allowed_cells", [])
+		# A 12×12 placement sweep used to linearly scan the allowed list for
+		# each tile. Index it once without changing preview order or legality.
+		var allowed: Dictionary = {}
+		for tile in view.get("allowed_cells", []):
+			allowed[tile] = true
 		for cell in cells:
 			var tile: Vector2i = cell
 			var color: Color = VALID_COLOR if allowed.has(tile) else INVALID_COLOR

@@ -51,7 +51,13 @@ function Invoke-ColonyCheck([string]$Name, [string]$Profile, [string[]]$Flags, [
     $passed = !$timeout -and $proc.ExitCode -eq 0 -and !$fatal.Count
     # The driver skips window assertions in headless mode. A green suite
     # result alone does not prove the requested viewport was exercised.
-    if ($isWindowHud -and !$log.Contains('[PASS] gui_viewport_matches_requested_size ')) { $passed = $false }
+    if ($isWindowHud) {
+        $dimensions = $Name.Substring('hud_window_'.Length).Split('x')
+        $viewport = "($($dimensions[0]), $($dimensions[1]))"
+        $prefix = "[PASS] gui_viewport_matches_requested_size actual=$viewport requested=$viewport "
+        $witnesses = @($log -split '\r?\n' | Where-Object { $_.StartsWith($prefix, [StringComparison]::Ordinal) })
+        if ($witnesses.Count -ne 1) { $passed = $false }
+    }
     $total = 0
     if ($Tag) {
         $marker = if ($Tag -eq 'HUD_FULL') { 'MVP03_HUD_RESULT' } else { $Tag }

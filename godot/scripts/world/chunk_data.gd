@@ -29,7 +29,16 @@ var surface_ore_remaining: PackedByteArray = PackedByteArray()
 ## SDD-02 Phase 1: the ONLY authoritative ground inventory. A cell may hold
 ## several item types and several stacks of the same type (above the 255 cap).
 ## All production/consumption goes through add_ground_items()/remove_ground_items().
-var item_stacks: Array[Dictionary] = []
+var item_stacks: Array[Dictionary] = []:
+	set(value):
+		item_stacks = value
+		# Canonicalization (add, drain, rollback) and load replace the array.
+		_ground_by_item.clear()
+		_indexed_stack_count = -1
+
+# Derived offsets only. Counts and stack identities always come from item_stacks.
+var _ground_by_item: Dictionary = {}
+var _indexed_stack_count := -1
 ## Persisted per-chunk allocator state for `s:` runtime stack IDs. It is a pure
 ## counter (never a Node id or load order), so a restart cannot hand out an ID
 ## that was used before. Migration IDs live in the separate `m:` namespace.
@@ -292,6 +301,22 @@ func _refresh_legacy_view() -> void:
 			continue
 		ground_ore_ids[idx] = ore_id
 		ground_ore_counts[idx] = int(stack.get("count", 0))
+
+
+## Lazy per resident chunk. Keep canonical order, including overflow stacks.
+## A caller may read the offsets only until the next inventory mutation.
+func ground_stack_indices(item: String) -> Array:
+	if _indexed_stack_count != item_stacks.size():
+		_ground_by_item.clear()
+		for i in item_stacks.size():
+			var id := str(item_stacks[i].get("item_type_id", ""))
+			if not _ground_by_item.has(id):
+				_ground_by_item[id] = []
+			_ground_by_item[id].append(i)
+		for offsets: Array in _ground_by_item.values():
+			offsets.make_read_only()
+		_indexed_stack_count = item_stacks.size()
+	return _ground_by_item.get(item, [])
 
 
 ## Defensive copy: callers cannot mutate the authoritative records.
@@ -1444,7 +1469,7 @@ func deserialize_ecology(record: Variant, legacy_trees: Variant = null,
 		var cell_flags: int = int(flags_v)
 		if idx < 0 or idx >= CELL_COUNT or seen_plants.has(idx):
 			return false
-		if species < PlantTypesScript.WILD or species > PlantTypesScript.MAX_SPECIES:
+		if not PlantTypesScript.is_valid(species):
 			return false
 		if cell_flags < 0 or cell_flags > 255:
 			return false
