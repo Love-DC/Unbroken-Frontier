@@ -9756,8 +9756,10 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 			if int(colony.call("storage_total", building_id)) > 0:
 				notes.append(PlayerTextScript.feedback("Empty this storage before demolishing it"))
 			else:
-				actions.append({"id": "demolish", "label": demolition_label,
-					"building_id": building_id})
+				var demolition := {"id": "demolish", "label": demolition_label, "building_id": building_id}
+				if str(target.get("state", "")) == "blueprint":
+					demolition["refund_offer"] = _blueprint_refund(building_id)
+				actions.append(demolition)
 			# A furniture hit keeps its anchor in target.tile. The floor action
 			# deliberately uses the actual pointer coordinate, not that anchor.
 			if kind == "building" and target.get("world_pos") is Vector2:
@@ -11328,7 +11330,9 @@ func execute_context_action(action_id: String) -> Dictionary:
 				error = str(result.get("error", ""))
 		"demolish":
 			var building_id: String = str(chosen.get("building_id", ""))
-			if bool(_context_target.get("managed_blueprint", false)):
+			if bool(_context_target.get("managed_blueprint", false)) or (colony != null \
+					and str(_context_target.get("state", "")) == "blueprint" \
+					and not _building_visible(colony.get_building(building_id))):
 				var dispatch := _blueprint_auto_dispatch_offer(_context_target)
 				if dispatch.get("site", "") == building_id and not building_id.is_empty() \
 						and _blueprint_refund(building_id) == _context_target.get("cancel_refund_offer", null):
