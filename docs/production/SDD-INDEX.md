@@ -9,6 +9,8 @@
 
 - [建筑与施工系统 v0.1](../game-design/building-and-construction.md)：SDD-03 联读，依赖居民、物流及迷雾规则。
 
+- [农业、畜牧与自然资源 v0.1](../game-design/agriculture-husbandry-and-natural-resources.md)：SDD-00/01/02/04/05 联读。
+
 以上均为已批准设计，不等于实施完成。实时执行以 [#103](https://github.com/Love-DC/Unbroken-Frontier/issues/103) 及关联 Issue/PR、最新 main 和精确 CI 为准。下方 12-13 实施矩阵仅为历史快照，不作当前完成度依据。新设计按[长期调度规范](uf-development-flow.md)归档排队，不抢占在途工作。
 
 
