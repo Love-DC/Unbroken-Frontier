@@ -1,5 +1,7 @@
 # System Design Documents（SDD）索引
 
+**已批准产品规则：** [居民自主行为与工作调度 v0.1](../game-design/resident-behavior-and-work.md)；与 SDD-01 / SDD-07 联读，不代表相关能力已实现。
+
 **版本：v0.14**  
 **状态：建立中；整体产品基线 v1.0 已批准；本索引按 2026-12-13 的 main `d6147292f062e64ee728dcc53a05799819e3bd6c` 实现刷新。各系统仍以明确切片和验收证据为准。  
 **上位设计：** [整体游戏设计基线](../game-design/overall-game-design.md)  
