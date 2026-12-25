@@ -250,7 +250,7 @@ func _produce(world: Node) -> void:
 			return
 		if not world.call("is_simulation_paused"):
 			await _click(pause.get_center())
-		if not _check(_closed_with_planks(colony, workshop, storage, batch_size), "%d plank(s) and finite batch closed" % batch_size):
+		if not _check(_closed_with_one_plank(colony, workshop, storage, batch_size), "%d plank(s) and finite batch closed" % batch_size):
 			return
 	var storehouse := ""
 	if build_storehouse:
@@ -346,7 +346,7 @@ func _verify(world: Node, witness: Dictionary) -> void:
 		_check(_completed_storehouse(world, colony, str(witness.get("storehouse_id", "")), storage, workshop),
 			"same completed large storehouse ID and four-plank bill, with no duplicated stock or cargo")
 	else:
-		_check(_closed_with_planks(colony, workshop, storage), "same stored plank and completed finite order")
+		_check(_closed_with_one_plank(colony, workshop, storage), "same stored plank and completed finite order")
 	_check(int(colony.call("storage_total", storage, LOG)) == int(witness.get("logs", -1)),
 		"same warehouse raw-log stock")
 	_check(FileAccess.file_exists(save_path) and FileAccess.get_sha256(save_path) == str(witness.get("save_sha", "")),
@@ -371,16 +371,16 @@ func _verify_pending(world: Node, witness: Dictionary) -> void:
 	_check(FileAccess.file_exists(save_path) and FileAccess.get_sha256(save_path) == str(witness.get("save_sha", "")),
 		"fresh Continue left original save bytes intact")
 	world.call("set_simulation_paused", false)
-	if not _check(await _wait(func(): return _closed_with_planks(colony, workshop, storage), 150),
+	if not _check(await _wait(func(): return _closed_with_one_plank(colony, workshop, storage), 150),
 			"resumed production creates one plank and closes the original order"):
 		return
 	var deadline := Time.get_ticks_msec() + 8000
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
-	_check(_closed_with_planks(colony, workshop, storage), "later dispatch did not duplicate the batch")
+	_check(_closed_with_one_plank(colony, workshop, storage), "later dispatch did not duplicate the batch")
 
 
-func _closed_with_planks(colony: Object, workshop: String, storage: String, count := 1) -> bool:
+func _closed_with_one_plank(colony: Object, workshop: String, storage: String, count := 1) -> bool:
 	return int(colony.call("storage_total", storage, PLANK)) == count \
 		and int(colony.call("storage_total_all", PLANK)) == count \
 		and not bool(colony.call("production_enabled", workshop)) \
