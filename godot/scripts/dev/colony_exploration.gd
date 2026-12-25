@@ -17298,6 +17298,16 @@ func _carried_count(colonist_id: String) -> int:
 ## the bill, then the clock. Progress is written by advance_construction() only;
 ## this function never touches it directly, so an interruption can only ever
 ## leave the site with the time it already earned.
+func _recheck_blueprint_at_arrival(colonist: Node, building_id: String) -> bool:
+	if bool(colony.call("recheck_blueprint_site", building_id)):
+		return true
+	colony.call("set_blueprint_auto_dispatch_paused", building_id, true)
+	var reason := tr("Construction paused: the site is no longer suitable.")
+	show_toast(reason)
+	_fail_work_target(colonist, reason, false)
+	return false
+
+
 func _apply_construction_cycle(colonist: Node, tile: Vector2i) -> void:
 	if colony == null:
 		_fail_work_target(colonist, "colony state unavailable")
@@ -17326,6 +17336,8 @@ func _apply_construction_cycle(colonist: Node, tile: Vector2i) -> void:
 		# Materials were removed from under the builder (a demolition elsewhere,
 		# a hand-edited save). Stop instead of finishing out of thin air.
 		_fail_work_target(colonist, "build site is missing materials")
+		return
+	if not _recheck_blueprint_at_arrival(colonist, site):
 		return
 	var seconds: float = float(colonist.get("work_period"))
 	var result: Dictionary = colony.call("advance_construction", site, seconds)
@@ -17438,6 +17450,8 @@ func _apply_haul_cycle(colonist: Node, tile: Vector2i) -> void:
 	var take: int = mini(carried, int(missing[item]))
 	if take <= 0:
 		_fail_work_target(colonist, "nothing the site still needs")
+		return
+	if not _recheck_blueprint_at_arrival(colonist, building_id):
 		return
 	var removed: Dictionary = colony.call("remove_cargo", colonist_id, take)
 	if not bool(removed.get("ok", false)):

@@ -724,13 +724,21 @@ func preview_buildable_floor_tiles(tiles: Array) -> Array:
 	return accepted
 
 
+func recheck_blueprint_site(building_id: String) -> bool:
+	if building_state(building_id) != STATE_BLUEPRINT:
+		return false
+	var record: Dictionary = _buildings[building_id]
+	return bool(_can_place_with_entries(str(record.type), Vector2i(record.x, record.y),
+		null, null, building_id).get("ok", false))
+
+
 func _can_place_with_entries(type_id: String, origin: Vector2i, external_entries: Variant,
-		roof_preview_memo: Variant = null) -> Dictionary:
+		roof_preview_memo: Variant = null, own_blueprint: String = "") -> Dictionary:
 	if BuildingTypesScript.is_reserved(type_id):
 		return {"ok": false, "error": tr("building type '%s' is reserved for a later MVP-02C stage") % type_id}
 	if not BuildingTypesScript.is_placeable(type_id):
 		return {"ok": false, "error": tr("unknown building type '%s'") % type_id}
-	if _buildings.size() >= MAX_BUILDINGS:
+	if own_blueprint.is_empty() and _buildings.size() >= MAX_BUILDINGS:
 		return {"ok": false, "error": tr("building limit reached (%d)") % MAX_BUILDINGS}
 	var required_tech: String = BuildingTypesScript.required_tech(type_id)
 	if required_tech != "" and not is_unlocked(required_tech):
@@ -747,7 +755,7 @@ func _can_place_with_entries(type_id: String, origin: Vector2i, external_entries
 		if not _is_coord(tile.x) or not _is_coord(tile.y):
 			return {"ok": false, "error": tr("footprint leaves the int32 coordinate range")}
 		if BuildingTypesScript.is_roof(type_id):
-			if _roofs.has(tile):
+			if _roofs.has(tile) and str(_roofs[tile]) != own_blueprint:
 				return {"ok": false, "error": tr("Tile already has a roof")}
 			var enclosed: bool
 			if roof_preview_memo is Dictionary:
@@ -763,10 +771,10 @@ func _can_place_with_entries(type_id: String, origin: Vector2i, external_entries
 			continue
 		var occupied_by: String = str(_occupied.get(tile, ""))
 		var floor_id: String = str(_floors.get(tile, ""))
-		if floor_id != "" and (type_id == BuildingTypesScript.TYPE_WOOD_FLOOR \
+		if floor_id != "" and floor_id != own_blueprint and (type_id == BuildingTypesScript.TYPE_WOOD_FLOOR \
 				or (not is_complete(floor_id) and not floor_can_share_furniture_type(type_id))):
 			return {"ok": false, "error": tr("Tile already has a floor or unfinished floor")}
-		if occupied_by != "" and not (type_id == BuildingTypesScript.TYPE_WOOD_FLOOR \
+		if occupied_by != "" and occupied_by != own_blueprint and not (type_id == BuildingTypesScript.TYPE_WOOD_FLOOR \
 				and floor_can_share_furniture_type(str(get_building(occupied_by).get("type", "")))):
 			return {"ok": false, "error": tr("footprint overlaps building '%s' at (%d,%d)") % [occupied_by, tile.x, tile.y]}
 	# Blocking construction must not cover the outside tile another building
@@ -782,6 +790,8 @@ func _can_place_with_entries(type_id: String, origin: Vector2i, external_entries
 		else:
 			for value in _buildings.values():
 				var previous: Dictionary = value
+				if str(previous.get("id", "")) == own_blueprint:
+					continue
 				var previous_type := str(previous.get("type", ""))
 				var previous_origin := Vector2i(int(previous.get("x", 0)), int(previous.get("y", 0)))
 				var previous_entry: Vector2i = BuildingTypesScript.interact_tile(previous_type, previous_origin)
