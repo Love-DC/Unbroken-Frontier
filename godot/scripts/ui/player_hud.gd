@@ -1504,6 +1504,17 @@ func _input(event: InputEvent) -> void:
 		_skip_guide_step()
 		get_viewport().set_input_as_handled()
 		return
+	# The Architect already confirms its menu in _unhandled_input.
+	# Leave these keys unhandled instead of dismissing the open guide.
+	if _guide_open and kb.keycode in [KEY_ENTER, KEY_KP_ENTER] \
+			and _controller != null and _controller.has_method("architect_status") \
+			and str((_controller.call("architect_status") as Dictionary).get("state", "")) == "menu":
+		# A rapid Enter can arrive before the guide panel has hidden its focused
+		# Start button; don't let the GUI's ui_accept fire that button too.
+		var focus := get_viewport().gui_get_focus_owner()
+		if focus != null and _guide_panel.is_ancestor_of(focus):
+			focus.release_focus()
+		return
 	if _guide_open and (kb.keycode == KEY_ENTER or kb.keycode == KEY_KP_ENTER
 			or kb.keycode == KEY_ESCAPE):
 		dismiss_guide()
