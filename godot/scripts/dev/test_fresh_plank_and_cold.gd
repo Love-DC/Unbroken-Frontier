@@ -1,0 +1,317 @@
+extends SceneTree
+
+## Two-process fresh player entry with natural timber, construction, production, and hauling.
+## Synthetic viewport input and normal player commands; never seeds world or inventory.
+## Use a fresh canonical /tmp/uf-fresh-plank.XXXXXX XDG_DATA_HOME for both processes.
+const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
+const ArchitectInput := preload("res://scripts/dev/architect_input.gd")
+const Memory := preload("res://scripts/world/exploration_state.gd")
+const Menu := "res://scenes/menus/main_menu/main_menu.tscn"
+const WorldSave := preload("res://scripts/world/world_save.gd")
+const BuildingTypes := preload("res://scripts/world/building_types.gd")
+const STORE := "wood_storage"
+const WORKSHOP := "wood_workshop"
+const LOG := "wood.log"
+const PLANK := "wood.plank"
+const WITNESS := "user://fresh-plank-witness.json"
+var checks := 0
+var failures := 0
+var reading := false
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var args := OS.get_cmdline_user_args()
+	reading = args == PackedStringArray(["--verify"])
+	if (not reading and args != PackedStringArray(["--prepare"])) \
+			or Guard.exact_home("uf-fresh-plank.") == "" \
+			or (reading != FileAccess.file_exists(WITNESS)) \
+			or (not reading and DirAccess.dir_exists_absolute("user://saves")):
+		printerr("UF_FRESH_PLANK_REFUSED")
+		quit(2)
+		return
+	root.size = Vector2i(1280, 720)
+	if not _check(change_scene_to_file(Menu) == OK, "formal menu"):
+		_finish()
+		return
+	for _i in 18:
+		await process_frame
+	var witness: Dictionary = {}
+	if reading:
+		var decoded: Variant = JSON.parse_string(FileAccess.get_file_as_string(WITNESS))
+		if not _check(decoded is Dictionary and str(decoded.get("slot", "")) == "colony_1" \
+				and int(decoded.get("pid", 0)) > 0 and int(decoded.get("pid")) != OS.get_process_id(),
+				"separately launched reader and same isolated slot"):
+			_finish()
+			return
+		witness = decoded
+	if not await _click_new_colony_button("ColoniesButton") \
+			or not await _click_new_colony_button("Load_" + str(witness.slot) if reading else "CreateColony"):
+		_finish()
+		return
+	if not _check(await _wait(func() -> bool:
+		return current_scene != null and current_scene.name == "ColonyWorld" \
+			and current_scene.call("colony_object") != null and current_scene.call("colonist_ids").size() == 2, 50),
+			"playable colony with two founders"):
+		_finish()
+		return
+	var world := current_scene
+	if not _check(not bool(world.call("load_failed")) and str(world.call("session_slot")) == "colony_1",
+			"normal session success"):
+		_finish()
+		return
+	if reading:
+		_verify(world, witness)
+	else:
+		await _produce(world)
+	_finish()
+
+
+func _produce(world: Node) -> void:
+	var colony: Object = world.call("colony_object")
+	var hud := world.get_node("HUD")
+	var scout := world.get_node("Colonists").get_child(0)
+	if not _check(world.call("building_ids").is_empty()
+			and int(colony.call("storage_total_all", PLANK)) == 0, "no prebuilt facilities or planks"):
+		return
+	if hud.call("guide_visible"):
+		hud.call("dismiss_guide")
+	for _i in 4:
+		await process_frame
+	var speed: Rect2 = hud.call("time_control_button_rect", "3x")
+	if not _check(speed.has_area(), "player 3x control exists"):
+		return
+	await _click(speed.get_center())
+	if not _check(is_equal_approx(float(world.call("player_simulation_speed")), 3.0), "player chooses 3x"):
+		return
+
+	for id in world.call("colonist_ids"):
+		for job in ["construction", "hauling", "production", "foraging", "chopping", "mining"]:
+			world.call("set_work_priority", id, job, 3 if job == "chopping" else (0 if job == "mining" else 1))
+	var timber := _visible_timber(world)
+	if int(timber.trees) < 3 and int(timber.logs) < 14:
+		world.call("select_colonist", 0)
+		for target in [Vector2i(-3, 3), Vector2i(-6, 7), Vector2i(-7, 10)]:
+			if not _check(bool(world.call("command_selected_move", Memory.tile_center_world(target))), "ordinary scout order"):
+				return
+			if not _check(await _wait(func(): return scout.call("world_tile") == target, 40), "scout travels normally"):
+				return
+	var sites := {}
+	for type_id in [STORE, WORKSHOP]:
+		await _key(KEY_B)
+		var index := await ArchitectInput.find_row(world, type_id, _key)
+		if not _check(index >= 0, "architect offers " + type_id):
+			return
+		await ArchitectInput.choose(world, index, _key)
+		var origin := _pick_origin(colony, type_id, scout.call("world_tile"))
+		if not _check(origin != Vector2i(32767, 32767), "naturally legal visible site " + type_id):
+			return
+		await _center(world, origin)
+		await _click(_point(origin))
+		var status: Dictionary = world.call("architect_status")
+		var id := str(status.get("last_placed_id", ""))
+		if not _check(not id.is_empty() and world.call("building_record", id).get("type") == type_id
+				and world.call("building_state_of", id) == "blueprint", "mouse actually placed " + type_id):
+			return
+		sites[type_id] = id
+		await _key(KEY_B)
+	for type_id in [STORE, WORKSHOP]:
+		var id: String = sites[type_id]
+		if not _check(await _wait(func(): return world.call("is_building_complete", id), 140),
+				"autonomous natural timber builds " + type_id):
+			return
+
+	var storage: String = sites[STORE]
+	var workshop: String = sites[WORKSHOP]
+	if not _check(await _wait(func(): return int(colony.call("storage_total", storage, LOG)) > 0, 100),
+			"autonomous hauling stocks the real new warehouse"):
+		return
+	var door: Vector2i = colony.call("building_interact_tile", workshop)
+	var origin: Vector2i = colony.call("building_origin", workshop)
+	world.call("select_colonist", 0)
+	if not _check(bool(world.call("command_selected_move", Memory.tile_center_world(door))), "ordinary move to workshop"):
+		return
+	if not _check(await _wait(func(): return scout.call("world_tile") == door, 40), "workshop reached normally"):
+		return
+	var pause: Rect2 = hud.call("time_control_button_rect", "pause")
+	if not _check(pause.has_area(), "player pause control exists"):
+		return
+	if not world.call("is_simulation_paused"):
+		await _click(pause.get_center())
+	var order_row := -1
+	for camera_shift: Vector2 in [Vector2.ZERO, Vector2(-112, 64), Vector2(112, 64), Vector2(0, -96)]:
+		world.call("debug_move_camera", Memory.tile_center_world(origin) + camera_shift)
+		for _i in 4:
+			await process_frame
+		for cell: Vector2i in BuildingTypes.footprint_cells(WORKSHOP, origin):
+			var point := _point(cell)
+			var hit: Dictionary = world.call("world_hit_at_screen", point)
+			if not root.get_visible_rect().has_point(point) or hit.get("kind") != "building" or hit.get("id") != workshop:
+				continue
+			await _click(point, MOUSE_BUTTON_RIGHT)
+			var actions: Array = hud.call("context_menu_actions")
+			for i in actions.size():
+				if actions[i].get("id") == "production_1":
+					order_row = i
+					break
+			if order_row >= 0:
+				break
+			if hud.call("context_menu_open"):
+				await _key(KEY_ESCAPE)
+		if order_row >= 0:
+			break
+	if not _check(order_row >= 0, "real workshop menu offers one plank"):
+		return
+	var row: Rect2 = hud.call("context_menu_row_rect", order_row)
+	if not _check(row.has_area(), "finite batch row is visible"):
+		return
+	await _click(row.get_center())
+	if not _check(bool(colony.call("production_enabled", workshop)) \
+			and int(colony.call("production_remaining", workshop)) == 1, "actual finite one-plank order"):
+		return
+	if world.call("is_simulation_paused"):
+		await _click(pause.get_center())
+	if not _check(not bool(world.call("is_simulation_paused")), "simulation resumed through HUD"):
+		return
+	if not _check(await _wait(func(): return int(colony.call("storage_total", storage, PLANK)) == 1, 150),
+			"workers actually produce and haul a plank into the warehouse"):
+		return
+	if not world.call("is_simulation_paused"):
+		await _click(pause.get_center())
+	if not _check(_closed_with_one_plank(colony, workshop, storage), "one plank and finite batch closed"):
+		return
+	var save_path := WorldSave.new("colony_1").save_path()
+	var prior := FileAccess.get_sha256(save_path) if FileAccess.file_exists(save_path) else ""
+	await _key(KEY_F5)
+	if not _check(await _wait(func(): return FileAccess.file_exists(save_path) \
+			and not FileAccess.get_sha256(save_path).is_empty() and FileAccess.get_sha256(save_path) != prior, 20),
+			"normal player save writes the current slot"):
+		return
+	var file := FileAccess.open(WITNESS, FileAccess.WRITE)
+	if _check(file != null, "write independent test witness"):
+		file.store_string(JSON.stringify({"pid": OS.get_process_id(), "slot": "colony_1",
+			"workshop": workshop, "storage": storage, "save_sha": FileAccess.get_sha256(save_path),
+			"logs": int(colony.call("storage_total", storage, LOG))}))
+		file.close()
+
+
+func _verify(world: Node, witness: Dictionary) -> void:
+	var colony: Object = world.call("colony_object")
+	var save_path := WorldSave.new("colony_1").save_path()
+	var workshop := str(witness.get("workshop", ""))
+	var storage := str(witness.get("storage", ""))
+	_check(not workshop.is_empty() and not storage.is_empty() \
+		and world.call("building_record", workshop).get("type") == WORKSHOP \
+		and world.call("building_record", storage).get("type") == STORE
+		and world.call("is_building_complete", workshop) and world.call("is_building_complete", storage),
+		"same finished buildings by identity")
+	_check(_closed_with_one_plank(colony, workshop, storage), "same stored plank and completed finite order")
+	_check(int(colony.call("storage_total", storage, LOG)) == int(witness.get("logs", -1)),
+		"same warehouse raw-log stock")
+	_check(FileAccess.file_exists(save_path) and FileAccess.get_sha256(save_path) == str(witness.get("save_sha", "")),
+		"fresh Continue left original save bytes intact")
+
+
+func _closed_with_one_plank(colony: Object, workshop: String, storage: String) -> bool:
+	return int(colony.call("storage_total", storage, PLANK)) == 1 \
+		and int(colony.call("storage_total_all", PLANK)) == 1 \
+		and not bool(colony.call("production_enabled", workshop)) \
+		and int(colony.call("production_remaining", workshop)) == 0
+
+
+func _click_new_colony_button(name: String) -> bool:
+	var button := current_scene.find_child(name, true, false) as BaseButton
+	if not _check(button != null and button.is_visible_in_tree(), "formal menu button " + name):
+		return false
+	await _click(button.get_global_rect().get_center())
+	return true
+
+func _pick_origin(colony: Object, type_id: String, center: Vector2i) -> Vector2i:
+	for radius in range(2, 11):
+		for y in range(-radius, radius + 1):
+			for x in range(-radius, radius + 1):
+				if maxi(absi(x), absi(y)) != radius:
+					continue
+				var tile := center + Vector2i(x, y)
+				if bool(colony.call("can_place", type_id, tile).get("ok", false)):
+					return tile
+	return Vector2i(32767, 32767)
+
+func _visible_timber(world: Node) -> Dictionary:
+	var fog: Object = world.get("fog")
+	var trees := 0
+	var logs := 0
+	for key in fog.state.visible_keys():
+		var tile := Memory.tile_from_key(key)
+		var tree: Dictionary = world.call("tree_info", tile)
+		if tree.get("mature", false) and not tree.get("corrupted", true):
+			trees += 1
+		logs += maxi(0, int(world.call("ground_item_count", tile, "wood.log")))
+	return {"trees": trees, "logs": logs}
+
+func _point(tile: Vector2i) -> Vector2:
+	return root.get_canvas_transform() * Memory.tile_center_world(tile)
+
+func _center(world: Node, tile: Vector2i) -> void:
+	# Camera only; workers traverse normally.
+	world.call("debug_move_camera", Memory.tile_center_world(tile))
+	for _n in 4:
+		await process_frame
+
+func _click(point: Vector2, button: MouseButton = MOUSE_BUTTON_LEFT) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = point
+	motion.global_position = point
+	root.push_input(motion, true)
+	await process_frame
+	for pressed in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.position = point
+		event.global_position = point
+		event.button_index = button
+		event.pressed = pressed
+		if pressed:
+			event.button_mask = MOUSE_BUTTON_MASK_LEFT if button == MOUSE_BUTTON_LEFT else MOUSE_BUTTON_MASK_RIGHT
+		root.push_input(event, true)
+		await process_frame
+
+func _key(code: int) -> void:
+	for pressed in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.physical_keycode = code
+		event.pressed = pressed
+		Input.parse_input_event(event)
+		await process_frame
+
+func _wait(predicate: Callable, seconds: int) -> bool:
+	var deadline := Time.get_ticks_msec() + seconds * 1000
+	var report := Time.get_ticks_msec() + 15000
+	while Time.get_ticks_msec() < deadline:
+		if predicate.call():
+			return true
+		var now := Time.get_ticks_msec()
+		if now >= report and current_scene != null and current_scene.has_method("work_report"):
+			print("[UF_FRESH_PLANK_PROGRESS] sim=", current_scene.call("simulation_time"),
+				" speed=", current_scene.call("player_simulation_speed"), " frame=", Engine.get_process_frames(),
+				" work=", current_scene.call("work_report"))
+			report = now + 15000
+		await process_frame
+	return false
+
+func _check(ok: bool, label: String, detail: String = "") -> bool:
+	checks += 1
+	if ok:
+		print("[UF_FRESH_PLANK_PASS] ", label, " ", detail)
+	else:
+		failures += 1
+		printerr("[UF_FRESH_PLANK_FAILED] ", label, " ", detail)
+	return ok
+
+func _finish() -> void:
+	print("UF_FRESH_PLANK phase=", "verify" if reading else "prepare", " passed=", checks - failures,
+		" total=", checks, " failed=", failures)
+	quit(0 if failures == 0 and checks > 0 else 1)

@@ -51,6 +51,8 @@ var _ground_label: Label = null
 ## existing controller/HUD methods.
 var _combat_panel: PanelContainer = null
 var _combat_label: Label = null
+var _draft_button: Button = null
+var _draft_view: Dictionary = {}
 var _management_panel: PanelContainer = null
 var _management_build_button: Button = null
 var _management_work_button: Button = null
@@ -88,9 +90,15 @@ var _inspect_body: Label = null
 var _inspect_contents: VBoxContainer = null
 var _inspect_cook_button: Button = null
 var _inspect_pause_button: Button = null
+var _inspect_actions_button: Button = null
+var _inspect_action_target: Variant = null
 var _inspect_pause_building: String = ""
 var _inspect_cook_building: String = ""
 var _context_panel: PanelContainer = null
+var _context_scroll: ScrollContainer
+var _context_anchor := Vector2.ZERO
+var _context_view_rect := Rect2()
+var _context_left_capture := false
 var _context_rows: VBoxContainer = null
 var _context_actions: Array = []
 var _context_notes: Array = []
@@ -130,6 +138,11 @@ var _roster_feedback: String = ""
 ## a blind keypress.
 var _roster_scroll: ScrollContainer = null
 var _roster_rows: VBoxContainer = null
+var _roster_contents: VBoxContainer
+var _roster_modes: HBoxContainer
+var _roster_work_header: VBoxContainer
+var _roster_farm_orders: VBoxContainer
+var _roster_farm_mode := false
 var _roster_row_labels: Array = []
 var _work_mouse_scope: Label
 var _work_priority_hint: Label
@@ -272,7 +285,17 @@ func _ready() -> void:
 	# Wheel ticks must not bubble out of the menu to the world camera. The root
 	# panel swallows them, so a scroll over a Button cannot zoom the map.
 	_context_panel.mouse_force_pass_scroll_events = false
+	_context_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_context_scroll = ScrollContainer.new()
+	_context_scroll.name = "Scroll"
+	_context_scroll.theme = UI_THEME
+	_context_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_context_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_context_scroll.scroll_deadzone = 8
+	_context_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+	_context_scroll.mouse_force_pass_scroll_events = false
 	_context_rows = VBoxContainer.new()
+	_context_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_context_rows.theme = UI_THEME
 	_context_rows.name = "Rows"
 	_context_rows.add_theme_constant_override("separation", 4)
@@ -280,7 +303,9 @@ func _ready() -> void:
 	if old_body != null:
 		_context_panel.remove_child(old_body)
 		old_body.queue_free()
-	_context_panel.add_child(_context_rows)
+	_context_panel.add_child(_context_scroll)
+	_context_scroll.add_child(_context_rows)
+	get_viewport().size_changed.connect(_layout_context_menu)
 	_guide_panel = _make_panel("FirstEntryGuide")
 	var guide_body := _guide_panel.get_node("Body") as Label
 	guide_body.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
@@ -328,6 +353,10 @@ func _ready() -> void:
 	_architect_placement_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_architect_placement_box.visible = false
 	_architect_panel.add_child(_architect_placement_box)
+	var back := _management_button("ArchitectBack", "Back to building list", Vector2(132, 44))
+	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	back.pressed.connect(_on_architect_back_pressed)
+	_architect_placement_box.add_child(back)
 	_architect_placement_hint = _architect_panel.get_node("Body").duplicate() as Label
 	_architect_placement_hint.name = "PlacementHint"
 	_architect_placement_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -352,6 +381,7 @@ func _ready() -> void:
 	_architect_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_architect_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	_architect_scroll.mouse_force_pass_scroll_events = false
+	_architect_scroll.scroll_deadzone = 8
 	_architect_scroll.visible = false
 	_architect_menu.add_child(_architect_scroll)
 	_architect_choices = VBoxContainer.new()
@@ -501,6 +531,14 @@ func _build_management_controls() -> void:
 	_deselect_residents.add_theme_font_size_override("font_size", 14)
 	_deselect_residents.pressed.connect(_on_deselect_residents_pressed)
 	strip_line.add_child(_deselect_residents)
+	# Keep this click target out of the inspection readout. In a short
+	# landscape viewport the readout can sit under the combat toolbar.
+	_inspect_actions_button = _management_button("InspectActions", "Target actions", Vector2(112, 44))
+	_inspect_actions_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_inspect_actions_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_inspect_actions_button.hide()
+	_inspect_actions_button.pressed.connect(_open_inspection_actions)
+	strip_line.add_child(_inspect_actions_button)
 	_colonist_strip_rows = HBoxContainer.new()
 	_colonist_strip_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_colonist_strip_rows.name = "Rows"
@@ -562,9 +600,17 @@ func _build_combat_controls() -> void:
 			button.tooltip_text = tr("Ends tactical orders for the whole colony. Does not cancel priority work.")
 		button.pressed.connect(_on_combat_button.bind(mode))
 		row.add_child(button)
+	var status_row := HBoxContainer.new()
+	column.add_child(status_row)
+	_draft_button = _management_button("DraftButton", "Draft", Vector2(106, 44))
+	_draft_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_draft_button.pressed.connect(_on_draft_pressed)
+	status_row.add_child(_draft_button)
 	_combat_label = Label.new()
 	_combat_label.add_theme_font_size_override("font_size", 12)
-	column.add_child(_combat_label)
+	_combat_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_combat_label.clip_text = true
+	status_row.add_child(_combat_label)
 
 
 func _on_combat_button(mode: String) -> void:
@@ -577,6 +623,12 @@ func _on_combat_button(mode: String) -> void:
 	_refresh()
 
 
+func _on_draft_pressed() -> void:
+	if _controller != null and _draft_button.is_visible_in_tree() and not _draft_button.disabled:
+		_controller.call("toggle_selected_draft", str(_draft_view.get("id", "")), bool(_draft_view.get("drafted", false)))
+		_refresh()
+
+
 func _refresh_combat_controls() -> void:
 	if _combat_panel == null or _controller == null:
 		return
@@ -586,8 +638,13 @@ func _refresh_combat_controls() -> void:
 	var id: String = str(_controller.call("selected_colonist_id"))
 	var mode: String = str(_controller.call("combat_mode", id))
 	var pending: String = str(_controller.call("combat_pending"))
+	_draft_view = _controller.call("selected_draft_status") if _controller.has_method("selected_draft_status") else {}
+	_draft_button.disabled = not bool(_draft_view.get("available", false)) or not pending.is_empty()
+	_draft_button.text = tr("Undraft") if bool(_draft_view.get("drafted", false)) else tr("Draft")
 	if pending != "":
 		_combat_label.text = tr("%s: right-click visible ground · Esc cancels") % tr(COMBAT_BUTTON_LABELS.get(pending, pending))
+	elif mode == "draft":
+		_combat_label.text = tr("Drafted · manual orders only")
 	elif mode != "":
 		_combat_label.text = tr("Combat: %s") % tr(mode)
 	else:
@@ -849,6 +906,15 @@ func _build_time_controls() -> void:
 		_time_speed_buttons[speed_label] = speed_button
 		row.add_child(speed_button)
 
+	# Full pause/save menu is separate from the colony's simulation clock.
+	var pause_menu := get_parent().get_node_or_null("PauseMenuController")
+	if pause_menu != null and pause_menu.has_method("pause"):
+		var menu_button := _management_button("GameMenuButton", "Game menu", Vector2(92, 44))
+		# Keep the source key so Godot retranslates it after a locale change.
+		menu_button.text = "Game menu"
+		menu_button.pressed.connect(Callable(pause_menu, &"pause"))
+		row.add_child(menu_button)
+
 
 func _time_pause_allowed() -> bool:
 	return _controller != null and _controller.has_method("set_simulation_paused") \
@@ -918,6 +984,7 @@ func _layout_responsive_panels() -> void:
 	_roster_panel.offset_left = -roster_width - 16.0
 	_roster_panel.offset_right = -16.0
 	_roster_panel.offset_bottom = maxf(216.0, minf(640.0, view_size.y - 16.0))
+	_layout_roster_mode(view_size.y < 520.0)
 	# Use the theme's measured heights, including translated button labels,
 	# before positioning the next panel. Fixed offsets clipped the second
 	# summary line and covered the bottom of the management buttons.
@@ -1257,6 +1324,7 @@ func _notification(what: int) -> void:
 					if note_index >= 0 and note_index < _context_notes.size():
 						(child as Label).text = Text.context_note(
 							str(_context_notes[note_index]))
+			_layout_context_menu()
 		_refresh()
 
 
@@ -1307,22 +1375,24 @@ func _input(event: InputEvent) -> void:
 			return
 		if event is InputEventMouseButton:
 			var menu_mb: InputEventMouseButton = event as InputEventMouseButton
-			# A wheel tick arrives as a `pressed` button event. It is neither a
-			# menu action nor an outside click, so it is consumed here: the menu
-			# stays open and the world camera never sees a zoom request.
-			if menu_mb.button_index == MOUSE_BUTTON_WHEEL_UP \
-					or menu_mb.button_index == MOUSE_BUTTON_WHEEL_DOWN \
-					or menu_mb.button_index == MOUSE_BUTTON_WHEEL_LEFT \
-					or menu_mb.button_index == MOUSE_BUTTON_WHEEL_RIGHT:
-				get_viewport().set_input_as_handled()
+			var inside_scroll := _context_scroll.get_global_rect().has_point(menu_mb.position)
+			if menu_mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN,
+					MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT]:
+				# The scroll view consumes wheel input, even at its bounds. The map
+				# must never zoom behind a menu, including when wheeling outside it.
+				if not inside_scroll:
+					get_viewport().set_input_as_handled()
 				return
-			# GUI input is delivered AFTER _input in Godot 4. Marking the left
-			# button ON a menu Button as handled here would stop its `pressed`
-			# signal, so exactly that one case is left alone. Any other button -
-			# right, middle, extra - is consumed even over a Button, otherwise
-			# `_context_button_at` would let it reach the world controller.
-			if menu_mb.button_index == MOUSE_BUTTON_LEFT and _context_button_at(menu_mb.position):
-				return
+			if menu_mb.button_index == MOUSE_BUTTON_LEFT:
+				if menu_mb.pressed:
+					_context_left_capture = inside_scroll
+					if inside_scroll:
+						return
+				elif _context_left_capture:
+					# A drag can end off the menu. Let the original GUI focus
+					# receive this release so the scroll view can finish it.
+					_context_left_capture = false
+					return
 			if menu_mb.pressed and not _context_panel.get_global_rect().has_point(menu_mb.position):
 				close_context_menu()
 			get_viewport().set_input_as_handled()
@@ -1612,9 +1682,11 @@ func _refresh_architect_choices() -> void:
 	var menu_open: bool = str(status.get("state", "")) == "menu"
 	var body: Label = _architect_panel.get_node("Body") as Label
 	var show_batch: bool = bool(status.get("supports_batch", false))
-	body.visible = not menu_open and not show_batch
+	var placing: bool = str(status.get("state", "")) == "placing"
+	body.visible = not menu_open and not placing
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_architect_placement_box.visible = show_batch
+	_architect_placement_box.visible = placing
+	_architect_batch_button.visible = show_batch
 	var armed: bool = bool(status.get("mouse_batch_armed", false))
 	_architect_batch_button.set_pressed_no_signal(armed)
 	_architect_batch_button.disabled = bool(status.get("batch_dragging", false))
@@ -1654,14 +1726,17 @@ func _refresh_architect_choices() -> void:
 		button.set_pressed_no_signal(category_id == str(status.get("category", "")))
 		button.pressed.connect(_on_architect_category_pressed.bind(category_id))
 		_architect_categories.add_child(button)
+	var close_menu := _management_button("ArchitectClose", "Close", Vector2(76, 44))
+	close_menu.pressed.connect(_on_architect_back_pressed)
+	_architect_categories.add_child(close_menu)
 	if status.get("category") == "zones":
 		for erase in [false, true]:
-			var button := _management_button("ClearStockpile" if erase else "MarkStockpile",
+			var button := _architect_scroll_button("ClearStockpile" if erase else "MarkStockpile",
 				tr("Clear stockpile zone") if erase else tr("Stockpile zone"), Vector2(0, 30))
 			button.pressed.connect(func(): _controller.call("begin_stockpile_order", erase))
 			_architect_choices.add_child(button)
 		for erase in [false, true]:
-			var button := _management_button("ClearTimberPriority" if erase else "MarkTimberPriority",
+			var button := _architect_scroll_button("ClearTimberPriority" if erase else "MarkTimberPriority",
 				tr("Clear timber priority") if erase else tr("Prioritize timber"), Vector2(0, 30))
 			button.pressed.connect(func(): _controller.call("begin_timber_order", erase))
 			_architect_choices.add_child(button)
@@ -1680,7 +1755,7 @@ func _refresh_architect_choices() -> void:
 		for step in [-1, 1]:
 			var target: int = first + step * PAGE_SIZE
 			var caption := "‹" if step < 0 else "›"
-			var nav := _management_button("Previous" if step < 0 else "Next", caption, Vector2(60, 36))
+			var nav := _architect_scroll_button("Previous" if step < 0 else "Next", caption, Vector2(60, 36))
 			nav.disabled = target < 0 or target >= rows.size()
 			nav.pressed.connect(_on_architect_page.bind(target))
 			pages.add_child(nav)
@@ -1691,7 +1766,7 @@ func _refresh_architect_choices() -> void:
 	for i in range(first, end):
 		var row: Dictionary = rows[i] as Dictionary
 		var type_id: String = str(row.get("type_id", ""))
-		var button: Button = _management_button("Building_" + type_id, _architect_row_label(i, row), Vector2(0, 30))
+		var button: Button = _architect_scroll_button("Building_" + type_id, _architect_row_label(i, row), Vector2(0, 30))
 		button.set_meta("building_id", type_id)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.toggle_mode = true
@@ -1701,11 +1776,18 @@ func _refresh_architect_choices() -> void:
 		if i == int(status.get("selected_index", 0)):
 			_reveal_architect_button.call_deferred(button)
 	var hint := Label.new()
-	hint.text = tr("Architect menu: %s pick   Tab category   Enter choose   %s/Esc close") % [
-		Text._digit_range_hint(1, mini(rows.size(), 9)) + " / ↑↓", Text._shortcut("open_architect", "B")]
+	hint.text = tr("Choose a category, then a building.")
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_architect_choices.add_child(hint)
+
+
+func _architect_scroll_button(node_name: String, label: String, minimum: Vector2) -> Button:
+	var button := _management_button(node_name, label, minimum)
+	# Let the ScrollContainer receive the drag from any row. Its scroll-begin
+	# notification cancels the button press when the drag passes its deadzone.
+	button.mouse_filter = Control.MOUSE_FILTER_PASS
+	return button
 
 
 const PAGE_SIZE := 24
@@ -1734,6 +1816,11 @@ func _on_architect_category_pressed(category_id: String) -> void:
 	_controller.call("set_architect_category", category_id)
 	_architect_choice_signature = ""
 	_refresh()
+
+
+func _on_architect_back_pressed() -> void:
+	if _controller != null and _controller.call("consume_architect_escape"):
+		refresh_now()
 
 
 func _on_architect_batch_pressed() -> void:
@@ -1819,7 +1906,7 @@ func _architect_text() -> String:
 		var valid := _architect_can_place(status_line, report)
 		var preview_error := str(report.get("error", ""))
 		if drag_feedback.is_empty() or not valid:
-			lines.append(tr("Can place here - left click to place") if valid else tr("Cannot place here"))
+			lines.append(tr("Tap the map to place") if valid else tr("Cannot place here"))
 		if preview_error != "" and not status_line.contains(preview_error):
 			lines.append(tr("Reason: %s") % Text.feedback(preview_error))
 		if not drag_feedback.is_empty():
@@ -1864,6 +1951,15 @@ func _update_inspection(target: Dictionary) -> void:
 	_inspect_pause_building = str(target.get("id", "")) if bool(target.get("can_pause_production", false)) else ""
 	_inspect_pause_button.text = tr("Pause production order")
 	_inspect_pause_button.visible = _inspect_panel.visible and not _inspect_pause_building.is_empty()
+	_inspect_action_target = null
+	var managed := kind == "building" and bool(target.get("managed_workshop", false))
+	if kind in ["colonist", "building"] and (bool(target.get("visible", false)) or managed) \
+			and not str(target.get("id", "")).is_empty():
+		_inspect_action_target = str(target.id)
+	elif target.has("ground_context_action"):
+		_inspect_action_target = target.tile
+	_inspect_actions_button.visible = _inspect_panel.visible and _inspect_action_target != null \
+		and not (_context_menu_open or _roster_open or _guide_open or _help_open or _renaming or world_map_open())
 	if _inspect_panel.visible:
 		_layout_inspect_panel()
 
@@ -1872,6 +1968,20 @@ func _inspection_target() -> Dictionary:
 	if _controller == null or not _controller.has_method("inspect_target"):
 		return {}
 	return _controller.call("inspect_target") as Dictionary
+
+
+func _open_inspection_actions() -> void:
+	if not _inspect_actions_button.is_visible_in_tree() or _context_menu_open or _roster_open \
+			or _guide_open or _help_open or _renaming or world_map_open() or _controller == null:
+		return
+	var payload: Dictionary = _controller.call("context_actions_for_inspection", _inspect_action_target)
+	if payload.is_empty():
+		show_controller_toast(tr("Not currently visible"))
+		refresh_now()
+	elif (payload.actions as Array).is_empty() and (payload.notes as Array).is_empty():
+		show_controller_toast(tr("No actions available"))
+	else:
+		open_context_menu(payload, _inspect_actions_button.get_global_rect().get_center())
 
 
 func _cook_one_from_inspect() -> void:
@@ -1935,15 +2045,6 @@ func colonist_card_rect() -> Rect2:
 	return _colonist_label.get_global_rect() if _colonist_label != null and _colonist_label.visible else Rect2()
 
 
-func _context_button_at(point: Vector2) -> bool:
-	if _context_rows == null:
-		return false
-	for child in _context_rows.get_children():
-		if child is Button and (child as Button).get_global_rect().has_point(point):
-			return true
-	return false
-
-
 ## Opens the menu from the controller's read-only payload. `screen_pos` is only
 ## used to place the panel; the actions themselves carry stable target ids.
 func open_context_menu(payload: Dictionary, screen_pos: Vector2 = Vector2.ZERO) -> void:
@@ -1964,6 +2065,9 @@ func open_context_menu(payload: Dictionary, screen_pos: Vector2 = Vector2.ZERO) 
 		button.theme = UI_THEME
 		button.text = tr(str(action.get("label", "")))
 		button.name = "Action_%s" % str(action.get("id", ""))
+		# Let the scroll view see drags on buttons. Scroll begin cancels the
+		# button press through Godot's existing BaseButton notification.
+		button.mouse_filter = Control.MOUSE_FILTER_PASS
 		button.pressed.connect(_on_context_action.bind(str(action.get("id", ""))))
 		_context_rows.add_child(button)
 	for note_v in _context_notes:
@@ -1972,33 +2076,64 @@ func open_context_menu(payload: Dictionary, screen_pos: Vector2 = Vector2.ZERO) 
 		label.text = Text.context_note(str(note_v))
 		label.add_theme_font_size_override("font_size", 13)
 		label.add_theme_color_override("font_color", DIM_COLOR)
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_context_rows.add_child(label)
+	_context_anchor = screen_pos
+	_context_left_capture = false
+	_context_scroll.scroll_vertical = 0
 	_context_panel.visible = true
 	_context_menu_open = true
 	_refresh_management_controls()
-	# Size from the rows that were just built: one Mine button must not occupy
-	# the 600x300 generic panel, and a two-action menu grows only as needed.
-	var view: Rect2 = get_viewport().get_visible_rect()
-	var content: Vector2 = _context_rows.get_combined_minimum_size()
-	var width: float = clampf(content.x + 32.0, 150.0, maxf(view.size.x - 16.0, 150.0))
-	var height: float = clampf(content.y + 32.0, 56.0, maxf(view.size.y - 16.0, 56.0))
-	_context_panel.anchor_left = 0.0
-	_context_panel.anchor_right = 0.0
-	_context_panel.anchor_top = 0.0
-	_context_panel.anchor_bottom = 0.0
-	_context_panel.offset_left = 0.0
-	_context_panel.offset_top = 0.0
-	_context_panel.offset_right = width
-	_context_panel.offset_bottom = height
-	var pos: Vector2 = screen_pos + Vector2(12, 12)
+	_layout_context_menu()
+	refresh_now()
+
+
+func _layout_context_menu() -> void:
+	if not _context_menu_open:
+		return
+	# Measure natural rows before clipping. Short menus retain the original
+	# pointer-relative size; the scroll viewport, not the rows, bounds the panel.
+	for child in _context_rows.get_children():
+		if child is Button:
+			child.clip_text = false
+		elif child is Label:
+			child.autowrap_mode = TextServer.AUTOWRAP_OFF
+	var view := get_viewport().get_visible_rect()
+	var limit := (view.size - Vector2(16, 16)).max(Vector2.ONE)
+	var content := _context_rows.get_combined_minimum_size()
+	var wanted := content + Vector2(32, 32)
+	# AUTO can briefly reserve its gutter before the rows settle. Account for it
+	# when clamping near the right edge even if the final bar is hidden.
+	var bar_width := _context_scroll.get_v_scroll_bar().get_combined_minimum_size().x
+	var width := clampf(wanted.x + bar_width, minf(150.0, limit.x), limit.x)
+	var height := limit.y if wanted.x > limit.x else clampf(wanted.y, minf(56.0, limit.y), limit.y)
+	for child in _context_rows.get_children():
+		if child is Button:
+			child.clip_text = wanted.x + bar_width > limit.x
+			child.tooltip_text = child.text if child.clip_text else ""
+		elif child is Label:
+			child.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wanted.x + bar_width > limit.x else TextServer.AUTOWRAP_OFF
+	var pos := _context_anchor + Vector2(12, 12)
 	pos.x = clampf(pos.x, view.position.x + 4.0, maxf(view.end.x - width - 4.0, view.position.x + 4.0))
 	pos.y = clampf(pos.y, view.position.y + 4.0, maxf(view.end.y - height - 4.0, view.position.y + 4.0))
-	_context_panel.position = pos
-	refresh_now()
+	_context_view_rect = Rect2(pos, Vector2(width, height))
+	_apply_context_menu_rect()
+	# After wrapping/clipping, Godot recomputes each row's minimum deferred.
+	# Reapply the same desired box once so the earlier minimum cannot widen it.
+	_apply_context_menu_rect.call_deferred()
+
+
+func _apply_context_menu_rect() -> void:
+	if not _context_menu_open:
+		return
+	_context_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_context_panel.size = _context_view_rect.size
+	_context_panel.position = _context_view_rect.position
 
 
 func close_context_menu() -> void:
 	_context_menu_open = false
+	_context_left_capture = false
 	if _context_panel != null:
 		_context_panel.visible = false
 	_context_actions.clear()
@@ -2586,6 +2721,7 @@ func toggle_roster() -> void:
 		return
 	if _controller == null or not _controller.has_method("work_profile_report"):
 		return
+	_roster_farm_mode = false
 	_roster_open = true
 	_controller.cancel_berry_order()
 	_roster_panel.visible = true
@@ -2996,6 +3132,7 @@ func _roster_row_label(index: int) -> Label:
 		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		label.gui_input.connect(_on_work_roster_row_input.bind(label))
+		label.visible = not _roster_farm_mode
 		_roster_rows.add_child(label)
 		_roster_row_labels.append(label)
 	return _roster_row_labels[index] as Label
@@ -3093,16 +3230,20 @@ func _attach_roster_scroll(panel: PanelContainer) -> void:
 	_roster_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	_roster_scroll.follow_focus = false
 	_roster_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var contents := VBoxContainer.new()
-	panel.add_child(contents)
-	_build_work_mouse_controls(contents)
-	contents.add_child(_roster_scroll)
+	_roster_contents = VBoxContainer.new()
+	panel.add_child(_roster_contents)
+	_build_roster_mode_buttons()
+	_roster_work_header = VBoxContainer.new()
+	_roster_work_header.name = "RosterWorkHeader"
+	_roster_contents.add_child(_roster_work_header)
+	_build_work_mouse_controls(_roster_work_header)
+	_roster_contents.add_child(_roster_scroll)
 	# Keep targeting and close shortcuts visible while the list scrolls.
 	_roster_shortcut_footer = Label.new()
 	_roster_shortcut_footer.name = "RosterShortcutFooter"
 	_roster_shortcut_footer.theme = UI_THEME
 	_roster_shortcut_footer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	contents.add_child(_roster_shortcut_footer)
+	_roster_contents.add_child(_roster_shortcut_footer)
 	_roster_rows = VBoxContainer.new()
 	_roster_rows.theme = UI_THEME
 	_roster_rows.name = "Rows"
@@ -3112,35 +3253,87 @@ func _attach_roster_scroll(panel: PanelContainer) -> void:
 	_roster_scroll.add_child(_roster_rows)
 	# The same standing orders exposed by G/H in the roster are also available
 	# to mouse players. Keep these separate from the cursor-controlled rows.
-	var orders := VBoxContainer.new()
-	orders.name = "FarmOrders"
-	_roster_rows.add_child(orders)
+	_roster_farm_orders = VBoxContainer.new()
+	_roster_farm_orders.name = "FarmOrders"
+	_roster_rows.add_child(_roster_farm_orders)
 	for group in [
 		[["GrowZone", "Create growing zone", KEY_H, false], ["RemoveZone", "Remove growing zone", KEY_H, true]],
 		[["Harvest", "Mark berry harvest", KEY_G, false], ["UnmarkHarvest", "Cancel berry harvest", KEY_G, true]],
 	]:
 		var row := HBoxContainer.new()
-		orders.add_child(row)
+		_roster_farm_orders.add_child(row)
 		for spec in group:
 			var label: String = str(spec[1])
 			var button: Button = _management_button(str(spec[0]), label, Vector2(0, 30))
 			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			button.clip_text = true
 			button.tooltip_text = button.text
+			button.mouse_filter = Control.MOUSE_FILTER_PASS
 			button.pressed.connect(_on_farm_order_pressed.bind(int(spec[2]), bool(spec[3])))
 			row.add_child(button)
 			_farm_order_buttons[label] = button
 	_emergency_forage_button = _management_button("ToggleEmergencyForaging", "Y: emergency foraging OFF", Vector2(0, 30))
 	_emergency_forage_button.clip_text = true
 	_emergency_forage_button.pressed.connect(func() -> void: press_roster_key(KEY_Y, false))
-	orders.add_child(_emergency_forage_button)
+	_emergency_forage_button.mouse_filter = Control.MOUSE_FILTER_PASS
+	_roster_farm_orders.add_child(_emergency_forage_button)
 	_sowing_pause_button = _management_button("ToggleAutomaticSowing", "Colony: pause automatic sowing", Vector2(0, 30))
 	_sowing_pause_button.clip_text = true
 	_sowing_pause_button.pressed.connect(_on_sowing_pause_pressed)
-	orders.add_child(_sowing_pause_button)
+	_sowing_pause_button.mouse_filter = Control.MOUSE_FILTER_PASS
+	_roster_farm_orders.add_child(_sowing_pause_button)
 	_sowing_pause_hint = Label.new()
 	_sowing_pause_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	orders.add_child(_sowing_pause_hint)
+	_roster_farm_orders.add_child(_sowing_pause_hint)
+
+
+func _build_roster_mode_buttons() -> void:
+	_roster_modes = HBoxContainer.new()
+	_roster_modes.name = "CompactRosterModes"
+	_roster_modes.hide()
+	_roster_contents.add_child(_roster_modes)
+	for option in [
+		["WorkOrdersView", "Colonists / Work", _set_roster_farm_mode.bind(false)],
+		["FarmOrdersView", "Harvest and Field Orders", _set_roster_farm_mode.bind(true)],
+		["CloseWorkPanel", "Close work panel", close_roster],
+	]:
+		var item := _management_button(option[0], option[1], Vector2(0, 44))
+		item.text = option[1]
+		_roster_modes.add_child(item)
+		item.pressed.connect(option[2])
+
+
+func _layout_roster_mode(compact: bool) -> void:
+	_roster_modes.visible = compact
+	if not compact:
+		_roster_farm_mode = false
+	# On a short screen the existing header must scroll too, or it takes
+	# virtually the entire roster. Larger windows keep the original layout.
+	var host := _roster_rows if compact else _roster_contents
+	if _roster_work_header.get_parent() != host:
+		_roster_work_header.reparent(host, false)
+		host.move_child(_roster_work_header, 0 if compact else 1)
+	var show_work := not _roster_farm_mode
+	if _roster_work_header.visible != show_work:
+		_roster_work_header.visible = show_work
+		for label: Label in _roster_row_labels:
+			label.visible = show_work
+	_roster_shortcut_footer.visible = not _roster_farm_mode
+	_roster_farm_orders.visible = not compact or _roster_farm_mode
+	_roster_scroll.scroll_deadzone = 8 if compact else 0
+
+
+func _set_roster_farm_mode(show_orders: bool) -> void:
+	if not _roster_open or _renaming or not _roster_modes.visible or _roster_farm_mode == show_orders:
+		return
+	_roster_farm_mode = show_orders
+	_layout_roster_mode(true)
+	_reset_roster_scroll()
+	_fill_roster()
+	# Return to the work header without a reveal scroll to a resident below it.
+	_roster_reveal_line = -1
+	_roster_reveal_frames = 0
+	_roster_scroll.scroll_vertical = 0
 
 
 func _build_work_mouse_controls(parent: VBoxContainer) -> void:
@@ -3311,6 +3504,8 @@ func _on_farm_order_pressed(key: int, erase: bool) -> void:
 ## cursor or the body length changed keeps a wheel scroll from being undone by the
 ## next quarter-second refresh.
 func _reveal_roster_row(rows: Array) -> void:
+	if _roster_farm_mode:
+		return
 	var index: int = _roster_reveal_index(rows)
 	if index < 0:
 		_roster_reveal_line = -1
@@ -3415,13 +3610,21 @@ func _layout_guide_panel() -> void:
 	else:
 		_guide_panel.offset_left = -300.0
 		_guide_panel.offset_right = 300.0
-		_guide_panel.offset_top = -150.0
-		_guide_panel.offset_bottom = 150.0
+		var half_height := 150.0
+		if _guide_step == 0:
+			# The panel aligns its body to the top and Start to the bottom.
+			# Reserve their combined height so Start never covers the quick guide.
+			var margins := _guide_panel.get_theme_stylebox("panel").get_minimum_size().y
+			var stack_height := body.get_combined_minimum_size().y \
+				+ _guide_start_button.get_combined_minimum_size().y + margins + 8.0
+			half_height = maxf(half_height, ceilf(stack_height * 0.5))
+		_guide_panel.offset_top = -half_height
+		_guide_panel.offset_bottom = half_height
 
 
 func _fill_guide() -> void:
-	_layout_guide_panel()
 	var body: Label = _guide_panel.get_node("Body") as Label
+	body.add_theme_constant_override("line_spacing", 2 if _guide_step == 0 else 6)
 	body.text = _guide_body_text()
 	if _guide_start_button != null:
 		_guide_start_button.text = tr("Start playing")
@@ -3431,6 +3634,7 @@ func _fill_guide() -> void:
 	if _guide_build_button != null:
 		_guide_build_button.text = tr("Build")
 		_guide_build_button.visible = _guide_is_blueprint_step()
+	_layout_guide_panel()
 
 
 func _layout_help_panel() -> void:

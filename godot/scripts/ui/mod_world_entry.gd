@@ -54,6 +54,45 @@ func _ready() -> void:
 	add_child(_panel)
 	_panel.applied.connect(func(enabled: Dictionary) -> void: _enabled = enabled.duplicate())
 	_panel.closed.connect(_restore_menu)
+	resized.connect(_fit_menu_to_height)
+	_fit_menu_to_height()
+
+
+func _fit_menu_to_height() -> void:
+	# Only the shipped menu changes at short landscape heights. Keep the
+	# template's original controls, focus order and confirmation callbacks.
+	var compact := size.y < 520.0
+	var title_margin: MarginContainer = $MenuContainer/TitleMargin
+	var title: Label = $MenuContainer/TitleMargin/TitleContainer/TitleLabel
+	var subtitle_margin: MarginContainer = $MenuContainer/SubTitleMargin
+	var buttons_margin: MarginContainer = $MenuContainer/MenuButtonsMargin
+	title_margin.add_theme_constant_override("margin_top", 6 if compact else 44)
+	title.add_theme_font_size_override("font_size", 34 if compact else 56)
+	title.offset_bottom = 47.0 if compact else 74.0
+	subtitle_margin.add_theme_constant_override("margin_top", 37 if compact else 152)
+	buttons_margin.add_theme_constant_override("margin_top", 64 if compact else 136)
+	var box: BoxContainer = menu_buttons_box_container
+	var rows := 0
+	var minimum_height := 0.0
+	for child in box.get_children():
+		var item := child as Button
+		item.custom_minimum_size.y = 48.0 if compact else 0.0
+		if compact:
+			item.add_theme_font_size_override("font_size", 16)
+		else:
+			item.remove_theme_font_size_override("font_size")
+		if item.visible:
+			minimum_height += item.get_combined_minimum_size().y
+			rows += 1
+	# Leave a gap between touch targets where the viewport allows it.
+	var separation := 8
+	var half_height := 184.0
+	if compact:
+		separation = clampi(floori((size.y - 72.0 - minimum_height) / maxi(1, rows - 1)), 0, 4)
+		half_height = ceilf((minimum_height + maxi(0, rows - 1) * separation) * 0.5)
+	box.add_theme_constant_override("separation", separation)
+	box.offset_top = -half_height
+	box.offset_bottom = half_height
 
 
 func _notification(what: int) -> void:
