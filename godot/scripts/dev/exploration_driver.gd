@@ -238,9 +238,24 @@ func _run_all() -> void:
 		and bool(_controller.call("chunk_active", ChunkCoordsScript.world_to_chunk(restore_tile))) \
 		and restore_kind == "normal", "kind=%s" % restore_kind)
 	await _shot("06_restore_visible_normal")
-	var away_pos: Vector2 = restore_pos + Vector2(float(ChunkCoordsScript.TILE_SIZE) * 14, 0.0)
-	await _command_move_colonist(1, away_pos, 180)
-	await _wait_frames(8)
+	# This check is about the restored tile's fog repaint, not path acceptance.
+	# Earlier assertions exercise real movement. Move every observer outside
+	# the configured sight radius and keep the camera on the tested tile.
+	var dim_was_paused: bool = bool(_controller.call("is_simulation_paused"))
+	_controller.call("set_simulation_paused", true)
+	_controller.call("debug_reset_work_state")
+	_controller.call("debug_move_camera", restore_pos)
+	var radius: int = int(_controller.get("fog").get("vision_radius"))
+	var hidden_observers := (_controller.call("colonist_positions") as Array).size()
+	for actor_index in hidden_observers:
+		var away_tile := restore_tile + Vector2i(radius + 2 + actor_index, 0)
+		_controller.call("debug_move_colonist_keep_work", actor_index, ExplorationScript.tile_center_world(away_tile))
+	for _frame in 600:
+		if int(_controller.call("tile_state", restore_tile)) == ExplorationScript.EXPLORED \
+				and str(_controller.call("rendered_kind", restore_tile)) == "dim":
+			break
+		await _wait_frames(1)
+	_controller.call("set_simulation_paused", dim_was_paused)
 	var dim_state: int = _controller.call("tile_state", restore_tile)
 	_check("restore_tile_explored_after_leave", dim_state == ExplorationScript.EXPLORED, "state=%d" % dim_state)
 	var dim_kind: String = str(_controller.call("rendered_kind", restore_tile))
