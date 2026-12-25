@@ -3060,16 +3060,28 @@ func _dispatch_food() -> void:
 		if _combat_orders.has(colonist_id) or not bool(colony.call("should_seek_food", colonist_id)):
 			continue
 		if bool(colonist.get("has_move_target")) or bool(colonist.get("has_work_target")):
-			# At starvation, replace ordinary manual work only when the existing
-			# carried-food order can start. A failed bid must leave the old order.
+			# Only starvation may replace ordinary manual work, and only after
+			# a real food target was planned, claimed and accepted.
 			if float(colony.call("food_value", colonist_id)) <= 0.0 \
 					and _manual_command_active(colonist) \
 					and str(colonist.get("work_kind")) not in ["eat", "forage", "emergency_forage", "attack"]:
 				var urgent := _carried_food_sample(colonist, colonist_id)
-				if not urgent.is_empty() and _assign_food(colonist, colonist_id, urgent):
+				var started := not urgent.is_empty() and _assign_food(colonist, colonist_id, urgent)
+				if not started:
+					# Reuse the same visibility, stock, claim and bounded route checks
+					# as idle food dispatch. No emergency forage while replacing a
+					# direct order; its safety and interrupt rules are separate.
+					var stock_sight := {"visible": false, "hidden": false}
+					for candidate: Dictionary in _food_candidates(colonist, colonist_id, pass_budget, stock_sight):
+						if _assign_food(colonist, colonist_id, candidate):
+							started = true
+							break
+				if started:
 					_release_manual(colonist_id)
 					_clear_walk_waypoints(colonist_id, false)
+					_food_cursor.erase(colonist_id)
 					_food_ground_after.erase(colonist_id)
+					_food_storage_cursor.erase(colonist_id)
 					show_toast(tr("Food %d%% · very hungry") % 0)
 			continue
 		# Preference only ranks already-reachable food in the existing search
