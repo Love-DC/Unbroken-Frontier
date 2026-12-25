@@ -68,7 +68,7 @@ var path_goal_world: Vector2 = Vector2.ZERO
 var path_failure: String = ""
 var path_replans: int = 0
 var path_budget: int = 4096
-var _projected_walk_replan: Callable
+var _projected_walk: RefCounted
 var _path_allowed_tile: Callable
 
 ## Mining command state (transient, deliberately not persisted).
@@ -291,7 +291,7 @@ func command_move(world_pos: Vector2) -> void:
 ## `final_pos` keeps the exact pixel the player clicked once the last tile is
 ## reached, so old move assertions on final position still hold.
 func command_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, budget: int = 4096,
-		allowed_tile: Callable = Callable(), projected_replan: Callable = Callable()) -> bool:
+		allowed_tile: Callable = Callable(), projected_walk: RefCounted = null) -> bool:
 	if incapacitated:
 		return false
 	if tiles.is_empty():
@@ -311,7 +311,7 @@ func command_path(tiles: Array, final_pos: Vector2, goal_tile: Vector2i, budget:
 	path_goal_tile = goal_tile
 	path_goal_world = final_pos
 	_path_allowed_tile = allowed_tile
-	_projected_walk_replan = projected_replan
+	_projected_walk = projected_walk
 	path_budget = maxi(1, budget)
 	path_active = true
 	path_index = 0
@@ -494,7 +494,7 @@ func stop() -> void:
 
 
 func _clear_path() -> void:
-	_projected_walk_replan = Callable()
+	_projected_walk = null
 	_path_allowed_tile = Callable()
 	path_active = false
 	path_tiles.clear()
@@ -655,9 +655,12 @@ func _advance_path(delta: float) -> void:
 		if work_kind == WORK_RESCUE:
 			_abort_work("unsafe berry route")
 			return
-		if _projected_walk_replan.is_valid():
-			var projected: Dictionary = _projected_walk_replan.call(here, waypoint, path_goal_tile, path_budget)
-			_apply_replan(projected)
+		if _projected_walk != null:
+			var projected: Dictionary = _projected_walk.call("replan", here, waypoint, path_goal_tile, path_budget)
+			# Leave the old edge and destination pending when data is not
+			# available. The same motion tick checks that edge again once ready.
+			if str(projected.get("status", "")) != "data_unavailable":
+				_apply_replan(projected)
 			return # Validate the newly selected edge on the next simulation step.
 		if not _replan_path():
 			return

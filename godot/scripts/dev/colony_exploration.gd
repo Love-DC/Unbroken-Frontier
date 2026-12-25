@@ -6819,7 +6819,7 @@ func command_selected_move(world_pos: Vector2) -> bool:
 
 
 func _dispatch_selected_walk(tiles: Array, world_pos: Vector2, goal_tile: Vector2i,
-		allowed: Callable = Callable(), projected_replan: Callable = Callable()) -> bool:
+		allowed: Callable = Callable(), projected_walk: RefCounted = null) -> bool:
 	if _selected == null or bool(_selected.get("incapacitated")) or tiles.is_empty():
 		return false
 	# The player's order wins: free the reservation before the walk starts so the
@@ -6829,7 +6829,7 @@ func _dispatch_selected_walk(tiles: Array, world_pos: Vector2, goal_tile: Vector
 	# the ore tile or tech becomes available to the scheduler again.
 	_release_manual(str((_selected as Object).get("stable_id")))
 	var moved: bool = bool((_selected as Object).call("command_path", tiles,
-		world_pos, goal_tile, MOVE_PATH_BUDGET, allowed, projected_replan))
+		world_pos, goal_tile, MOVE_PATH_BUDGET, allowed, projected_walk))
 	if moved:
 		var id := str((_selected as Object).get("stable_id"))
 		_clear_walk_waypoints(id, false)
@@ -10656,9 +10656,14 @@ func _command_player_knowledge_walk(world_pos: Vector2, goal: Vector2i) -> bool:
 	search.configure(projection)
 	var result: Dictionary = search.find_path(_selected.call("world_tile"), goal, MOVE_PATH_BUDGET)
 	if not bool(result.get("ok", false)):
+		var status := str(result.get("status", ""))
+		if status in [NavigationServiceScript.STATUS_NO_PATH, NavigationServiceScript.STATUS_TARGET_BLOCKED]:
+			show_toast(tr("There is no route to that target"))
+		else:
+			show_toast(tr("Movement blocked. Issue a new move order."))
 		return false
 	return _dispatch_selected_walk(result.get("path", []), world_pos, goal,
-		Callable(), projection.replan)
+		Callable(), projection)
 
 
 func _right_click_at_screen(screen_pos: Vector2, shift: bool = false) -> void:
@@ -10683,8 +10688,7 @@ func _right_click_at_screen(screen_pos: Vector2, shift: bool = false) -> void:
 			and (knowledge == ExplorationScript.UNEXPLORED or (knowledge == ExplorationScript.EXPLORED \
 			and (payload.get("actions", []) as Array).is_empty())):
 		_context_target = {}
-		if not _command_player_knowledge_walk(screen_to_world(screen_pos), clicked):
-			show_toast(tr("There is no route to that target"))
+		_command_player_knowledge_walk(screen_to_world(screen_pos), clicked)
 		return
 	# Only the original one-click move target can be queued. Shift does not
 	# turn resource, building, or fog clicks into another kind of order.
