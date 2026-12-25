@@ -20,6 +20,7 @@ on:
       - "godot/scripts/world/world_save.gd"
       - "godot/scripts/world/colony_state.gd"
       - "godot/scripts/ui/player_hud.gd"
+      - "godot/scripts/dev/test_work_mouse_priorities.gd"
   workflow_dispatch:
 
 permissions:
@@ -207,3 +208,16 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/uf_vision_acceptance.py --godot "$(command -v godot)" --expected-sha "$EXPECTED_SHA"
+
+      - name: Work roster assignment through the visible controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          profile="$(mktemp -d /tmp/uf-work-first-mouse.XXXXXXXX)"
+          export HOME="$profile" XDG_DATA_HOME="$profile" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache"
+          log="$RUNNER_TEMP/work-roster-assign.log"
+          timeout 4m xvfb-run -a -s "-screen 0 1600x900x24" \
+            godot --path godot --fixed-fps 30 --resolution 900x600 --rendering-method gl_compatibility \
+              --script res://scripts/dev/test_work_mouse_priorities.gd -- --uf-work-mouse-assign 2>&1 | tee "$log"
+          grep -Fx 'UF_WORK_MOUSE_ASSIGN passed=9 total=9' "$log"
+          if grep -E '^(SCRIPT ERROR:|ERROR:)' "$log"; then exit 1; fi
