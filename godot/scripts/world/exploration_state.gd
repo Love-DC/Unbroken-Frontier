@@ -77,6 +77,9 @@ const FAUNA_CODE_MAX: int = FAUNA_SPECIES_MASK | FAUNA_MATURE_BIT | FAUNA_MALE_B
 # key "x,y" -> {"terrain", "ore_id", "ore_remaining", "ground_id", "ground_count",
 #               "plant", "fauna"}
 var _cells: Dictionary = {}
+# Coarse transient index of saved observations. An ordinary fog-visible tile
+# always creates a record; an alternate live provider may bypass this table.
+var _observed_chunks: Dictionary[Vector2i, bool] = {}
 # key "x,y" -> true -- current visible set, recomputed every frame, not persisted
 var _visible: Dictionary = {}
 # key "x,y" -> true -- remembered cells whose last observation still holds ore.
@@ -85,6 +88,10 @@ var _visible: Dictionary = {}
 # explored cell, and it is memory-only on purpose: the authoritative memory is
 # still the persisted cell record.
 var _ore_tiles: Dictionary = {}
+# Lazily built for ordinary fog. Batch observations until a consumer asks.
+var _ordered_ore: Array = []
+var _ore_index_ready := false
+var _ore_changes: Dictionary = {}
 var _visibility_provider: Object = null
 const BoundsScript := preload("res://scripts/world/world_chunk_bounds.gd")
 var _world_bounds: BoundsScript.Finite = null
@@ -94,6 +101,7 @@ var _world_bounds: BoundsScript.Finite = null
 ## observations here: a malformed bounded save must be refused, not cleaned.
 func set_world_bounds(bounds: BoundsScript.Finite) -> void:
 	_world_bounds = bounds
+	_reset_ore_index()
 
 
 func _allows_observation(tile: Vector2i) -> bool:
@@ -118,6 +126,7 @@ func _bounded_projection(keys: Array) -> Array:
 ## knows only this small interface and never imports or constructs a MOD.
 func bind_visibility_provider(provider: Object) -> void:
 	_visibility_provider = provider
+	_reset_ore_index()
 
 
 func _has_visibility_provider() -> bool:
@@ -249,7 +258,16 @@ func mark_visible(tile: Vector2i, terrain: int, ore: Variant = null, plant_code:
 		return
 	var k: String = key(tile)
 	_visible[k] = true
-	var cell: Dictionary = (_cells.get(k, _empty_cell()) as Dictionary).duplicate()
+	var previous: Variant = _cells.get(k)
+	var cell: Dictionary
+	if previous == null:
+		_observed_chunks[ChunkCoordsScript.world_to_chunk(tile)] = true
+		cell = _empty_cell()
+		_cells[k] = cell
+	else:
+		# These records belong only to this state. Getters and serialize()
+		# construct their own values, so a repeated observation can update in place.
+		cell = previous as Dictionary
 	if terrain >= 0:
 		cell["terrain"] = terrain
 	if plant_code >= 0 and plant_code <= PLANT_CODE_MAX:
@@ -262,11 +280,16 @@ func mark_visible(tile: Vector2i, terrain: int, ore: Variant = null, plant_code:
 		cell["ore_remaining"] = int(info.get("remaining", 0))
 		cell["ground_id"] = int(info.get("ground_id", 0))
 		cell["ground_count"] = int(info.get("ground_count", 0))
-		if int(cell["ore_id"]) > 0:
-			_ore_tiles[k] = true
-		else:
-			_ore_tiles.erase(k)
-	_cells[k] = cell
+		var present := int(cell["ore_id"]) > 0
+		if present != _ore_tiles.has(k):
+			if present:
+				_ore_tiles[k] = true
+			else:
+				_ore_tiles.erase(k)
+			if _ore_index_ready:
+				_ore_changes[tile] = present
+				if _ore_changes.size() > 32:
+					_reset_ore_index()
 
 
 func is_visible(tile: Vector2i) -> bool:
@@ -277,7 +300,22 @@ func is_explored(tile: Vector2i) -> bool:
 	return has_observation(tile) or is_visible(tile)
 
 
+## A false result is conservative, not a claim that the whole chunk is seen.
+## Alternate visibility providers preserve the per-tile drawing path.
+func can_skip_unobserved_chunk(coord: Vector2i) -> bool:
+	return not _has_visibility_provider() and not _observed_chunks.has(coord)
+
+
 func get_state(tile: Vector2i) -> int:
+	# Chunk terrain and overlays request this for each tile. The ordinary fog
+	# path shares one bounds check and key between visibility and memory.
+	if not _has_visibility_provider():
+		if not _allows_observation(tile):
+			return UNEXPLORED
+		var k := key(tile)
+		if _visible.has(k):
+			return VISIBLE
+		return EXPLORED if _cells.has(k) else UNEXPLORED
 	if is_visible(tile):
 		return VISIBLE
 	if has_observation(tile):
@@ -372,30 +410,50 @@ func remembered_fauna_cells() -> int:
 	return n
 
 
+func _reset_ore_index() -> void:
+	_ordered_ore.clear()
+	_ore_changes.clear()
+	_ore_index_ready = false
+
+
+static func _ore_before(a: Vector2i, b: Vector2i) -> bool:
+	return a.y < b.y or (a.y == b.y and a.x < b.x)
+
+
+func _sorted_ore(keys: Array) -> Array:
+	var tiles: Array = []
+	for k in _bounded_projection(keys):
+		tiles.append(tile_from_key(str(k)))
+	tiles.sort_custom(_ore_before)
+	return tiles
+
+
 ## Known ore cells, ordered by (y, x). Under fog these are memory only.
 ## Callers must re-validate against the live world before acting.
 func remembered_ore_tiles() -> Array:
-	var keys: Array = _ore_tiles.keys()
+	# A provider may replace resident evidence without a fog observation.
 	if _has_visibility_provider() and _visibility_provider.has_method("ore_keys"):
 		var evidence := _ore_tiles
 		if _world_bounds != null:
 			evidence = {}
-			for k in _bounded_projection(keys):
+			for k in _bounded_projection(_ore_tiles.keys()):
 				evidence[k] = _ore_tiles[k]
-		var keys_v: Variant = _visibility_provider.call("ore_keys", evidence)
-		if keys_v is Array:
-			keys = keys_v
-	keys = _bounded_projection(keys)
-	keys.sort_custom(func(a, b) -> bool:
-		var ta: Vector2i = tile_from_key(str(a))
-		var tb: Vector2i = tile_from_key(str(b))
-		if ta.y != tb.y:
-			return ta.y < tb.y
-		return ta.x < tb.x)
-	var tiles: Array = []
-	for k in keys:
-		tiles.append(tile_from_key(str(k)))
-	return tiles
+		var keys: Variant = _visibility_provider.call("ore_keys", evidence)
+		return _sorted_ore(keys if keys is Array else _ore_tiles.keys())
+	# Avoid quadratic insertion on bulk discovery and save restoration.
+	if not _ore_index_ready:
+		_ordered_ore = _sorted_ore(_ore_tiles.keys())
+		_ore_index_ready = true
+	else:
+		for tile in _ore_changes:
+			var pos := _ordered_ore.bsearch_custom(tile, _ore_before)
+			var indexed: bool = pos < _ordered_ore.size() and _ordered_ore[pos] == tile
+			if _ore_changes[tile] and not indexed:
+				_ordered_ore.insert(pos, tile)
+			elif not _ore_changes[tile] and indexed:
+				_ordered_ore.remove_at(pos)
+	_ore_changes.clear()
+	return _ordered_ore.duplicate()
 
 
 func remembered_ore_count() -> int:
@@ -536,8 +594,10 @@ static func _valid_fauna_code(v: Variant) -> bool:
 func deserialize(data: Dictionary) -> bool:
 	if data.is_empty():
 		_cells = {}
+		_observed_chunks.clear()
 		_visible.clear()
 		_ore_tiles.clear()
+		_reset_ore_index()
 		return true
 	if not _is_int(data.get("version", null)):
 		return false
@@ -555,6 +615,7 @@ func deserialize(data: Dictionary) -> bool:
 	elif version >= V4_STATE_VERSION:
 		expected_fields = 9
 	var decoded: Dictionary = {}
+	var decoded_chunks: Dictionary[Vector2i, bool] = {}
 	for item in (cells_v as Array):
 		if not (item is Array):
 			return false
@@ -595,9 +656,12 @@ func deserialize(data: Dictionary) -> bool:
 				return false
 			cell["fauna"] = int(rec[8])
 		decoded[k] = cell
+		decoded_chunks[ChunkCoordsScript.world_to_chunk(tile)] = true
 	_cells = decoded
+	_observed_chunks = decoded_chunks
 	_visible.clear()
 	_ore_tiles.clear()
+	_reset_ore_index()
 	for k in _cells.keys():
 		if int((_cells[k] as Dictionary).get("ore_id", 0)) > 0:
 			_ore_tiles[k] = true

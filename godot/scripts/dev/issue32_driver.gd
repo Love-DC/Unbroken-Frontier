@@ -136,9 +136,9 @@ func _check_help() -> void:
 		"real key table")
 	_check("help_lists_escape_pause", help.contains("Esc: open the pause menu"),
 		"Esc entry")
-	_check("help_does_not_claim_right_click_chops",
-		not help.contains("Right click a tree") and "Trees are felled automatically"
-			in str(PlayerTextScript.guide_detail(2)), "no stale chop claim")
+	_check("guide_names_mature_tree_order",
+		str(PlayerTextScript.guide_detail(2)).contains("right-click a mature tree to assign chopping"),
+		PlayerTextScript.guide_detail(2))
 	_check("help_offers_guide_reopen", help.contains("reopen the first-entry guide"), "help entry")
 
 
@@ -289,8 +289,8 @@ func _check_context() -> void:
 	_controller.call("debug_set_tree", tree_tile, 1, 3, true)
 	_hover(tree_tile)
 	await _wait_frames(2)
-	_check("tree_context_is_automatic", _hint().contains("自动砍伐") and not _hint().contains("右键砍"),
-		_hint())
+	_check("tree_context_names_automatic_and_manual",
+		_hint() == "成树可从菜单指派伐木（鼠标右键），也可自动伐木。", _hint())
 
 	_controller.call("set_architect_cursor", Vector2i.ZERO)
 	_controller.call("toggle_architect")

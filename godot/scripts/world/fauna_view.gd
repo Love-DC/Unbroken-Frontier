@@ -49,7 +49,7 @@ var _fog_state: Object = null
 var _active_data: Dictionary = {}
 var _pending_fauna_projection: Dictionary = {}
 ## world tile key -> atlas index currently painted (only non-empty entries).
-var _drawn: Dictionary = {}
+var _drawn: Dictionary[Vector2i, int] = {}
 var _set_ops: int = 0
 var _erased_ops: int = 0
 
@@ -187,21 +187,27 @@ func _desired_atlas(world_tile: Vector2i) -> int:
 	if state == 0: # UNEXPLORED: never draw
 		return -1
 	if state == 1: # EXPLORED: last observation, from the persisted fog memory
-		if not _fog_state.has_method("get_remembered_fauna"):
-			return -1
-		var mem: Dictionary = _fog_state.call("get_remembered_fauna", world_tile)
-		if not bool(mem.get("known", false)):
-			return -1
-		return _atlas_for(int(mem.get("species", 0)), bool(mem.get("mature", false)),
-			bool(mem.get("male", false)), true)
+		return _remembered_atlas(world_tile)
 	# VISIBLE: live data only. A chunk that is not active draws nothing rather
 	# than presenting a remembered animal as the current truth.
 	var chunk: Vector2i = CoordsScript.world_to_chunk(world_tile)
 	var data_v: Variant = _active_data.get(CoordsScript.chunk_key(chunk), null)
 	if data_v == null:
 		return -1
-	var local: Vector2i = CoordsScript.world_to_local_tile(world_tile)
-	var animal: Dictionary = FaunaEcologyScript.animal_at(data_v as Object, world_tile)
+	return _live_atlas(FaunaEcologyScript.animal_at(data_v as Object, world_tile))
+
+
+func _remembered_atlas(world_tile: Vector2i) -> int:
+	if not _fog_state.has_method("get_remembered_fauna"):
+		return -1
+	var mem: Dictionary = _fog_state.call("get_remembered_fauna", world_tile)
+	if not bool(mem.get("known", false)):
+		return -1
+	return _atlas_for(int(mem.get("species", 0)), bool(mem.get("mature", false)),
+		bool(mem.get("male", false)), true)
+
+
+func _live_atlas(animal: Dictionary) -> int:
 	if animal.is_empty():
 		return -1
 	return _atlas_for(int(animal.get("species", 0)),
@@ -210,19 +216,18 @@ func _desired_atlas(world_tile: Vector2i) -> int:
 
 
 func _paint(world_tile: Vector2i, atlas: int) -> void:
-	var k: String = CoordsScript.chunk_key(world_tile)
+	# Tile positions are already exact dictionary keys; hidden tiles need
+	# neither a coordinate string nor a second lookup to attempt removal.
 	if atlas < 0:
-		if _drawn.has(k):
+		if _drawn.erase(world_tile):
 			erase_cell(world_tile)
-			_drawn.erase(k)
 			_erased_ops += 1
 		return
-	if int(_drawn.get(k, -1)) == atlas:
+	if int(_drawn.get(world_tile, -1)) == atlas:
 		return
 	set_cell(world_tile, 0, Vector2i(atlas, 0), 0)
-	_drawn[k] = atlas
+	_drawn[world_tile] = atlas
 	_set_ops += 1
-
 
 func apply_chunk(data: Object) -> int:
 	_ensure_species_atlas()
@@ -235,10 +240,20 @@ func apply_chunk(data: Object) -> int:
 	else:
 		_pending_fauna_projection.erase(key)
 	var before: int = _set_ops + _erased_ops
+	var indexed := FaunaEcologyScript.index_herd(data)
 	for ly in size:
 		for lx in size:
 			var world_tile := Vector2i(origin.x + lx, origin.y + ly)
-			_paint(world_tile, _desired_atlas(world_tile))
+			var atlas := -1
+			if _fog_state != null:
+				var state: int = int(_fog_state.call("get_state", world_tile))
+				if state == 1:
+					atlas = _remembered_atlas(world_tile)
+				elif state != 0:
+					var current: Variant = indexed.get(world_tile)
+					if current != null:
+						atlas = _live_atlas(current as Dictionary)
+			_paint(world_tile, atlas)
 	return (_set_ops + _erased_ops) - before
 
 
@@ -282,18 +297,11 @@ func refresh_tile(world_tile: Vector2i) -> void:
 ## where the set of explored cells itself may have changed.
 func refresh_all() -> int:
 	var before: int = _set_ops + _erased_ops
-	for k in _drawn.keys():
+	for tile: Vector2i in _drawn.keys():
 		if _fog_state == null or not _fog_state.has_method("get_state"):
 			continue
-		_paint(_tile_from_key(str(k)), _desired_atlas(_tile_from_key(str(k))))
+		_paint(tile, _desired_atlas(tile))
 	return (_set_ops + _erased_ops) - before
-
-
-static func _tile_from_key(k: String) -> Vector2i:
-	var parts: PackedStringArray = k.split(",")
-	if parts.size() != 2:
-		return Vector2i.ZERO
-	return Vector2i(int(parts[0]), int(parts[1]))
 
 
 func erase_chunk(data: Object) -> int:
@@ -312,8 +320,8 @@ func erase_chunk(data: Object) -> int:
 ## from. Called when a different save slot is adopted.
 func reset_view() -> int:
 	var before: int = _set_ops + _erased_ops
-	for k in _drawn.keys():
-		erase_cell(_tile_from_key(str(k)))
+	for tile: Vector2i in _drawn:
+		erase_cell(tile)
 	_erased_ops += _drawn.size()
 	_drawn.clear()
 	_active_data.clear()

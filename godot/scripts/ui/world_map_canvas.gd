@@ -2,6 +2,7 @@ extends Control
 ## Independent exploration-map canvas. The HUD owns opening, closing and world
 ## input isolation. This canvas can only read ExplorationState memory.
 const Memory = preload("res://scripts/world/exploration_state.gd")
+const PlantTypes = preload("res://scripts/world/plant_types.gd")
 const LEVELS: Array[int] = [64, 128, 256]
 const PIXELS_PER_FRAME: int = 4096
 const TERRAIN: Array[Color] = [
@@ -25,6 +26,7 @@ var _drag_fraction := Vector2.ZERO
 var _hover_point: Variant = null
 var _markers: Array[Vector2i] = []
 var _camera_tile := Vector2i.ZERO
+var _updating_label: Label
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -32,6 +34,15 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	clip_contents = true
 	mouse_exited.connect(func() -> void: _hover_point = null)
+	_updating_label = Label.new()
+	_updating_label.name = "MapUpdatingStatus"
+	_updating_label.text = "Updating map..."
+	_updating_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_updating_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_updating_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_updating_label)
+	_updating_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_updating_label.visible = _memory != null and _texture == null
 
 func bind_memory(memory: Object, center: Vector2i) -> void:
 	_hover_point = null
@@ -50,10 +61,16 @@ func unbind_memory() -> void:
 	_texture = null
 	_markers.clear()
 	_dragging = false
+	if is_instance_valid(_updating_label):
+		_updating_label.hide()
 	queue_redraw()
 
 
 func set_markers(camera_tile: Vector2i, colonists: Array[Vector2i]) -> void:
+	# Unchanged snapshots do not rebuild the draw list. The map's texture,
+	# zoom and pan keep their own redraw paths.
+	if _camera_tile == camera_tile and _markers == colonists:
+		return
 	_camera_tile = camera_tile
 	_markers = colonists.duplicate()
 	queue_redraw()
@@ -87,11 +104,15 @@ func change_zoom(direction: int, pointer: Variant = null) -> void:
 func _restart(clear_display: bool) -> void:
 	var side: int = span()
 	_origin = _center - Vector2i(side / 2, side / 2)
-	_image = Image.create_empty(side, side, false, Image.FORMAT_RGB8)
-	_image.fill(Color.BLACK)
+	# Drag and wheel events can move the map several times before the next
+	# render step. Update interaction coordinates now, but only allocate the
+	# raster for the final origin that actually gets sampled.
+	_image = null
 	_next_pixel = 0
 	if clear_display:
 		_texture = null
+	if is_instance_valid(_updating_label):
+		_updating_label.visible = _memory != null and _texture == null
 	queue_redraw()
 
 ## Uses only observations already stored in the colony's exploration memory.
@@ -118,17 +139,24 @@ func remembered_color(tile: Vector2i) -> Color:
 
 ## Returns the number of sampled cells, useful for deterministic budget tests.
 func step_render(budget: int = PIXELS_PER_FRAME) -> int:
-	if _image == null:
+	if _memory == null:
 		return 0
 	var side: int = span()
 	var limit: int = mini(_next_pixel + clampi(budget, 0, PIXELS_PER_FRAME), side * side)
 	var count: int = limit - _next_pixel
+	if count <= 0:
+		return 0
+	if _image == null:
+		# Every pixel is sampled before publishing the texture.
+		_image = Image.create_empty(side, side, false, Image.FORMAT_RGB8)
 	while _next_pixel < limit:
 		var local := Vector2i(_next_pixel % side, _next_pixel / side)
 		_image.set_pixelv(local, remembered_color(_origin + local))
 		_next_pixel += 1
 	if count > 0 and _next_pixel == side * side:
 		_texture = ImageTexture.create_from_image(_image)
+		if is_instance_valid(_updating_label):
+			_updating_label.hide()
 		queue_redraw()
 	return count
 
@@ -169,6 +197,8 @@ func _get_tooltip(at_position: Vector2) -> String:
 	var plant: Dictionary = _memory.call("get_remembered_plant", tile)
 	if bool(plant.get("corrupted", false)):
 		lines.append(tr("Corrupted land"))
+	elif int(plant.get("species", 0)) == PlantTypes.BERRY_BUSH:
+		lines.append(tr("Berry bush"))
 	var ore: Dictionary = _memory.call("get_remembered_ore", tile)
 	if int(ore.get("ore_remaining", 0)) > 0:
 		match int(ore.get("ore_id", 0)):

@@ -64,6 +64,9 @@ func _run() -> void:
 		quit(2)
 		return
 	root.size = Vector2i(900, 600)
+	if "--uf-other-save-only" in OS.get_cmdline_user_args():
+		await _other_save_contract(user)
+		return
 	var original := Menu.instantiate()
 	# The integrated scene now ships the consumer. Exercise the supported
 	# no-consumer fallback explicitly as well as the live shipped gate.
@@ -219,3 +222,110 @@ func _run() -> void:
 	_check(not Launch.take(root).ok, "late hidden file prevents fresh launch")
 	print("WORLD_LAUNCH_MENU %d/%d" % [_checks - _failed, _checks])
 	quit(0 if _failed == 0 else 1)
+
+
+func _finish_other_save_contract() -> void:
+	print("UF_OTHER_SAVE_PICKER %d/%d" % [_checks - _failed, _checks])
+	quit(0 if _failed == 0 and _checks == 9 else 1)
+
+
+func _other_save_contract(user: DirAccess) -> void:
+	# Use the same valid legacy save exercised by the stock menu contract.
+	# No save logic is mocked: only the final scene transition is recorded.
+	if user.make_dir_recursive("saves/default") != OK:
+		quit(2)
+		return
+	_write("default/world.json", "[]")
+	_write("default/keep.txt", "failure-folder witness")
+	var main := _menu()
+	await process_frame
+	main.new_game_button.pressed.emit()
+	var bad_only := main._picker
+	_check(bad_only != null and bad_only.find_child("ChooseOtherSave", true, false) == null
+		and bad_only.find_child("Back", true, false) != null and main.transitions == 0
+		and not root.has_meta(Launch.KEY), "only corrupt save has Back and no alternate action")
+	main.free()
+	var saved := DirAccess.open(SAVES)
+	if saved.make_dir("colony_1") != OK:
+		quit(2)
+		return
+	_write("colony_1/world.json", LEGACY)
+	main = _menu()
+	await process_frame
+	main.new_game_button.pressed.emit()
+	var error := main._picker
+	var alternative := error.find_child("ChooseOtherSave", true, false) as Button if error != null else null
+	_check(alternative != null and main.transitions == 0 and not root.has_meta(Launch.KEY),
+		"corrupt save now offers an explicit alternative without starting a world")
+	if alternative == null:
+		main.free()
+		_finish_other_save_contract()
+		return
+	var held := saved.rename("colony_1/world.json", "colony_1/renamed.json")
+	alternative.pressed.emit()
+	_check(held == OK and alternative.disabled and main._picker == error
+		and error.find_child("Back", true, false) != null and not root.has_meta(Launch.KEY),
+		"vanishing alternative keeps the same error and usable Back")
+	if saved.rename("colony_1/renamed.json", "colony_1/world.json") != OK:
+		main.free()
+		quit(2)
+		return
+	main.free()
+	main = _menu()
+	await process_frame
+	main.new_game_button.pressed.emit()
+	var retry := main._picker.find_child("ChooseOtherSave", true, false) as Button if main._picker != null else null
+	if retry == null:
+		main.free()
+		_finish_other_save_contract()
+		return
+	retry.pressed.emit()
+	var chooser := main._picker
+	var healthy := chooser.find_child("Load_colony_1", true, false) as Button if chooser != null else null
+	_check(healthy != null and chooser.find_child("Load_default", true, false) == null
+		and chooser.find_child("CreateColony", true, false) == null, "recovery lists only other existing slots")
+	_check(main.transitions == 0 and not root.has_meta(Launch.KEY), "opening recovery does not auto-select")
+	var back := chooser.find_child("Back", true, false) as Button if chooser != null else null
+	if back != null:
+		back.pressed.emit()
+	_check(main._picker == null and main.new_game_button.has_focus()
+		and main.transitions == 0 and not root.has_meta(Launch.KEY), "Back returns to main without retrying the corrupt slot")
+	if saved.make_dir("colony_2") != OK:
+		main.free()
+		quit(2)
+		return
+	_write("colony_2/world.json", "{}")
+	main.new_game_button.pressed.emit()
+	retry = main._picker.find_child("ChooseOtherSave", true, false) as Button if main._picker != null else null
+	if retry != null:
+		retry.pressed.emit()
+	var invalid := main._picker.find_child("Load_colony_2", true, false) as Button if main._picker != null else null
+	if invalid != null:
+		invalid.pressed.emit()
+	var detail := main._picker.find_child("ColonyErrorDetail", true, false) as Label if main._picker != null else null
+	_check(invalid != null and detail != null and main.transitions == 0
+		and detail.text == main._t("The save is missing or invalid. Nothing was overwritten.", "存档缺失或损坏，未覆盖任何存档。")
+		and not root.has_meta(Launch.KEY), "an explicitly chosen corrupt alternative still uses the normal invalid-save route")
+	if main._picker != null:
+		back = main._picker.find_child("Back", true, false) as Button
+		if back != null:
+			back.pressed.emit()
+	main.new_game_button.pressed.emit()
+	retry = main._picker.find_child("ChooseOtherSave", true, false) as Button if main._picker != null else null
+	if retry != null:
+		retry.pressed.emit()
+	healthy = main._picker.find_child("Load_colony_1", true, false) as Button if main._picker != null else null
+	if healthy != null:
+		healthy.pressed.emit()
+	_check(main.transitions == 1 and Launch.take(root) == {"ok": true, "intent": "continue", "slot": "colony_1"},
+		"explicit healthy button stages ordinary real save preflight")
+	var bad := DirAccess.open(SAVES + "default")
+	_check(FileAccess.get_file_as_string(SAVES + "default/world.json") == "[]"
+		and FileAccess.get_file_as_string(SAVES + "default/keep.txt") == "failure-folder witness"
+		and bad.get_files().size() == 2 and bad.get_directories().is_empty()
+		and FileAccess.get_file_as_string(SAVES + "colony_1/world.json") == LEGACY
+		and FileAccess.get_file_as_string(SAVES + "colony_2/world.json") == "{}"
+		and saved.get_directories().size() == 3 and saved.get_files().is_empty(),
+		"failed directory, existing healthy save and slot list remain unchanged")
+	main.free()
+	_finish_other_save_contract()

@@ -4,6 +4,7 @@ extends RefCounted
 ## Authoritative discovered-only state. Exhausted cells remain occupied forever.
 const Geology = preload("res://scripts/world/underground_geology.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
+const ScanOreKinds = preload("res://scripts/world/surface_ore.gd")
 const MAX_INDEX: int = 1000000
 const DRILL_RADIUS: int = 6
 
@@ -25,13 +26,19 @@ func deposits() -> Array:
 		rows.append((_deposits[id] as Dictionary).duplicate(true))
 	return rows
 
-func discover(seed: int, scanner_id: String, origin: Vector2i, bounds: Object = null) -> Dictionary:
+func discover(seed: int, scanner_id: String, origin: Vector2i, bounds: Object = null,
+		ore_filter: int = ScanOreKinds.ORE_NONE) -> Dictionary:
 	var index: int = next_index(scanner_id)
-	if not _valid_scanner_id(scanner_id) or index >= MAX_INDEX:
+	if not _valid_scanner_id(scanner_id) or index >= MAX_INDEX \
+			or ore_filter not in [ScanOreKinds.ORE_NONE, ScanOreKinds.ORE_IRON, ScanOreKinds.ORE_COPPER]:
 		return {}
 	for attempt in range(Geology.MAX_ATTEMPTS):
 		var row: Dictionary = Geology.candidate(seed, scanner_id, index, origin, attempt)
 		if row.is_empty():
+			continue
+		# The same attempts, radius, deposit identities and geology apply
+		# regardless of preference. Rejected alternatives are not discoveries.
+		if ore_filter != ScanOreKinds.ORE_NONE and int(row["ore_id"]) != ore_filter:
 			continue
 		var collision: bool = false
 		for cell in row["cells"]:
@@ -52,6 +59,18 @@ func _insert(row: Dictionary) -> void:
 		_occupied[Vector2i(int(cell["x"]), int(cell["y"]))] = id
 	var scanner: String = str(row["scanner_id"])
 	_next[scanner] = maxi(next_index(scanner), int(row["index"]) + 1)
+
+## Exact per-cell observation of already discovered ore, including spent cells.
+## This uses the recorded spatial index and never generates undiscovered geology.
+func discovered_cell_at(tile: Vector2i) -> Dictionary:
+	if not _occupied.has(tile):
+		return {}
+	var row: Dictionary = _deposits[_occupied[tile]]
+	for cell: Dictionary in row["cells"]:
+		if int(cell["x"]) == tile.x and int(cell["y"]) == tile.y:
+			return {"ore_id": int(row["ore_id"]), "remaining": int(cell["remaining"])}
+	return {}
+
 
 ## Only discovered cells can be selected. Stable y/x tie-breaking.
 func nearest(origin: Vector2i, radius: int = DRILL_RADIUS) -> Dictionary:

@@ -69,6 +69,27 @@ func claim(key: String, colonist_id: String) -> bool:
 	return true
 
 
+## Acquire the task and physical source together. Only newly acquired keys
+## belong to this attempt, so rejecting a command cannot undo an earlier order.
+func claim_trip(target: String, source: String, actor: String, acquired: Array[String]) -> bool:
+	if not acquired.is_empty() or target.is_empty() or actor.is_empty():
+		return false
+	for key: String in [target, source]:
+		if key.is_empty() or owner_of(key) == actor:
+			continue
+		if not claim(key, actor):
+			rollback_trip(acquired, actor)
+			return false
+		acquired.append(key)
+	return true
+
+
+func rollback_trip(acquired: Array[String], actor: String) -> void:
+	for key in acquired:
+		release(key, actor)
+	acquired.clear()
+
+
 ## Release a key. With an explicit colonist id only the owner may release it, so
 ## a stale colonist cannot steal or drop somebody else's reservation.
 func release(key: String, colonist_id: String = "") -> bool:
@@ -211,9 +232,3 @@ func sort_by_path_cost(samples: Array) -> Array:
 			return ca < cb
 		return str(a.get("key", "")) < str(b.get("key", "")))
 	return ranked
-
-
-## True when `job` is one of the two implemented providers.
-static func is_supported_job(job: String) -> bool:
-	return WorkSettings.is_known_job(job)
-

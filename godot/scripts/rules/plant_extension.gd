@@ -6,7 +6,8 @@ extends RefCounted
 const FIRST_ID := 3
 const LAST_ID := 16
 const Catalog := preload("res://scripts/rules/module_catalog.gd")
-const FIELDS := ["id", "name", "color", "weight", "max_biomass", "regrow_rate", "harvest"]
+const ItemDefinition := preload("res://scripts/rules/item_definition.gd")
+const FIELDS := ["id", "name", "color", "weight", "max_biomass", "regrow_rate", "harvest", "nutrition"]
 
 
 static func validate(entries: Array) -> String:
@@ -32,6 +33,9 @@ static func validate(entries: Array) -> String:
 			if seen.has(crop):
 				return label + ".harvest duplicates " + crop
 			seen[crop] = true
+		if entry.has("nutrition"):
+			if not entry.has("harvest") or ItemDefinition.nutrition_profile(entry.nutrition).is_empty():
+				return label + ".nutrition needs a harvest item and must be 1..100"
 		var title: Variant = entry.get("name")
 		if not title is String or title.strip_edges().is_empty() or title.length() > 48:
 			return label + ".name must be 1..48 characters"

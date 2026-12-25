@@ -7,6 +7,7 @@ extends Node
 ##   prepare  build a stored world, save it, write expectations, quit
 ##   verify   fresh process: --uf-autoload-save=<slot> reads that slot back
 ##   gui      real windowed mouse/keyboard walkthrough with screenshots
+##   retrieve-menu  focused mixed-stock menu regression
 ##
 ## The invariant is the sum across every authoritative owner:
 ##   ground + cargo + storage + building.delivered + explicitly consumed
@@ -18,6 +19,7 @@ const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 const WorkSettingsScript = preload("res://scripts/world/work_settings.gd")
 const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
 const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
+const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const RegressionResultScript = preload("res://scripts/dev/regression_result.gd")
 
 const SLOT: String = "mvp05a_storage"
@@ -61,6 +63,8 @@ func _dispatch() -> void:
 			await _run_verify()
 		"gui":
 			await _run_gui()
+		"retrieve-menu":
+			await _run_retrieve_menu_checks()
 		"mixed-pickup":
 			await _run_mixed_pickup()
 			await _run_retargeted_pickup()
@@ -87,6 +91,7 @@ func _run_full() -> void:
 	await _run_capacity_checks()
 	await _run_fault_checks()
 	await _run_retrieval_checks()
+	await _run_retrieve_menu_checks()
 	await _run_invalidation_checks()
 	await _run_persistence_checks()
 	await _run_chunk_and_slot_checks()
@@ -499,6 +504,51 @@ func _run_retrieval_checks() -> void:
 		str(_controller.call("debug_claim_owner", "retrieve:%s:%s" % [id, CARRIER])) == "")
 
 
+func _run_retrieve_menu_checks() -> void:
+	var started := await _prepare_world(SLOT)
+	_check("retrieve_menu_world_started", started)
+	if not started:
+		return
+	var id := _place_storage()
+	_check("retrieve_menu_storage_placed", not id.is_empty())
+	if id.is_empty():
+		return
+	var colony: Object = _controller.call("colony_object")
+	var log_item := ItemTypesScript.ID_WOOD_LOG
+	var plank_item := ItemTypesScript.ID_WOOD_PLANK
+	colony.call("add_storage", id, log_item, 1)
+	colony.call("add_storage", id, plank_item, 2)
+	var previous_locale := TranslationServer.get_locale()
+	TranslationServer.set_locale("en")
+	var screen := get_viewport().get_canvas_transform() * ExplorationScript.tile_center_world(SITE)
+	var original := _retrieve_menu_label(screen)
+	_check("retrieve_menu_names_first_mixed_item",
+		original == "Retrieve 1 × wood", original)
+	# A construction pickup can change the stock while the menu stays open.
+	colony.call("remove_storage", id, log_item, 1)
+	var stale: Dictionary = _controller.call("execute_context_action", "retrieve")
+	_check("retrieve_menu_rejects_changed_item",
+		not bool(stale.get("ok", false))
+		and str(stale.get("error", "")) == "Storage contents changed. Open the menu again.", str(stale))
+	_check("retrieve_menu_stale_preserves_other_item",
+		int(colony.call("storage_total", id, plank_item)) == 2
+		and int(_controller.call("carried_count_of", CARRIER)) == 0)
+	var fresh := _retrieve_menu_label(screen)
+	_check("retrieve_menu_reopen_names_current_item",
+		fresh == "Retrieve 1 × plank", fresh)
+	var accepted: Dictionary = _controller.call("execute_context_action", "retrieve")
+	_check("retrieve_menu_fresh_action_is_accepted", bool(accepted.get("ok", false)), str(accepted))
+	TranslationServer.set_locale(previous_locale)
+
+
+func _retrieve_menu_label(screen: Vector2) -> String:
+	var payload: Dictionary = _controller.call("context_actions_at_screen", screen)
+	for action: Dictionary in (payload.get("actions", []) as Array):
+		if str(action.get("id", "")) == "retrieve":
+			return str(action.get("label", ""))
+	return ""
+
+
 func _run_invalidation_checks() -> void:
 	_check("invalid_world_started", await _prepare_world(SLOT), "fresh world")
 	var id: String = _place_storage()
@@ -555,17 +605,34 @@ func _run_persistence_checks() -> void:
 
 func _run_chunk_and_slot_checks() -> void:
 	_check("chunk_world_started", await _prepare_world(SLOT), "fresh world")
-	# This check is about chunk persistence, not hauling: park the carriers so the
-	# ground pile cannot be collected while the chunk is being unloaded/reloaded.
+	# This check is about chunk persistence, not hauling: keep the fixture
+	# pile intact while testing actor pins and the subsequent chunk eviction.
 	for index in 2:
 		_controller.call("set_work_priority", _colonist_id(index),
 			WorkSettingsScript.JOB_HAULING, 0)
+	var source_key := ChunkCoordsScript.chunk_key(Vector2i.ZERO)
 	var id: String = _place_storage()
 	var colony: Object = _controller.call("colony_object")
 	colony.call("add_storage", id, ItemTypesScript.ID_WOOD_LOG, 5)
 	var seeded: Dictionary = await _seed(PILE, 4)
 	_check("chunk_pile_seeded", bool(seeded.get("ok", false)), str(seeded))
 	_controller.call("debug_move_camera", Vector2(30000.0, 30000.0))
+	await _wait_frames(12)
+	# The live colonists still stand in the origin chunk. A distant camera
+	# cannot evict a chunk pinned by a standing actor, even if hauling is off.
+	_check("chunk_stays_active_while_actor_pinned",
+		(_controller.call("pinned_chunk_keys") as Array).has(source_key)
+		and bool(_controller.call("chunk_active", Vector2i.ZERO)))
+	# Move only fixture actors into the adjoining chunk and clear old work or
+	# movement targets. This releases the source pin without disabling pins.
+	for index in 2:
+		var actor: Node2D = _controller.call("colonist_node", index) as Node2D
+		actor.call("stop")
+		var parked := Vector2i(ChunkCoordsScript.CHUNK_SIZE + 10 + index, SITE.y)
+		actor.global_position = ExplorationScript.tile_center_world(parked)
+	var unpinned: bool = await _wait_until(func() -> bool:
+		return not (_controller.call("pinned_chunk_keys") as Array).has(source_key), 60)
+	_check("chunk_source_pin_released_by_actor_relocation", unpinned)
 	var left: bool = await _wait_until(func() -> bool:
 		return not bool(_controller.call("chunk_active", Vector2i.ZERO)), 600)
 	_check("chunk_unloaded", left, "ground=%d" % int(_ground_total(ItemTypesScript.ID_WOOD_LOG)))

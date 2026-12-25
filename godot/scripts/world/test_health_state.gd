@@ -35,11 +35,43 @@ func _initialize() -> void:
 	survivor.call("ensure_health_values", ["C"])
 	survivor.call("ensure_food_values", ["C"])
 	survivor.call("set_food_value", "C", 0.0)
-	_check("starvation causes damage", is_equal_approx(float(survivor.call("advance_survival_health", "C", 3600.0, false)), -8.0))
-	_check("starvation never heals while resting", is_equal_approx(float(survivor.call("advance_survival_health", "C", 3600.0, true)), -8.0))
+	_check("starvation causes damage", is_equal_approx(float(survivor.call("advance_survival_health", "C", 600.0, false)), -25.0))
+	_check("starvation never heals while resting", is_equal_approx(float(survivor.call("advance_survival_health", "C", 600.0, true)), -25.0))
 	survivor.call("set_food_value", "C", 100.0)
-	_check("fed rest heals", is_equal_approx(float(survivor.call("advance_survival_health", "C", 3600.0, true)), 4.0))
+	# Health follows the 600-second colony day. Only time above 50 food heals.
+	_check("fed rest heals", is_equal_approx(float(survivor.call("advance_survival_health", "C", 60.0, true)), 12.0 * 60.0 / 600.0))
+	_check("rest crossing the fed threshold heals only for 375 seconds",
+		is_equal_approx(float(survivor.call("advance_survival_health", "C", 400.0, true)), 12.0 * 375.0 / 600.0))
+	survivor.call("set_food_value", "C", 50.0)
+	_check("exact food threshold does not heal", float(survivor.call("advance_survival_health", "C", 1.0, true)) == 0.0)
+	survivor.call("set_food_value", "C", 1.0)
+	_check("starvation begins only after the remaining food is gone",
+		is_equal_approx(float(survivor.call("advance_survival_health", "C", 10.0, false)), -25.0 * 2.5 / 600.0))
 	_check("paused step never changes health", float(survivor.call("advance_survival_health", "C", 0.0, true)) == 0.0)
+	# Healthy nourishment alone is not healing. A first meal can stop starvation
+	# without satisfying the recovery threshold; a second meal and rest can.
+	survivor.call("set_food_value", "C", 40.0)
+	_check("one meal stops starvation without healing", float(survivor.call("advance_survival_health", "C", 1.0, true)) == 0.0)
+	survivor.call("set_food_value", "C", 80.0)
+	_check("second meal enables rest recovery", is_equal_approx(float(survivor.call("advance_survival_health", "C", 200.0, true)), 4.0))
+	_check("a fed awake resident does not heal", float(survivor.call("advance_survival_health", "C", 200.0, false)) == 0.0)
+	var famine: Object = ColonyScript.new()
+	famine.call("ensure_health_values", ["D"])
+	famine.call("ensure_food_values", ["D"])
+	famine.call("set_food_value", "D", 0.0)
+	for day in 3:
+		famine.call("advance_survival_health", "D", 600.0, false)
+	var alive_before_fourth := bool(famine.call("is_alive", "D")) and is_equal_approx(float(famine.call("health_value", "D")), 25.0)
+	famine.call("advance_survival_health", "D", 600.0, false)
+	_check("four full colony days without food are fatal", alive_before_fourth and not bool(famine.call("is_alive", "D")))
+	var wound: Object = ColonyScript.new()
+	wound.call("ensure_health_values", ["E"])
+	wound.call("ensure_food_values", ["E"])
+	wound.call("apply_damage", "E", 8.0)
+	wound.call("advance_survival_health", "E", 200.0, true)
+	var first_night := is_equal_approx(float(wound.call("health_value", "E")), 96.0)
+	wound.call("advance_survival_health", "E", 200.0, true)
+	_check("two fully nourished rest periods recover eight damage", first_night and is_equal_approx(float(wound.call("health_value", "E")), 100.0))
 	_check("dead cannot recover", float(colony.call("recover_health", "A", 100.0)) == 0.0)
 	var payload: Dictionary = colony.call("serialize")
 	_check("health is persisted in schema 10", int(payload.get("schema_version", 0)) == 10
@@ -94,6 +126,10 @@ func _initialize() -> void:
 	_check("controller health gate compiles", ControllerScript != null)
 	var old_locale: String = TranslationServer.get_locale()
 	TranslationServer.set_locale("zh_CN")
+	var visible_patient := {"kind": "colonist", "visible": true, "id": "Patient", "health": 37.0, "food": 100.0, "resting": false}
+	_check("visible patient inspection labels actual health", PlayerTextScript.inspection_lines(visible_patient).contains("健康 37%"))
+	visible_patient["visible"] = false
+	_check("hidden patient inspection conceals health", not PlayerTextScript.inspection_lines(visible_patient).contains("37%"))
 	_check("dead state is localized", PlayerTextScript.job_label({"state": "dead"}) == "死亡")
 	TranslationServer.set_locale(old_locale)
 	print("[HEALTH_STATE_RESULT] total=%d failed=%d ok=%s" % [_checks, _failed, str(_failed == 0)])

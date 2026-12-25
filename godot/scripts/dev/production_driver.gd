@@ -130,6 +130,10 @@ func _dispatch() -> void:
 			await _run_carrier_verify()
 		"status_one_log":
 			await _run_status_one_log()
+		"workshop_menu_fog":
+			await _run_pause_checks()
+		"workshop_staffing_hint":
+			await _run_workshop_staffing_hint()
 		"logistics_negative":
 			await _run_logistics_negative()
 		"multi_storage":
@@ -636,6 +640,119 @@ func _run_pause_checks() -> void:
 	_check("context_menu_pauses_the_order",
 		bool(result.get("ok", false)) and not bool(colony.call("production_enabled", workshop)),
 		str(result))
+
+	var origin := _origin_tile(workshop)
+	var menu_point := _world_to_screen(origin)
+	payload = _controller.call("context_actions_at_screen", menu_point) as Dictionary
+	_check("visible_workshop_offers_finite_order", _has_action(payload, "production_1"))
+	var before_ledger := _totals()
+	var memory: Object = _controller.call("map_memory")
+	memory.call("clear_visible")
+	_check("open_workshop_menu_target_is_now_fogged", not bool(memory.call("is_visible", origin)))
+	result = _controller.call("execute_context_action", "production_1")
+	_check("owned_workshop_menu_survives_sight_loss", result.get("ok", false)
+		and colony.call("production_enabled", workshop)
+		and int(colony.call("production_remaining", workshop)) == 1 and _totals() == before_ledger, str(result))
+	_controller.call("inspect_at_screen", menu_point)
+	var hidden: Dictionary = _controller.call("inspect_target")
+	_check("fogged_inspection_uses_own_ledger_only", hidden.get("id") == workshop
+		and not hidden.get("visible", true) and hidden.has("production")
+		and not hidden.has("items") and not hidden.has("production_visible_loose_input"))
+	_check("fogged_pause", _controller.call("command_pause_inspected_production", workshop)
+		and not colony.call("production_enabled", workshop) and colony.call("production_remaining", workshop) == 1)
+	payload = _controller.call("context_actions_at_screen", menu_point)
+	result = _controller.call("execute_context_action", "production_toggle")
+	_check("fogged_resume_keeps_map_hidden", _has_action(payload, "production_toggle")
+		and result.get("ok", false) and colony.call("production_enabled", workshop)
+		and not memory.call("is_visible", origin) and _totals() == before_ledger)
+	_controller.call("command_set_production", workshop, false)
+	payload = _controller.call("context_actions_at_screen", menu_point)
+	result = _controller.call("execute_context_action", "discard_paused_batch")
+	_check("fogged_explicit_discard", _has_action(payload, "discard_paused_batch")
+		and result.get("ok", false) and colony.call("production_remaining", workshop) == 0)
+	var fog: Object = _controller.get("fog")
+	fog.call("refresh_visible")
+	payload = _controller.call("context_actions_at_screen", menu_point) as Dictionary
+	result = _controller.call("execute_context_action", "production_1")
+	_check("reopened_visible_menu_accepts_finite_order",
+		_has_action(payload, "production_1") and bool(result.get("ok", false))
+		and bool(colony.call("production_enabled", workshop))
+		and int(colony.call("production_remaining", workshop)) == 1, str(result))
+	_controller.call("command_set_production", workshop, false)
+	_controller.call("context_actions_at_screen", menu_point)
+	colony.call("remove_building", workshop)
+	var origins: Array[Vector2i] = [origin]
+	var replacement := _place_finished(BuildingTypesScript.TYPE_WOOD_WORKSHOP, origins)
+	result = _controller.call("execute_context_action", "production_4")
+	_check("stale_menu_cannot_order_replacement", replacement != "" and replacement != workshop
+		and not result.get("ok", false) and not colony.call("production_enabled", replacement)
+		and _totals() == before_ledger)
+	var other_origins: Array[Vector2i] = []
+	for candidate in WORKSHOP_ORIGINS:
+		if candidate != origin:
+			other_origins.append(candidate)
+	var second := _place_finished(BuildingTypesScript.TYPE_WOOD_WORKSHOP, other_origins)
+	_check("b6_second_workshop_placed", second != "" and second != replacement, second)
+	_focus(_origin_tile(second))
+	await _wait_frames(2)
+	var second_point := _world_to_screen(_origin_tile(second))
+	payload = _controller.call("context_actions_at_screen", second_point) as Dictionary
+	colony.call("remove_building", second)
+	result = _controller.call("execute_context_action", "production_1")
+	_check("stale_menu_cannot_order_demolished_empty_tile",
+		_has_action(payload, "production_1") and not result.get("ok", false)
+		and not colony.call("production_enabled", replacement)
+		and _totals() == before_ledger, str(result))
+
+	# B7: an owned fogged workshop exposes only its own ledger. Adjacent hidden
+	# enemies, loose ore and another owned structure must not leak into the
+	# workshop menu, inspection text or hit test.
+	var probe_tiles: Array[Vector2i] = []
+	for delta in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
+			Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]:
+		var candidate: Vector2i = origin + delta
+		if bool(_controller.call("is_tile_walkable", candidate)) \
+				and (_controller.call("building_at", candidate) as Dictionary).is_empty():
+			probe_tiles.append(candidate)
+	_check("b7_probe_tiles_found", probe_tiles.size() >= 3, str(probe_tiles))
+	if probe_tiles.size() >= 3:
+		var ore_tile: Vector2i = probe_tiles[0]
+		var chair_tile: Vector2i = probe_tiles[1]
+		var enemy_tile: Vector2i = probe_tiles[2]
+		var seeded_ore: Dictionary = {}
+		for attempt in 20:
+			seeded_ore = _controller.call("debug_add_ground_items", ore_tile,
+				ItemTypesScript.ID_IRON_ORE, 3) as Dictionary
+			if bool(seeded_ore.get("ok", false)):
+				break
+			await _wait_frames(1)
+		var chair: Dictionary = _controller.call("place_building",
+			BuildingTypesScript.TYPE_WOOD_CHAIR, chair_tile) as Dictionary
+		var enemy_row := {"id": "fog-probe:0", "rx": enemy_tile.x, "ry": enemy_tile.y,
+			"x": enemy_tile.x, "y": enemy_tile.y, "hp": 48}
+		var enemy_added: bool = bool(colony.call("introduce_monster", enemy_row))
+		_focus(origin)
+		await _wait_frames(2)
+		memory.call("clear_visible")
+		payload = _controller.call("context_actions_at_screen", menu_point) as Dictionary
+		var menu_text: String = JSON.stringify(payload.get("actions", [])) \
+			+ JSON.stringify(payload.get("notes", []))
+		_controller.call("inspect_at_screen", menu_point)
+		var hidden_target: Dictionary = _controller.call("inspect_target")
+		var hidden_text: String = Text.inspection_lines(hidden_target)
+		var enemy_hit: Dictionary = _controller.call("world_hit_at_screen",
+			_world_to_screen(enemy_tile)) as Dictionary
+		var ore_hit: Dictionary = _controller.call("world_hit_at_screen",
+			_world_to_screen(ore_tile)) as Dictionary
+		_check("fogged_workshop_menu_never_leaks_adjacent_hidden_world",
+			enemy_added and bool(chair.get("ok", false)) and bool(seeded_ore.get("ok", false))
+			and str(enemy_hit.get("kind", "")) != "monster" and not enemy_hit.has("hp")
+			and str(ore_hit.get("kind", "")) != "item" and not ore_hit.has("items")
+			and hidden_target.get("id") == replacement and hidden_target.has("production")
+			and not hidden_text.contains("Health") and not hidden_text.contains("Nearby on the ground")
+			and not menu_text.contains("fog-probe:0") and not menu_text.contains("Health")
+			and not menu_text.contains("Nearby on the ground"), hidden_text)
+
 
 
 ## Both commit halves, with the same fault-injection contract the storage slice
@@ -1157,6 +1274,7 @@ func _run_role_stock() -> void:
 		good.size() == 1 and good[0].get("work_kind") == "produce" and good[0].get("carrier") == CARRIER)
 	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 0)
 	_set_priority(SECOND, WorkSettingsScript.JOB_PRODUCTION, 1)
+	_set_priority(SECOND, WorkSettingsScript.JOB_HAULING, 1)
 	var seeded := cap > 1 and bool(stock.get("ok", false)) and bool(carried.get("ok", false)) \
 		and bool(ordered.get("ok", false)) and int(_totals(berries).total) == cap + 1 \
 		and int(_controller.call("get_work_priority", CARRIER, WorkSettingsScript.JOB_PRODUCTION)) == 0 \
@@ -1171,11 +1289,84 @@ func _run_role_stock() -> void:
 		and offer.get("carrier") == "", str(offer))
 	_controller.call("debug_dispatch_now")
 	_check("role_stock_enabled_cook_claims_original_order", str(_controller.call("debug_claim_owner", key)) == SECOND)
+	# Observe the normal fetch, then put one extra berry in the hauler's hands
+	# so a real two-unit delivery competes with the already active cook.
+	var took_input := await _wait_until(func() -> bool:
+		return int(colony.call("storage_remaining", bin)) == 1 \
+			and int((colony.call("cargo_of", SECOND) as Dictionary).get("count", 0)) == 1, 300)
+	var removed_extra: Dictionary = colony.call("remove_storage", bin, berries, 1)
+	var held_extra: Dictionary = colony.call("add_cargo", CARRIER, berries, 1)
+	var two_space := took_input and bool(removed_extra.get("ok", false)) and bool(held_extra.get("ok", false)) \
+		and int(colony.call("storage_remaining", bin)) == 2 \
+		and int((colony.call("cargo_of", CARRIER) as Dictionary).get("count", 0)) == 2
+	var delivered_part := await _wait_until(func() -> bool:
+		return int(colony.call("storage_total", bin, berries)) == cap - 1 \
+			and int((colony.call("cargo_of", CARRIER) as Dictionary).get("count", 0)) == 1, 300)
+	_check("role_stock_automatic_bulk_deposit_uses_extra_space_but_leaves_one",
+		two_space and delivered_part and int(colony.call("storage_remaining", bin)) == 1
+		and int(_controller.call("_automatic_storage_space", bin, berries)) == 0
+		and int(_totals(berries).total) + int(_totals(meal).total) == cap + 1)
 	var finished := await _wait_until(func() -> bool:
 		return int(_totals(meal).total) == 1 and not bool(colony.call("production_enabled", stove)), 900)
 	_check("role_stock_original_order_uses_one_berry_for_one_meal", finished and int(_totals(berries).total) == cap
 		and int(colony.call("production_remaining", stove)) == 0 and str(_controller.call("debug_claim_owner", key)).is_empty(),
 		"berries=%d meal=%d" % [int(_totals(berries).total), int(_totals(meal).total)])
+	var in_bin := await _wait_until(func() -> bool:
+		return int(colony.call("storage_total", bin, meal)) == 1, 900)
+	_check("role_stock_meal_reaches_pantry_without_losing_raw_food", in_bin
+		and int(colony.call("storage_total", bin, berries)) == cap - 1
+		and int(_totals(berries).total) == cap and int(_totals(meal).total) == 1,
+		"berries=%d meal_in_bin=%d meal_total=%d" % [int(colony.call("storage_total", bin, berries)),
+			int(colony.call("storage_total", bin, meal)), int(_totals(meal).total)])
+	if not in_bin:
+		return
+
+	# End-to-end ownership is established above. Now probe each release
+	# condition in the same live world without advancing between mutations.
+	colony.call("remove_storage", bin, meal, 1)
+	_check("role_stock_without_order_or_meal_uses_full_capacity",
+		int(_controller.call("_automatic_storage_space", bin, berries)) == 1)
+	var out: Vector2i = colony.call("building_interact_tile", stove)
+	var ground: Dictionary = _controller.call("debug_add_ground_items", out, meal, 1)
+	_check("role_stock_waiting_meal_holds_a_slot_without_changing_manual_capacity",
+		bool(ground.get("ok", false))
+		and int(_controller.call("_automatic_storage_space", bin, berries)) == 0
+		and int((colony.call("can_accept_storage", bin, berries, 1) as Dictionary).get("accepted", 0)) == 1)
+	var alternative := _place_finished(BuildingTypesScript.TYPE_WOOD_FOOD_BIN, STORAGE_ORIGINS)
+	_check("role_stock_another_food_bin_releases_the_automatic_slot", not alternative.is_empty()
+		and int(_controller.call("_automatic_storage_space", bin, berries)) == 1)
+	if not alternative.is_empty():
+		_controller.call("demolish_building", alternative)
+	_controller.call("debug_remove_ground_items", out, meal, 1)
+	_check("role_stock_lost_meal_releases_the_slot",
+		int(_controller.call("_automatic_storage_space", bin, berries)) == 1)
+
+	_set_priority(CARRIER, WorkSettingsScript.JOB_HAULING, 0)
+	_controller.call("command_set_production", stove, true, 1)
+	var fetched := await _wait_until(func() -> bool:
+		return int(colony.call("storage_remaining", bin)) == 2 \
+			and str(_controller.call("debug_claim_owner", key)) == SECOND, 300)
+	var reserved: bool = fetched and int(_controller.call("_automatic_storage_space", bin, berries)) == 1
+	var paused: Dictionary = _controller.call("command_set_production", stove, false)
+	_check("role_stock_cancelled_order_releases_slot_and_keeps_input", reserved and bool(paused.get("ok", false))
+		and int(_controller.call("_automatic_storage_space", bin, berries)) == 2
+		and int((colony.call("cargo_of", SECOND) as Dictionary).get("count", 0)) == 1)
+
+	# Ground food must not deadlock the only hauler: nobody can pick up
+	# a different item while holding berries, and cooking is now stopped.
+	_set_priority(SECOND, WorkSettingsScript.JOB_HAULING, 0)
+	_set_priority(CARRIER, WorkSettingsScript.JOB_HAULING, 1)
+	var top_up: Dictionary = colony.call("add_storage", bin, berries, 1)
+	var pending: Dictionary = _controller.call("debug_add_ground_items", out, meal, 1)
+	var before_last: int = int(_totals(berries).total)
+	var sole_loaded := bool(top_up.get("ok", false)) and bool(pending.get("ok", false)) \
+		and int(colony.call("storage_remaining", bin)) == 1 \
+		and int((colony.call("cargo_of", CARRIER) as Dictionary).get("count", 0)) == 1
+	var drained_cargo := await _wait_until(func() -> bool:
+		return int((colony.call("cargo_of", CARRIER) as Dictionary).get("count", 0)) == 0, 240)
+	_check("role_stock_ground_meal_does_not_lock_the_only_loaded_hauler",
+		sole_loaded and drained_cargo and int(colony.call("storage_total", bin, berries)) == cap
+		and int(_totals(berries).total) == before_last and int(_totals(meal).ground) == 1)
 
 
 func _run_haul_role() -> void:
@@ -1500,6 +1691,18 @@ func _run_carrier_verify() -> void:
 	if not bool(autoload.get("ok", false)):
 		_controller.call("set_simulation_paused", false)
 		return
+	# The slot can be decoded before the saved positions are walkable. Try
+	# dispatch while the placement plan is pending, then wait for settlement.
+	if _controller.call("actor_location_restore_pending"):
+		_controller.call("set_simulation_paused", false)
+		var early: int = _controller.call("debug_dispatch_now")
+		_controller.call("set_simulation_paused", true)
+		_check("carrier_no_claim_from_template", early == 0, "claims=%d" % early)
+		for frame in 600:
+			if not _controller.call("actor_location_restore_pending"):
+				break
+			await get_tree().process_frame
+	_check("carrier_placement_ready", not _controller.call("save_blocked"))
 	var expected: Dictionary = _read_report(CARRIER_REPORT_PATH + ".prepare").get("expected", {})
 	var workshop: String = str(expected.get("workshop", ""))
 	var storage: String = str(expected.get("storage", ""))
@@ -1608,6 +1811,67 @@ func _run_carrier_verify() -> void:
 # -------------------------------------------------------- status / logistics
 
 ## One crate log only: the HUD must follow the carrier, not the empty crate.
+func _run_workshop_staffing_hint() -> void:
+	_check("staffing_fresh_world", await _prepare_world(STATUS_SLOT), "fresh world")
+	_controller.call("set_simulation_paused", true)
+	var workshop := _place_finished(BuildingTypesScript.TYPE_WOOD_WORKSHOP, WORKSHOP_ORIGINS)
+	var storage := _place_finished(BuildingTypesScript.TYPE_WOOD_STORAGE, STORAGE_ORIGINS)
+	_check("staffing_workshop_and_storage", workshop != "" and storage != "")
+	if workshop == "" or storage == "":
+		return
+	var colony: Object = _controller.call("colony_object")
+	var interact: Vector2i = colony.call("building_interact_tile", workshop)
+	_controller.call("debug_move_colonist_keep_work", 0, ExplorationScript.tile_center_world(interact))
+	var fog: Object = _controller.get("fog")
+	fog.call("refresh_visible")
+	var origin := _origin_tile(workshop)
+	_focus(origin)
+	await _wait_frames(2)
+	var hit: Dictionary = _controller.call("inspect_at_screen", _world_to_screen(origin))
+	_check("staffing_real_inspection_target", hit.get("id") == workshop and hit.get("visible", false))
+	_controller.call("command_set_production", workshop, true, 1)
+	var target: Dictionary = _controller.call("inspect_target")
+	var row: Dictionary = target.get("production", {})
+	_check("staffing_missing_input_keeps_its_own_hint", row.get("status") == "waiting for input"
+		and not target.get("production_staffing_needed", false))
+	var seeded: Dictionary = colony.call("add_storage", storage, ItemTypesScript.ID_WOOD_LOG, 1)
+	_check("staffing_input_present_for_finite_order", seeded.get("ok", false)
+		and int(colony.call("production_remaining", workshop)) == 1)
+	target = _controller.call("inspect_target")
+	row = target.get("production", {})
+	_check("staffing_status_without_workers", row.get("status") == "waiting for worker"
+		and target.get("production_staffing_needed", false))
+	var before_locale := TranslationServer.get_locale()
+	for expectation in [
+		["en", "Select one resident, then right-click this workshop to open Production work. Or use Colonists / Work."],
+		["zh_CN", "选中一名居民，再右键工坊打开生产分工。也可用「殖民者 / 工作」。"],
+		["zh_TW", "選中一名居民，再右鍵工坊開啟生產分工。也可用「殖民者 / 工作」。"],
+		["fr", "Sélectionnez un colon, puis faites un clic droit sur cet atelier pour ouvrir ses tâches de production. Ou passez par Colons / Travail."],
+	]:
+		TranslationServer.set_locale(expectation[0])
+		_check("staffing_inspector_" + expectation[0], Text.inspection_lines(target).contains(expectation[1]))
+	TranslationServer.set_locale(before_locale)
+	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 1)
+	target = _controller.call("inspect_target")
+	row = target.get("production", {})
+	_check("staffing_enabled_immediately_retracts_hint", row.get("status") == "waiting for worker"
+		and not target.get("production_staffing_needed", false)
+		and not Text.inspection_lines(target).contains(tr("Enable production in Colonists / Work")))
+	_set_priority(CARRIER, WorkSettingsScript.JOB_PRODUCTION, 0)
+	_controller.call("command_set_production", workshop, false)
+	target = _controller.call("inspect_target")
+	row = target.get("production", {})
+	_check("staffing_paused_order_keeps_its_own_status", row.get("status") == "order off"
+		and not target.get("production_staffing_needed", false))
+	_controller.call("command_set_production", workshop, true, 1)
+	var memory: Object = _controller.call("map_memory")
+	memory.call("clear_visible")
+	target = _controller.call("inspect_target")
+	_check("staffing_fogged_workshop_keeps_own_order", not target.get("visible", true)
+		and target.get("production", {}).get("remaining") == 1 and target.get("can_pause_production", false))
+	fog.call("refresh_visible")
+
+
 func _run_status_one_log() -> void:
 	_check("status_world_started", await _prepare_world(STATUS_SLOT), "fresh world")
 	var workshop: String = _place_finished(BuildingTypesScript.TYPE_WOOD_WORKSHOP, WORKSHOP_ORIGINS)
@@ -3354,7 +3618,7 @@ func _near(record: Dictionary, offset: Vector2i) -> Vector2i:
 func _context_for_building(building_id: String) -> Dictionary:
 	var target: Dictionary = {
 		"kind": "building", "tile": _origin_tile(building_id), "visible": true,
-		"building_id": building_id,
+		"id": building_id,
 	}
 	return _controller.call("context_actions_for_target", target) as Dictionary
 

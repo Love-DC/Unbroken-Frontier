@@ -175,6 +175,16 @@ func _run_full() -> void:
 	# 1) Open grid: straight, deterministic, cost 5 for five horizontal steps.
 	var open_result: Dictionary = _nav.call("find_path", Vector2i(0, 0), Vector2i(5, 0), 128)
 	var open_path: Array[Vector2i] = _path_tiles(open_result)
+	var corridor := func(tile: Vector2i) -> bool: return tile.y == 0 and tile.x >= 0 and tile.x <= 5
+	var allowed_route: Dictionary = _nav.call("find_path", Vector2i.ZERO, Vector2i(5, 0), 128, corridor)
+	var hidden_endpoint: Dictionary = _nav.call("find_path", Vector2i.ZERO, Vector2i(5, 1), 128, corridor)
+	_check("filtered_route_stays_within_known_corridor",
+		bool(allowed_route.get("ok", false)) and _path_tiles(allowed_route) == open_path
+		and not bool(hidden_endpoint.get("ok", false)), "allowed corridor and hidden destination")
+	var diagonal_only := func(tile: Vector2i) -> bool: return tile == Vector2i.ZERO or tile == Vector2i.ONE
+	var diagonal: Dictionary = _nav.call("find_path", Vector2i.ZERO, Vector2i.ONE, 128, diagonal_only)
+	_check("filtered_diagonal_requires_known_sides", diagonal.get("status") == NavigationScript.STATUS_NO_PATH,
+		"the destination is known but both diagonal sides are excluded")
 	_check("open_grid_reaches_goal", bool(open_result.get("ok", false))
 		and open_path.size() == 6 and open_path[0] == Vector2i(0, 0)
 		and open_path[open_path.size() - 1] == Vector2i(5, 0),

@@ -60,7 +60,8 @@ func tick(controller: Object, delta: float) -> bool:
 				var at := Vector2i(int(candidate["x"]), int(candidate["y"]))
 				if _distance(at, anchor) > Rules.SENSE_RADIUS:
 					continue
-				if not bool(controller.call("is_tile_walkable", at)) or _occupied(at, actors, colony):
+				if not bool(controller.call("is_tile_walkable", at)) or _occupied(at, actors, colony) \
+						or not _finished_door_at(colony, at).is_empty():
 					continue
 				colony.call("introduce_monster", candidate)
 	for row in colony.call("living_monsters"):
@@ -111,18 +112,63 @@ func tick(controller: Object, delta: float) -> bool:
 				break
 			var step: Dictionary = _next_step(controller, colony, actors, at, tile)
 			if step.get("ok", false):
-				colony.call("move_monster", id, step["tile"])
+				_apply_monster_step(controller, colony, id, at, step)
 				break
 		# Return towards the original region once there are no local targets.
 		if targets.is_empty() and at != home_tile:
-			var step: Dictionary = _next_step(controller, colony, actors, at, home_tile)
+			# Unlike a pursuit target, the spawn tile is the destination itself.
+			# If it is blocked, wait beside it instead of circling between neighbours.
+			var offsets: Array[Vector2i] = CARDINAL
+			if controller.call("is_tile_walkable", home_tile) and not _occupied(home_tile, actors, colony) \
+					and _finished_door_at(colony, home_tile).is_empty():
+				offsets = [Vector2i.ZERO]
+			elif _distance(at, home_tile) <= 1:
+				continue
+			var step: Dictionary = _next_step(controller, colony, actors, at, home_tile, offsets)
 			if step.get("ok", false):
-				colony.call("move_monster", id, step["tile"])
+				_apply_monster_step(controller, colony, id, at, step)
 	return true
 
-func _next_step(controller: Object, colony: Object, actors: Array, from: Vector2i, target: Vector2i) -> Dictionary:
+func _apply_monster_step(controller: Object, colony: Object, id: String, from: Vector2i, step: Dictionary) -> void:
+	var to: Vector2i = step["tile"]
+	var crossed := _door_on_step(colony, from, to)
+	if not crossed.is_empty():
+		var door_tile: Vector2i = crossed.tile
+		if _distance(from, door_tile) == 1:
+			controller.call("apply_structure_damage", str(crossed.id), Rules.MONSTER_DAMAGE)
+		return
+	_move_monster_step(controller, colony, id, from, to)
+
+
+func _finished_door_at(colony: Object, tile: Vector2i) -> String:
+	var record: Dictionary = colony.call("building_at_tile", tile)
+	if str(record.get("state", "")) == "complete" and Types.is_door(str(record.get("type", ""))):
+		return str(record.get("id", ""))
+	return ""
+
+
+func _door_on_step(colony: Object, from: Vector2i, to: Vector2i) -> Dictionary:
+	var delta := to - from
+	# The resident path already rejects cutting corners at walls. Doors are
+	# passable for residents, so check their orthogonal edges here as well.
+	if delta.x != 0 and delta.y != 0:
+		for tile: Vector2i in [from + Vector2i(delta.x, 0), from + Vector2i(0, delta.y)]:
+			var side := _finished_door_at(colony, tile)
+			if not side.is_empty():
+				return {"id": side, "tile": tile}
+	var door := _finished_door_at(colony, to)
+	return {} if door.is_empty() else {"id": door, "tile": to}
+
+
+func _move_monster_step(controller: Object, colony: Object, id: String, from: Vector2i, to: Vector2i) -> void:
+	if bool(colony.call("move_monster", id, to)) and controller.has_method("on_frontier_threat_step"):
+		controller.call("on_frontier_threat_step", from, to)
+
+
+func _next_step(controller: Object, colony: Object, actors: Array, from: Vector2i, target: Vector2i,
+		offsets: Array[Vector2i] = CARDINAL) -> Dictionary:
 	var best: Array = []
-	for offset in CARDINAL:
+	for offset in offsets:
 		var goal: Vector2i = target + offset
 		if not controller.call("is_tile_walkable", goal):
 			continue
@@ -138,7 +184,17 @@ func _next_step(controller: Object, colony: Object, actors: Array, from: Vector2
 			best = path
 	if best.is_empty():
 		return {}
-	return {"ok": true, "tile": best[1]}
+	var next: Vector2i = best[1]
+	var crossed := _door_on_step(colony, from, next)
+	if not crossed.is_empty() and _distance(from, crossed.tile) > 1:
+		# A diagonal entry into the door cannot hit it from a corner. Approach
+		# through one clear supporting cell of this same planned edge instead.
+		var delta := next - from
+		for side: Vector2i in [from + Vector2i(delta.x, 0), from + Vector2i(0, delta.y)]:
+			if controller.call("is_tile_walkable", side) and not _occupied(side, actors, colony):
+				return {"ok": true, "tile": side}
+		return {}
+	return {"ok": true, "tile": next}
 
 func _occupied(tile: Vector2i, actors: Array, colony: Object) -> bool:
 	for actor in actors:
