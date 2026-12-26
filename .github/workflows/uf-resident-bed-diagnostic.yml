@@ -48,14 +48,14 @@ jobs:
               '\t\tvar probe_occupied: Dictionary = world.call("_occupied_bed_tiles", worker)\n'
               '\t\tvar probe_hungry := bool(colony.call("should_seek_food", actor))\n'
               '\t\tvar probe_distance := probe_tile.distance_to(probe_bed_tile)\n'
-              '\t\tvar probe_state := [energy.resting, energy.in_bed, probe_hungry, worker.get("work_source"), worker.get("has_move_target"), worker.get("path_goal_tile"), worker.get("path_failure"), probe_occupied.has(probe_bed_tile), probe_distance <= 18.0, colony.call("is_complete", bed), colony.call("bed_preference_owner", bed)]\n'
+              '\t\tvar probe_state := [energy.resting, energy.in_bed, probe_hungry, str(worker.get("work_source")) if str(worker.get("work_source")) == "rest_travel" else "", worker.get("has_move_target") if str(worker.get("work_source")) == "rest_travel" else false, worker.get("path_goal_tile") if str(worker.get("work_source")) == "rest_travel" else null, worker.get("path_failure") if str(worker.get("work_source")) == "rest_travel" or bool(energy.resting) else "", probe_occupied.has(probe_bed_tile), probe_distance <= 18.0, colony.call("is_complete", bed), colony.call("bed_preference_owner", bed)]\n'
               '\t\tif probe_state != probe_previous:\n'
               '\t\t\tprobe_previous = probe_state\n'
               '\t\t\tvar probe_others: Array = []\n'
               '\t\t\tfor other in world.get_node("Colonists").get_children():\n'
               '\t\t\t\tif other != worker:\n'
               '\t\t\t\t\tprobe_others.append([other.get("stable_id"), other.call("world_tile"), other.get("work_source"), other.get("has_move_target"), other.get("path_goal_tile")])\n'
-              '\t\t\tprint("RESIDENT_BED_DIAG sim=", world.simulation_time(), " worker=", probe_tile, " bed=", bed, " tile=", probe_bed_tile, " distance=", probe_distance, " complete=", probe_state[9], " owner=", probe_state[10], " rest=", energy.resting, " in_bed=", energy.in_bed, " hungry=", probe_hungry, " food=", food, " source=", probe_state[3], " moving=", probe_state[4], " goal=", probe_state[5], " failure=", probe_state[6], " occupied_bed=", probe_state[7], " occupied_map=", probe_occupied, " others=", probe_others)\n'
+              '\t\t\tprint("RESIDENT_BED_DIAG sim=", world.simulation_time(), " worker=", probe_tile, " bed=", bed, " tile=", probe_bed_tile, " distance=", probe_distance, " complete=", probe_state[9], " owner=", probe_state[10], " rest=", energy.resting, " in_bed=", energy.in_bed, " hungry=", probe_hungry, " food=", food, " source=", worker.get("work_source"), " moving=", worker.get("has_move_target"), " goal=", worker.get("path_goal_tile"), " failure=", worker.get("path_failure"), " occupied_bed=", probe_state[7], " occupied_map=", probe_occupied, " others=", probe_others)\n'
           ).encode()
           p.write_bytes(data.replace(anchor, b"\tvar probe_previous: Array = []\n" + anchor).replace(point, point + probe))
           PY
