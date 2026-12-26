@@ -48,6 +48,10 @@ const BlueprintPreviewScript = preload("res://scripts/world/blueprint_preview.gd
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 const StockWithdrawal := preload("res://scripts/world/stock_withdrawal.gd")
 const MaterialDemand := preload("res://scripts/world/material_demand.gd")
+const ResidentReport := preload("res://scripts/world/resident_report.gd")
+const ConstructionReport := preload("res://scripts/world/construction_report.gd")
+const LogisticsReport := preload("res://scripts/world/logistics_report.gd")
+const ProductionReport := preload("res://scripts/world/production_report.gd")
 const ProductionInput := preload("res://scripts/world/production_input.gd")
 const RecipeTypesScript = preload("res://scripts/world/recipe_types.gd")
 const FoodConfigScript = preload("res://scripts/world/food_config.gd")
@@ -242,12 +246,12 @@ const MOVE_PATH_BUDGET: int = 4096
 ## unload a chunk somebody is still walking or working in.
 const CAMERA_ZOOM_MIN: float = 0.5
 const CAMERA_ZOOM_MAX: float = 3.0
-const CHOSEN_BED_TRAVEL: String = "chosen_bed_travel"
+const CHOSEN_BED_TRAVEL: String = ResidentReport.CHOSEN_BED_TRAVEL
 const CHOSEN_GROUND_REST_TRAVEL: String = "chosen_ground_rest_travel"
 const GROUND_REST_RANGE := 8
 const GROUND_REST_MAX_PATH := 18
 var _ground_rest_tool_actor: String = ""
-const RECOVERY_BED_TRAVEL := "chosen_recovery_bed_travel"
+const RECOVERY_BED_TRAVEL := ResidentReport.RECOVERY_BED_TRAVEL
 const RECOVERY_BED_REST := "chosen_recovery_bed_rest"
 const CAMERA_ZOOM_STEP: float = 1.15
 
@@ -6046,86 +6050,20 @@ func get_work_priority(colonist_id: String, job: String) -> int:
 ## Read-only view used by the HUD and the driver. One row per colonist in scene
 ## order, with the stable id first so no assertion depends on array position.
 func work_report() -> Array:
-	var rows: Array = []
-	var bed_sleepers: Array = _bed_resting_ids() if colony != null else []
-	for i in _colonists.size():
-		var c: Object = _colonists[i] as Object
-		var id: String = str(c.get("stable_id"))
-		var has_work: bool = bool(c.get("has_work_target"))
-		var has_move: bool = bool(c.get("has_move_target"))
-		var resting: bool = bool(c.get("is_resting"))
-		var dead: bool = colony != null and colony.has_method("is_alive") \
-			and not bool(colony.call("is_alive", id))
-		var state: String = "dead" if dead else "idle"
-		# MVP-04B: resting is its own activity. It must never fall through to
-		# "idle", which would read as "nothing to do" while the colonist is
-		# deliberately recovering.
-		if dead:
-			state = "dead"
-		elif resting:
-			state = "resting"
-		elif has_work and has_move:
-			state = "moving to work"
-		elif has_work:
-			state = "working"
-		elif has_move:
-			state = "moving"
-		var source: String = str(c.get("work_source"))
-		if source == "manual" and (has_work or has_move):
-			state = "manual " + state
-		var assignment: Dictionary = _auto_assignments.get(id, {})
-		var harvest_name := ""
-		if has_work and c.get("work_kind") == "forage":
-			var crop := _forage_info(c.get("work_tile"), true)
-			if crop.get("species", 0) > PlantTypesScript.MAX_SPECIES:
-				harvest_name = crop.name
-		rows.append({
-			"index": i,
-			"id": id,
-			"display_name": _resident_display_name(id),
-			# Issue #52: the card and the roster both name the shared identity this
-			# colonist belongs to, so "why is it not mining" has a visible answer.
-			"profile_id": work_profile_of(id),
-			"profile_name": work_profile_name(id),
-			"state": state,
-			"combat": str((_combat_orders.get(id, {}) as Dictionary).get("mode", "")),
-			"job": str(c.get("work_kind")) if has_work else str(assignment.get("job", "")),
-			"harvest_name": harvest_name,
-			"target": c.get("work_tile") if has_work else assignment.get("tile", Vector2i.ZERO),
-			"tech": str(c.get("work_tech")),
-			"building": str(c.get("work_building_id")),
-			"auto": assignment.size() > 0,
-			"manual": _manual_claims.has(id),
-			"claimed_key": str(assignment.get("key", "")),
-			"cost": float(assignment.get("cost", -1.0)),
-			"progress": float(c.call("work_progress_fraction")),
-			"mining": int(work_settings.call("job_priority", id, WorkSettings.JOB_MINING)) if work_settings != null else 0,
-			"research": int(work_settings.call("job_priority", id, WorkSettings.JOB_RESEARCH)) if work_settings != null else 0,
-			"foraging": work_settings.job_priority(id, WorkSettings.JOB_FORAGING) if work_settings != null else 0,
-			"chopping": int(work_settings.call("job_priority", id, WorkSettings.JOB_CHOPPING)) if work_settings != null else 0,
-			"hauling": int(work_settings.call("job_priority", id, WorkSettings.JOB_HAULING)) if work_settings != null else 0,
-			"construction": int(work_settings.call("job_priority", id, WorkSettings.JOB_CONSTRUCTION)) if work_settings != null else 0,
-			"production": int(work_settings.call("job_priority", id, WorkSettings.JOB_PRODUCTION)) if work_settings != null else 0,
-			"reason": str(_work_notes.get(id, "")),
-			"ranking": str(_ranking_incomplete.get(id, "")),
-			"food": float(colony.call("food_value", id)) if colony != null \
-				and colony.has_method("food_value") else FoodConfigScript.INITIAL_FOOD,
-			"seeking_food": bool(colony.call("should_seek_food", id)) if colony != null \
-				and colony.has_method("should_seek_food") else false,
-			"food_reason": str(_work_notes.get(id, "")),
-			"food_item": str((_food_targets.get(id, {}) as Dictionary).get("food_item", "")),
-			"dining": bool((_food_targets.get(id, {}) as Dictionary).get("dining", false)),
-			"resting": resting,
-			"in_bed": bed_sleepers.has(id),
-			"going_to_bed": source in ["rest_travel", CHOSEN_BED_TRAVEL, RECOVERY_BED_TRAVEL] and has_move,
-			"energy": float(colony.call("energy_value", id)) if colony != null \
-				and colony.has_method("energy_value") else RestConfigScript.INITIAL_ENERGY,
-			"health": float(colony.call("health_value", id)) if colony != null \
-				and colony.has_method("health_value") else 100.0,
-			"needs_rest": bool(colony.call("should_rest", id)) if colony != null \
-				and colony.has_method("should_rest") else false,
-		})
-	return rows
+	var report := ResidentReport.new()
+	report.assignments = _auto_assignments
+	report.combat_orders = _combat_orders
+	report.manual_claims = _manual_claims
+	report.work_notes = _work_notes
+	report.ranking = _ranking_incomplete
+	report.food_targets = _food_targets
+	return report.work_rows(_colonists, colony, work_settings, _bed_resting_ids(),
+		_resident_display_name, _harvest_label)
+
+
+func _harvest_label(tile: Vector2i) -> String:
+	var crop := _forage_info(tile, true)
+	return crop.name if crop.get("species", 0) > PlantTypesScript.MAX_SPECIES else ""
 
 
 func work_claims() -> Dictionary:
@@ -16836,134 +16774,39 @@ func _visible_loose_recipe_input(center: Vector2i, item: String) -> int:
 
 
 func production_report(only_id: String = "") -> Array:
-	var out: Array = []
-	if colony == null or not colony.has_method("production_ids"):
-		return out
-	var residents: Array
-	var demand: MaterialDemand
-	var checked_residents := false
-	for workshop_v in ([only_id] if only_id != "" else (colony.call("production_ids") as Array)):
-		var workshop: String = str(workshop_v)
-		if not bool(colony.call("is_production_building", workshop)):
-			continue
-		var record: Dictionary = colony.call("get_building", workshop)
-		var type_id: String = str(record.get("type", ""))
-		var recipe: String = str(colony.call("production_recipe_of", workshop))
-		var input_item: String = RecipeTypesScript.input_item(recipe)
-		var input_count: int = RecipeTypesScript.input_count(recipe)
-		var enabled: bool = bool(colony.call("production_enabled", workshop))
-		var complete: bool = bool(colony.call("is_complete", workshop))
-		var worker: String = _building_actor_of(workshop, "produce")
-		var fetching: String = _building_actor_of(workshop, "produce_fetch")
-		var working: bool = false
-		var carrier: String = _production_carrier_of(worker, input_item, input_count)
-		if worker != "" and carrier == worker:
-			var node: Object = _colonist_by_id(worker)
-			working = node != null and bool(node.call("is_working"))
-		var available: int = -1
-		var status: String = "not finished"
-		var input_wait_reason := ""
-		if complete:
-			if not enabled:
-				status = "order off"
-			elif input_item == "" or input_count <= 0:
-				status = "no recipe"
-			elif not _production_power_block(workshop, type_id).is_empty():
-				status = "Workshop needs power"
-			elif carrier != "":
-				# `is_working()` is false while the carrier is still walking, so
-				# this distinguishes "carrying to the bench" from "at the bench".
-				status = "working" if working else "carrying input"
-			elif fetching != "":
-				status = "fetching input"
-			elif worker != "":
-				status = "waiting for worker"
-			else:
-				# Only the shortfall must be available in storage. Keep cargo
-				# out of both warehouse counts and leave routes to dispatch.
-				if not checked_residents:
-					residents = _living_ids().filter(func(id: String): return _accepts_ordinary_automatic_work(id, false))
-					demand = MaterialDemand.new(colony, _auto_assignments, _manual_blueprint_deliveries)
-					checked_residents = true
-				var supply := ProductionInput.choose_carrier(demand, work_settings, residents,
-					input_item, input_count, _auto_assignments)
-				if supply.missing > 0:
-					available = _available_recipe_stock(input_item, input_count)
-				status = "waiting for worker" if supply.missing == 0 or available >= supply.missing else "waiting for input"
-				# Only a focused workshop report checks marked ground. The colony-wide
-				# HUD projection keeps its existing warehouse-only loop and cost.
-				if status == "waiting for input" and only_id == workshop and supply.carrier.is_empty():
-					if _visible_marked_smelter_input_available(workshop, input_item, input_count):
-						status = "waiting for worker"
-					else:
-						var fact := _focused_plank_input_fact(workshop, recipe, input_item, input_count)
-						if fact == "ground_available":
-							status = "waiting for worker"
-						elif fact == "off_duty_carrier":
-							input_wait_reason = fact
-		var row := {
-			"id": workshop,
-			"type": type_id,
-			"recipe": recipe,
-			"remaining": colony.call("production_remaining", workshop),
-			"enabled": enabled,
-			"complete": complete,
-			"status": status,
-			"worker": worker,
-			"working": working,
-			"fetching": fetching,
-			"carrier": carrier,
-			"input_item": input_item,
-			"input_count": input_count,
-			"input_free": available,
-			"input_stored": int(colony.call("storage_total_all", input_item)) if input_item != "" else 0,
-			"output_item": RecipeTypesScript.output_item(recipe),
-			"output_count": RecipeTypesScript.output_count(recipe),
-			"progress": float(colony.call("production_progress", workshop)),
-			"seconds": float(colony.call("production_seconds", workshop)),
-			"fraction": float(colony.call("production_fraction", workshop)),
-		}
-		if not input_wait_reason.is_empty():
-			row["input_wait_reason"] = input_wait_reason
-		# A named single serving holds the existing claim but does not turn
-		# on the public bill. Never use its transient progress as bill progress.
-		if complete and type_id == BuildingTypesScript.TYPE_WOOD_COOKSTOVE and not enabled:
-			var resident := _selected_meal_at(workshop)
-			if not resident.is_empty() and _managed_workshop(workshop, colony.building_origin(workshop)):
-				var stage := ""
-				if working and worker == resident:
-					stage = "working"
-				elif fetching == resident:
-					stage = "fetching input"
-				elif carrier == resident:
-					stage = "carrying input"
-				row["personal_meal"] = {
-					"name": _production_resident_name(resident),
-					"status": stage,
-					"progress": float(_auto_assignments[resident].get("selected_meal_progress", 0.0)),
-					"seconds": row["seconds"],
-				}
-		out.append(row)
-	return out
+	var report := ProductionReport.new(colony, work_settings, _auto_assignments, _manual_blueprint_deliveries)
+	report.actor_of = _building_actor_of
+	report.worker_active = func(id: String) -> bool:
+		var node := _colonist_by_id(id)
+		return node != null and bool(node.call("is_working"))
+	report.power_block = _production_power_block
+	report.eligible_residents = func() -> Array:
+		return _living_ids().filter(func(id: String): return _accepts_ordinary_automatic_work(id, false))
+	report.available_stock = _available_recipe_stock
+	report.focused_input = _focused_input_fact
+	report.personal_meal = _reported_personal_meal
+	return report.build(only_id)
 
 
-## Uses the ordinary marked ore rule and claim check, but never offers work,
-## makes a route, edits a claim, or treats ground ore as warehouse inventory.
-func _visible_marked_smelter_input_available(workshop: String, item: String, count: int) -> bool:
-	if scheduler == null or not _is_zoned_smelting_recipe(workshop, item, count):
-		return false
-	var key := "produce:%s" % workshop
-	if int(_failed_targets.get(key, 0)) >= MAX_TARGET_FAILURES or str(scheduler.call("owner_of", key)) != "":
-		return false
-	return not _smelter_stockpile_sources(colony.call("building_interact_tile", workshop), item, count, true).is_empty()
+func _reported_personal_meal(workshop: String) -> Dictionary:
+	var resident := _selected_meal_at(workshop)
+	if resident.is_empty() or not _managed_workshop(workshop, colony.building_origin(workshop)):
+		return {}
+	return {"id": resident, "name": _production_resident_name(resident)}
 
 
-## Local input facts only: neither result is a route or dispatch verdict.
-func _focused_plank_input_fact(workshop: String, recipe: String, item: String, count: int) -> String:
-	if recipe != RecipeTypesScript.RECIPE_PLANK or scheduler == null:
+## Focused inspection only. Never plan routes or acquire work claims here.
+func _focused_input_fact(workshop: String, recipe: String, item: String, count: int) -> String:
+	if scheduler == null:
 		return ""
 	var key := "produce:%s" % workshop
 	if int(_failed_targets.get(key, 0)) >= MAX_TARGET_FAILURES or str(scheduler.call("owner_of", key)) != "":
+		return ""
+	if _is_zoned_smelting_recipe(workshop, item, count):
+		var tile: Vector2i = colony.call("building_interact_tile", workshop)
+		if not _smelter_stockpile_sources(tile, item, count, true).is_empty():
+			return "ground_available"
+	if recipe != RecipeTypesScript.RECIPE_PLANK:
 		return ""
 	var record: Dictionary = colony.call("get_building", workshop)
 	if record.get("type", "") != BuildingTypesScript.TYPE_WOOD_WORKSHOP or not _building_visible(record) \
@@ -17003,30 +16846,7 @@ func _paused_carrier_can_supply(item: String, count: int) -> bool:
 
 ## The colonist currently assigned to this work leg at a building, or "".
 func _building_actor_of(building: String, kind: String) -> String:
-	for colonist in _colonists:
-		if colonist == null or not is_instance_valid(colonist):
-			continue
-		var node: Object = colonist as Object
-		if str(node.get("work_kind")) != kind:
-			continue
-		if str(node.get("work_building_id")) != building:
-			continue
-		return str(node.get("stable_id"))
-	return ""
-
-
-## The colonist assigned to the produce leg who is actually carrying this
-## workshop's input. Cargo is a durable ledger, so it is the authority here;
-## the work assignment tells us which workshop that load belongs to.
-func _production_carrier_of(worker: String, input_item: String, input_count: int) -> String:
-	if worker == "" or input_item == "" or input_count <= 0 or colony == null:
-		return ""
-	var cargo: Dictionary = colony.call("cargo_of", worker)
-	if str(cargo.get("item_type_id", "")) != input_item:
-		return ""
-	if int(cargo.get("count", 0)) < input_count:
-		return ""
-	return worker
+	return ConstructionReport.actor_of(_colonists, building, kind)
 
 
 ## This is stock availability, not a route verdict. Dispatch alone measures
@@ -18201,78 +18021,14 @@ func _sync_cargo_visuals() -> void:
 ## stored: a paused site is simply a site with progress and nobody working on it,
 ## so there is no "paused" flag to get out of sync with the progress itself.
 func building_construction_status(building_id: String) -> String:
-	if colony == null or str(colony.call("building_state", building_id)) == "":
-		return "unknown"
-	if bool(colony.call("is_complete", building_id)):
-		return "complete"
-	if not bool(colony.call("is_supplied", building_id)):
-		if _building_actor_of(building_id, "haul") != "":
-			return "materials in transit"
-		if _building_actor_of(building_id, "haul_fetch") != "":
-			return "fetching materials"
-		return "waiting for materials"
-	if _builder_of(building_id) != "":
-		return "building"
-	if float(colony.call("construction_fraction", building_id)) > 0.0:
-		return "paused"
-	return "ready to build"
+	return ConstructionReport.status(colony, _colonists, building_id)
 
 
-## The colonist currently advancing this site, or "" when nobody is. Only a
-## colonist that has actually arrived counts: walking there is not building.
-func _builder_of(building_id: String) -> String:
-	for colonist in _colonists:
-		if colonist == null or not is_instance_valid(colonist):
-			continue
-		var node: Object = colonist as Object
-		if str(node.get("work_kind")) != "build":
-			continue
-		if str(node.get("work_building_id")) != building_id:
-			continue
-		if not bool(node.call("is_working")):
-			continue
-		return str(node.get("stable_id"))
-	return ""
-
-
-## Per-site construction summary for the HUD and the verification drivers.
 func construction_report() -> Array:
-	var out: Array = []
-	if colony == null:
-		return out
 	var sites := blueprint_ids()
 	if sites.is_empty():
-		return out
-	# Identity assignments persist after death. They are not available staff.
-	var living := _living_ids()
-	var no_haulers := not living.is_empty()
-	var no_builders := not living.is_empty()
-	for id: String in living:
-		no_haulers = no_haulers and not work_settings.is_enabled(id, WorkSettings.JOB_HAULING)
-		no_builders = no_builders and not work_settings.is_enabled(id, WorkSettings.JOB_CONSTRUCTION)
-		if not no_haulers and not no_builders:
-			break
-	for site_v in sites:
-		var site: String = str(site_v)
-		var type_id: String = str((colony.call("get_building", site) as Dictionary).get("type", ""))
-		var status := building_construction_status(site)
-		var staffing := ""
-		if status == "waiting for materials" and no_haulers:
-			staffing = "hauling"
-		elif status in ["ready to build", "paused"] and no_builders:
-			staffing = "construction"
-		out.append({
-			"id": site,
-			"type": type_id,
-			"status": status,
-			"unstaffed": staffing,
-			"builder": _builder_of(site),
-			"supplied": bool(colony.call("is_supplied", site)),
-			"progress": float((colony.call("get_building", site) as Dictionary).get("progress", 0.0)),
-			"required": BuildingTypesScript.build_seconds(type_id),
-			"fraction": float(colony.call("construction_fraction", site)),
-		})
-	return out
+		return []
+	return ConstructionReport.rows(colony, _colonists, sites, _living_ids(), work_settings)
 
 
 ## Per-colonist cargo summary for the HUD and the verification drivers.
@@ -18284,13 +18040,7 @@ func cargo_report() -> Array:
 		if colonist == null or not is_instance_valid(colonist):
 			continue
 		var colonist_id: String = str((colonist as Object).get("stable_id"))
-		var cargo: Dictionary = colony.call("cargo_of", colonist_id)
-		out.append({
-			"colonist_id": colonist_id,
-			"cargo_id": str(cargo.get("cargo_id", "")),
-			"item_type_id": str(cargo.get("item_type_id", "")),
-			"count": int(cargo.get("count", 0)),
-		})
+		out.append(LogisticsReport.cargo_row(colony, colonist_id))
 	return out
 
 
@@ -18316,9 +18066,7 @@ func colony_object() -> Object:
 
 
 func work_priority_of(colonist_id: String, job: String) -> int:
-	if work_settings == null:
-		return 0
-	return int(work_settings.call("job_priority", colonist_id, job))
+	return get_work_priority(colonist_id, job)
 
 
 ## True when a blueprint has every item of its bill.
@@ -18331,65 +18079,20 @@ func is_building_supplied(building_id: String) -> bool:
 ## One line per unfinished site for the HUD and the driver: what it still needs
 ## and how far the construction has come. Sorted by building id, never by hash.
 func haul_report() -> Dictionary:
-	var rows: Array = []
-	var delivered_total: int = 0
-	if colony != null:
-		for building_id in building_ids():
-			var id: String = str(building_id)
-			if bool(colony.call("is_complete", id)):
-				continue
-			var bill: Dictionary = colony.call("build_materials", id)
-			var have: Dictionary = colony.call("delivered_of", id)
-			var need: Dictionary = colony.call("missing_materials", id)
-			var delivered: int = 0
-			for key in have.keys():
-				delivered += int(have[key])
-			delivered_total += delivered
-			rows.append({
-				"id": id,
-				"type": str((colony.call("get_building", id) as Dictionary).get("type", "")),
-				"bill": bill,
-				"delivered": have,
-				"missing": need,
-				"supplied": need.is_empty(),
-				"construction": float(colony.call("construction_fraction", id)),
-			})
-	return {"rows": rows, "delivered_total": delivered_total}
+	return LogisticsReport.haul(colony)
 
 
 ## MVP-05-A: read-only storage rows for HUD and tests. Capacity is the central
 ## prototype value from BuildingTypes; free is derived from the authoritative
 ## ledger, never from a runtime claim.
 func storage_report(only_id: String = "") -> Array:
-	var out: Array = []
-	if colony == null or not colony.has_method("storage_ids"):
-		return out
-	for id_v in ([only_id] if only_id != "" else (colony.call("storage_ids") as Array)):
-		var id: String = str(id_v)
-		if not bool(colony.call("is_storage_building", id)):
-			continue
-		var stored: Dictionary = colony.call("storage_of", id)
-		var total: int = 0
-		for item_id in stored.keys():
-			total += int(stored[item_id])
-		out.append({
-			"id": id,
-			"type": str((colony.call("get_building", id) as Dictionary).get("type", "")),
-			"items": stored,
-			"stored": total,
-			"capacity": int(colony.call("storage_capacity", id)),
-			"free": maxi(0, int(colony.call("storage_remaining", id))),
-			"complete": bool(colony.call("is_complete", id)),
-		})
-	return out
+	return LogisticsReport.storage(colony, only_id)
 
 
 ## Carried amount for one stable id. Accessor rather than a raw ledger read, so a
 ## caller cannot accidentally depend on the ledger's internal shape.
 func carried_count_of(colonist_id: String) -> int:
-	if colony == null:
-		return 0
-	return int(colony.call("carried_count", colonist_id))
+	return _carried_count(colonist_id)
 
 
 func cargo_id_of_holder(colonist_id: String) -> String:
@@ -19126,31 +18829,12 @@ func colonist_work_state(index: int) -> Dictionary:
 ## Read-only food state for the HUD/test drivers. No hidden fallback is created
 ## here: an unrecorded colonist reports the documented new-colonist default.
 func health_state(colonist_id: String) -> Dictionary:
-	var value: float = 100.0
-	if colony != null and colony.has_method("health_value"):
-		value = float(colony.call("health_value", colonist_id))
-	var node: Object = _colonist_by_id(colonist_id)
-	return {
-		"id": colonist_id,
-		"health": value,
-		"alive": value > 0.0,
-		"incapacitated": bool(node.get("incapacitated")) if node != null else value <= 0.0,
-	}
+	return ResidentReport.health_state(colony, colonist_id, _colonist_by_id(colonist_id))
 
 
 func food_state(colonist_id: String) -> Dictionary:
-	var value: float = FoodConfigScript.INITIAL_FOOD
-	if colony != null and colony.has_method("food_value"):
-		value = float(colony.call("food_value", colonist_id))
-	var node: Object = _colonist_by_id(colonist_id)
-	return {
-		"id": colonist_id,
-		"food": value,
-		"seeking": value <= FoodConfigScript.SEEK_THRESHOLD,
-		"work_kind": str(node.get("work_kind")) if node != null else "",
-		"target": _food_targets.get(colonist_id, {}),
-		"reason": str(_work_notes.get(colonist_id, "")),
-	}
+	return ResidentReport.food_state(colony, colonist_id, _colonist_by_id(colonist_id),
+		_food_targets.get(colonist_id, {}), str(_work_notes.get(colonist_id, "")))
 
 
 func food_report() -> Array:
@@ -19171,25 +18855,17 @@ func debug_set_food(colonist_id: String, value: float) -> bool:
 ## unrecorded colonist reports the documented new-colonist default instead of
 ## inventing a ledger entry.
 func energy_state(colonist_id: String) -> Dictionary:
-	var value: float = RestConfigScript.INITIAL_ENERGY
-	if colony != null and colony.has_method("energy_value"):
-		value = float(colony.call("energy_value", colonist_id))
-	var node: Object = _colonist_by_id(colonist_id)
-	return {
-		"id": colonist_id,
-		"energy": value,
-		"resting": bool(node.get("is_resting")) if node != null else false,
-		"in_bed": _bed_resting_ids().has(colonist_id) if colony != null else false,
-		"needs_rest": value <= RestConfigScript.REST_START_THRESHOLD,
-		"work_kind": str(node.get("work_kind")) if node != null else "",
-		"reason": str(_work_notes.get(colonist_id, "")),
-	}
+	return ResidentReport.energy_state(colony, colonist_id, _colonist_by_id(colonist_id),
+		colony != null and _bed_resting_ids().has(colonist_id), str(_work_notes.get(colonist_id, "")))
 
 
 func energy_report() -> Array:
 	var out: Array = []
-	for id in _stable_ids():
-		out.append(energy_state(str(id)))
+	var ids := _stable_ids()
+	var sleepers := _bed_resting_ids()
+	for id: String in ids:
+		out.append(ResidentReport.energy_state(colony, id, _colonist_by_id(id),
+			sleepers.has(id), str(_work_notes.get(id, ""))))
 	return out
 
 
