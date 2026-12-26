@@ -1,4 +1,4 @@
-name: UF public T1 and A0 evidence (pinned review heads)
+name: UF public A0 regression continuation (pinned review heads)
 
 on:
   pull_request:
@@ -19,8 +19,8 @@ jobs:
       max-parallel: 1
       matrix:
         include:
-          - suite: technology
-            source: ba11e97cdbd6bb65db663b59457eab79e1973bc3
+          - suite: baseline-cooking
+            source: d98b02cebeafe36e09090fab4822575ef420c5ae
           - suite: seed-continuation
             source: 9c2ae51ee1da0c8aa85eb5ddc4a8065d296b7a8b
     env:
@@ -35,6 +35,7 @@ jobs:
           persist-credentials: false
           submodules: recursive
       - name: Verify exact head, install pinned Godot and import
+        id: setup
         shell: bash
         run: |
           set -euo pipefail
@@ -48,20 +49,7 @@ jobs:
           "$engine/godot" --version | grep -E '^4\.7\.2\.stable\.'
           p="$(mktemp -d /tmp/uf-evidence-import.XXXXXXXX)"
           HOME="$p" XDG_DATA_HOME="$p/data" XDG_CACHE_HOME="$p/cache" XDG_CONFIG_HOME="$p/config" timeout 4m "$engine/godot" --headless --editor --import --quit --path godot
-      - name: Run technology unit suite and verify Core registration
-        if: matrix.suite == 'technology'
-        shell: bash
-        run: |
-          set -euo pipefail
-          grep -E "foreach .*'progress_units','tech_catalog','industrial_survival'" tools/check-colony.ps1
-          home="$(mktemp -d /tmp/uf-evidence-tech.XXXXXXXX)"
-          export HOME="$home" XDG_DATA_HOME="$home/data" XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache"
-          timeout 4m godot --headless --fixed-fps 30 --quit-after 16000 --path godot --script res://scripts/world/test_tech_catalog.gd 2>&1 | tee "$RUNNER_TEMP/tech.log"
-          test "$(grep -c '^\[TECH_CATALOG_RESULT\]' "$RUNNER_TEMP/tech.log")" = 1
-          grep -Eq '^\[TECH_CATALOG_RESULT\] total=[1-9][0-9]* failed=0 ok=true$' "$RUNNER_TEMP/tech.log"
-          if grep -E '^(SCRIPT ERROR:|ERROR:|FAIL )' "$RUNNER_TEMP/tech.log"; then exit 1; fi
-      - name: Run Core, Food and A0 fixture with isolated profiles
-        if: matrix.suite == 'seed-continuation'
+      - name: Run only previously skipped suites or isolate the baseline cooking failure
         shell: bash
         run: |
           set -euo pipefail
@@ -92,15 +80,11 @@ jobs:
                   check(name,flags,marker,path)
 
           common = ["--fixed-fps","30","--quit-after","16000"]
-          for name, tag, pattern in [
-              ("health_state","HEALTH_STATE_RESULT",r"total=[1-9]\d* failed=0 ok=true"),
-              ("underground_ledger","UNDERGROUND_RESULT",r"checks=[1-9]\d* failures=0"),
-              ("power_grid","POWER_GRID_RESULT",r"checks=[1-9]\d* failures=0 ok=true"),
-              ("power_grid_integration","POWER_GRID_INTEGRATION_RESULT",r"checks=[1-9]\d* failures=0 ok=true"),
-              ("progress_units","PROGRESS_UNITS_RESULT",r"total=[1-9]\d* failed=0 ok=true"),
-              ("industrial_survival","INTEGRATION_RESULT",r"checks=10 failures=0")]:
-              isolated("core-" + name, common + ["--script",f"res://scripts/world/test_{name}.gd"], rf"\[{tag}\] {pattern}")
-          for name in ("farming","growing","cooking","dining","recovery"):
+          if os.environ["SUITE"] == "baseline-cooking":
+              isolated("baseline-food-cooking",common + ["res://scenes/dev/food_loop_test.tscn","--","--uf-food-mode=cooking"],
+                       r"\[COOKING_RESULT\] total=[1-9]\d* failed=0 ok=true")
+              raise SystemExit(0)
+          for name in ("dining","recovery"):
               isolated("food-" + name,common + ["res://scenes/dev/food_loop_test.tscn","--","--uf-food-mode=" + name],
                        rf"\[{name.upper()}_RESULT\] total=[1-9]\d* failed=0 ok=true")
           def a0(mode, profile):
@@ -114,7 +98,7 @@ jobs:
               a0("verify-cold",path)
           PY
       - name: Run unchanged natural two-harvest X11 harness
-        if: matrix.suite == 'seed-continuation'
+        if: ${{ !cancelled() && matrix.suite == 'seed-continuation' && steps.setup.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
