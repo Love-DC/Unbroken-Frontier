@@ -7,6 +7,7 @@ const Settings := preload("res://scripts/world/work_settings.gd")
 const Launch := preload("res://scripts/rules/world_launch.gd")
 const Mods := preload("res://scripts/rules/official_mods.gd")
 const Plants := preload("res://scripts/rules/plant_extension.gd")
+const Text := preload("res://scripts/ui/player_text.gd")
 const Food := preload("res://scripts/world/food_config.gd")
 const Buildings := preload("res://scripts/world/building_types.gd")
 const MOD := "garden.tableleaf"
@@ -128,6 +129,13 @@ func run() -> void:
 		finish()
 		return
 	colony.call("remove_storage", storage, Food.FOOD_ITEM_ID, 1)
+	var rows: Array = game.call("storage_report")
+	var stock := Food.stored_food(rows)
+	var summary := Text.stored_food_summary(rows)
+	if stock.get(CROP) != {"stored": 1, "reserved": 0} or not summary.contains(Text.item_name(CROP)):
+		push_error("Missing registered crop in the warehouse summary")
+		finish()
+		return
 	game.call("debug_set_food", id, 20.0)
 	game.call("set_simulation_paused", false)
 	for frame in 1800:
@@ -135,7 +143,10 @@ func run() -> void:
 			break
 		await process_frame
 	game.call("set_simulation_paused", true)
-	if not ck(int(colony.call("storage_total", storage, CROP)) == 0 and float(colony.call("food_value", id)) > 34.0):
+	var after: Array = game.call("storage_report")
+	if not ck(Food.stored_food(after).get(CROP) == {"stored": 0, "reserved": 0}
+		and not Text.stored_food_summary(after).contains(Text.item_name(CROP))
+		and int(colony.call("storage_total", storage, CROP)) == 0 and float(colony.call("food_value", id)) > 34.0):
 		finish()
 		return
 	var floor_cell: Vector2i = actor.call("world_tile")
@@ -152,6 +163,6 @@ func run() -> void:
 		finish()
 		return
 	Mods.release_world()
-	ck(Food.restore_for(CROP) == 0.0 and CROP not in Buildings.storage_accepted_items(Buildings.TYPE_WOOD_FOOD_BIN)
+	ck(not Food.stored_food(rows).has(CROP) and Food.restore_for(CROP) == 0.0 and CROP not in Buildings.storage_accepted_items(Buildings.TYPE_WOOD_FOOD_BIN)
 		and Food.pantry_order() == [Food.MEAL_ITEM_ID, Food.FOOD_ITEM_ID])
 	finish()

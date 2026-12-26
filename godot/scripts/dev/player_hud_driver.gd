@@ -230,7 +230,11 @@ func _run_food_inspection_checks() -> void:
 		]).contains("1 meals   0 berries"),
 		"only finished storage ledgers count")
 	LocaleScript.set_locale(LocaleScript.ZH, false)
+	var held := {"complete": true, "items": {"food.berry": 3, "food.raw_meat": 5}, "reserved": {"food.berry": 2}}
 	var chinese_summary: String = PlayerTextScript.stored_food_summary([stocked_a])
+	var held_summary := PlayerTextScript.stored_food_summary([stocked_a, held])
+	_check("food_summary_claims_and_raw_meat", held_summary.contains("6 浆果（已预留 2）")
+		and not held_summary.contains("5"), held_summary)
 	_check("food_summary_localizes_chinese",
 		chinese_summary.contains("仓库内食物") and chinese_summary.contains("2 份餐食")
 			and chinese_summary.contains("3 浆果"), chinese_summary)
