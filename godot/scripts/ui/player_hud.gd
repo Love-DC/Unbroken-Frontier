@@ -79,6 +79,7 @@ var _time_speed_group: ButtonGroup = null
 var _colonist_strip_panel: PanelContainer = null
 var _colonist_strip_scroll: ScrollContainer = null
 var _deselect_residents: Button = null
+const SAVE_CONTROL_GROUP_MENU_OFFSET := 100
 var _control_groups_menu: MenuButton = null
 var _colonist_strip_rows: HBoxContainer = null
 var _colonist_strip_buttons: Dictionary = {}
@@ -1081,7 +1082,8 @@ func _refresh_management_controls() -> void:
 
 	_control_groups_menu.text = tr("Control groups")
 	_control_groups_menu.visible = _controller.has_method("session_control_group_options") \
-		and not (_controller.call("session_control_group_options") as Array).is_empty()
+		and (not (_controller.call("session_control_group_options") as Array).is_empty() \
+			or _free_mouse_group_slot() > 0)
 	var selection: Array = _controller.call("selected_colonist_ids")
 	var queue_status: Dictionary = _controller.call("selected_group_walk_queue_counts") \
 		if _controller.has_method("selected_group_walk_queue_counts") else {}
@@ -1199,13 +1201,24 @@ func _fill_control_groups_menu() -> void:
 	for row: Dictionary in groups:
 		var slot := int(row["slot"])
 		popup.add_item(tr("Group %d (%d living)") % [slot, int(row["living"])], slot)
+	var free := _free_mouse_group_slot()
+	if free > 0:
+		popup.add_item(tr("Save selected residents as group %d") % free, SAVE_CONTROL_GROUP_MENU_OFFSET + free)
+
+
+func _free_mouse_group_slot() -> int:
+	return int(_controller.call("first_empty_session_control_group_slot")) \
+		if _controller != null and _controller.has_method("first_empty_session_control_group_slot") else 0
 
 
 func _on_control_group_chosen(slot: int) -> void:
 	if _controller == null or not _control_groups_menu.is_visible_in_tree() \
 			or _roster_open or _renaming or _context_menu_open or not _controller.has_method("recall_session_control_group"):
 		return
-	_controller.call("recall_session_control_group", slot)
+	if slot > SAVE_CONTROL_GROUP_MENU_OFFSET and _controller.has_method("save_new_session_control_group"):
+		_controller.call("save_new_session_control_group", slot - SAVE_CONTROL_GROUP_MENU_OFFSET)
+	else:
+		_controller.call("recall_session_control_group", slot)
 	refresh_now()
 
 
