@@ -1,0 +1,69 @@
+name: Godot Seed Sow Continuation
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/godot-seed-sow-continuation.yml
+      - godot/scripts/dev/colony_exploration.gd
+      - godot/scripts/dev/test_seed_sow_continuation.gd
+      - godot/scripts/world/work_dispatch.gd
+      - godot/scripts/world/work_execution.gd
+      - godot/scripts/world/work_scheduler.gd
+      - godot/scripts/world/work_settings.gd
+      - godot/scripts/world/plant_ecology.gd
+      - godot/scripts/world/chunk_streamer.gd
+      - godot/scripts/world/chunk_data.gd
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  seed-sow-continuation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          persist-credentials: false
+          submodules: recursive
+      - name: Verify source and set up Godot 4.7.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          echo "tested-source=$EXPECTED_SHA"
+          curl -fL --retry 3 'https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip' -o "$RUNNER_TEMP/seed-sow-godot.zip"
+          unzip -q "$RUNNER_TEMP/seed-sow-godot.zip" -d "$RUNNER_TEMP/seed-sow-godot"
+          godot="$RUNNER_TEMP/seed-sow-godot/Godot_v4.7.2-stable_linux.x86_64"
+          "$godot" --version | grep -E '^4\.7\.2\.stable\.'
+          import_home="$(mktemp -d "$RUNNER_TEMP/uf-seed-sow-import.XXXXXXXX")"
+          XDG_DATA_HOME="$import_home/data" XDG_CONFIG_HOME="$import_home/config" XDG_CACHE_HOME="$import_home/cache" \
+            timeout 3m "$godot" --headless --editor --import --quit --path godot
+      - name: Verify seed sources, interruption, rejection, and cold Continue
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot="$RUNNER_TEMP/seed-sow-godot/Godot_v4.7.2-stable_linux.x86_64"
+          run_mode() {
+            local mode="$1" profile="$2" log="$RUNNER_TEMP/seed-sow-$1.log"
+            XDG_DATA_HOME="$profile" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache" \
+              timeout 3m "$godot" --headless --path godot \
+                --script res://scripts/dev/test_seed_sow_continuation.gd -- "$mode" 2>&1 | tee "$log"
+            test "$(grep -c '^\[SEED_SOW_CONTINUATION_RESULT\]' "$log")" = 1
+            grep -Eq "^\[SEED_SOW_CONTINUATION_RESULT\] mode=$mode total=[1-9][0-9]* failed=0 ok=true$" "$log"
+            if grep -Eq '^(SCRIPT ERROR:|ERROR:|WARNING:|FAIL )' "$log"; then
+              echo "Unexpected diagnostic in mode=$mode"
+              return 1
+            fi
+          }
+          for mode in storage ground pause manual unmark save-reload sleep blocked-route reject-sow; do
+            run_mode "$mode" "$(mktemp -d /tmp/uf-seed-sow.XXXXXXXX)"
+          done
+          cold="$(mktemp -d /tmp/uf-seed-sow.XXXXXXXX)"
+          run_mode prepare-cold "$cold"
+          run_mode verify-cold "$cold"

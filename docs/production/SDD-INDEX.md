@@ -38,6 +38,7 @@
 - [事件、线索与世界目标](specs/events-clues-objectives.md)：`EventCatalog` + 单一世界级 `WorldInformation`；V1–V7 依赖产品内容/唯一对象身份。
 - [知识、技能与科研传承](specs/knowledge-skills-and-research-transmission.md)：#1122 P3 口径（历史发现保留、个人掌握、资料载体、能力投影）；K1–K7 依赖产品清单/窗口。
 - [控制器依赖专项 #1143](https://github.com/Love-DC/Unbroken-Frontier/issues/1143) 与 [#103](https://github.com/Love-DC/Unbroken-Frontier/issues/103) 记录开放 PR 分流、波次任务与产品待裁决归档；无玩家入口的纯函数切片不单独计为可玩进展。
+- [可玩主循环运行时接入与系统所有权规格](specs/playable-loop-runtime-integration.md) v0.1（2026-12-27，基线 `d98b02ce`）：跨系统状态所有权、数据/模块接口、存档版本门、性能预算、自动化验收缺口（AUTO-1/AUTO-2）与 Wave 0–3 依赖表；控制器重构与核心架构归 Codex，本规格只定模块边界与 Blocked 条件。
 
 
 **已批准经济规则：** [物资、物流与生产经济 v0.1](../game-design/material-logistics-and-production.md)；与 SDD-02 / SDD-04 联读，不表示已经上线。
