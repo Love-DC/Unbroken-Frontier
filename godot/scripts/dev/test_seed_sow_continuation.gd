@@ -66,16 +66,37 @@ func _exercise(world: Node) -> void:
 				and await _wait(func(): return worker.call("world_tile") == point, 35),
 				"player scouts a walkable grove", str(point)):
 			return
+	var here: Vector2i = worker.call("world_tile")
+	# Wait for the same terrain window the real drop and placement paths use.
+	if not _check(await _wait(func(): return world.call("chunk_data", Coords.world_to_chunk(here)) != null, 20),
+			"scouted source chunk is active", str(here)):
+		return
 	world.call("set_simulation_paused", true)
-	var source: Vector2i = worker.call("world_tile")
+	world.get("fog").call("refresh_visible")
+	var source := here
 	var bin := ""
 	if mode == "ground":
 		# Seed fixture still uses ordinary ground accounting via real Drop.
 		var add: Dictionary = colony.call("add_cargo", worker_id, BERRY, 1)
 		if not _check(bool(add.get("ok", false)), "place one starting berry"):
 			return
-		var drop: Dictionary = world.call("drop_cargo_for", worker_id)
-		if not _check(bool(drop.get("ok", false)), "start with an actual ground stack"):
+		var streamer: Object = world.get("_streamer")
+		var drop_tiles: Array[Vector2i] = [here]
+		for offset in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			drop_tiles.append(here + offset)
+		var drop := {}
+		for tile: Vector2i in drop_tiles:
+			if not bool(world.call("is_tile_walkable", tile)) or not world.call("building_at", tile).is_empty():
+				continue
+			var capture: Dictionary = streamer.call("capture_ground_items_at", tile, BERRY)
+			if bool(capture.get("ok", false)):
+				drop = world.call("drop_cargo_for", worker_id, tile, true, 1)
+				if bool(drop.get("ok", false)):
+					break
+			else:
+				drop = capture
+		if not _check(bool(drop.get("ok", false)), "start with an actual ground stack",
+				"actor=%s origin=%s result=%s" % [worker_id, here, drop]):
 			return
 		source = drop.get("tile", source)
 	else:
@@ -89,9 +110,10 @@ func _exercise(world: Node) -> void:
 			return
 		source = colony.call("building_interact_tile", bin)
 	world.get("fog").call("refresh_visible")
-	var plot := _pick_plot(world, source)
-	if not _check(plot != NO_TILE and world.call("mark_farm_rect", plot, plot, false) == 1,
-			"one legal visible plot, separate from source"):
+	var plot := _pick_plot(world, here, source)
+	var marked: int = int(world.call("mark_farm_rect", plot, plot, false)) if plot != NO_TILE else 0
+	if not _check(marked == 1, "one legal visible plot, separate from source",
+			"actor=%s source=%s plot=%s returned=%d" % [here, source, plot, marked]):
 		return
 	if not _check(_source_count(world, colony, bin, source) == 1 and _cargo(colony, worker_id) == 0
 			and _sow_count(world, plot) == 0, "isolated input and no completed planting"):
@@ -161,18 +183,33 @@ func _exercise(world: Node) -> void:
 			"one rooted plant, zero extra berries and released claim")
 
 
-func _pick_plot(world: Node, source: Vector2i) -> Vector2i:
-	for radius in range(3, 6):
-		for y in range(-radius, radius + 1):
-			for x in range(-radius, radius + 1):
-				if maxi(absi(x), absi(y)) != radius:
-					continue
-				var pos := source + Vector2i(x, y)
-				if bool(world.call("_plantable_farm_tile", pos)) and bool(world.call(
-						"_plan_adjacent", source, pos, 8, 1000).get("ok", false)):
-					return pos
+func _pick_plot(world: Node, here: Vector2i, source: Vector2i) -> Vector2i:
+	# Same visible-tile iterator as the #1132 acceptance. Requiring an
+	# approach from a blocked building's interaction tile rejects good soil.
+	var fog: Object = world.get("fog")
+	var legal: Array[Vector2i] = []
+	var visible_count := 0
+	var allowed_count := 0
+	for key in fog.state.visible_keys():
+		var pos := Memory.tile_from_key(key)
+		if (pos - here).length_squared() > 100:
+			continue
+		visible_count += 1
+		if (pos - source).length_squared() < 9 or not bool(world.call("_plantable_farm_tile", pos)):
+			continue
+		allowed_count += 1
+		legal.append(pos)
+	legal.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		var da := (a - here).length_squared()
+		var db := (b - here).length_squared()
+		return da < db if da != db else (a.y < b.y or (a.y == b.y and a.x < b.x)))
+	for pos: Vector2i in legal:
+		var from_actor: Dictionary = world.call("_plan_adjacent", here, pos, 8, 1000)
+		if bool(from_actor.get("ok", false)):
+			return pos
+	print("[SEED_SOW_PLOT_DIAG] visible_near=", visible_count, " plantable_apart=", allowed_count,
+		" actor=", here, " source=", source)
 	return NO_TILE
-
 
 func _cargo(colony: Object, id: String) -> int:
 	var held: Dictionary = colony.call("cargo_of", id)
