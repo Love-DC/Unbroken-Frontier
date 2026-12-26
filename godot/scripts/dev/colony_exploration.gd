@@ -12853,7 +12853,9 @@ func demolish_building(building_id: String, refund_at_origin: bool = false) -> b
 					_release_auto(c)
 			else:
 				var kind := str(c.get("work_kind"))
-				if kind in ["produce", "produce_fetch", "research", "scan", "drill"]:
+				var storage_haul := kind == "haul" and str(c.get("work_source")) == "auto" \
+						and BuildingTypesScript.is_storage_type(str(record.get("type", "")))
+				if storage_haul or kind in ["produce", "produce_fetch", "research", "scan", "drill"]:
 					_stop_completed_worksite_trip(c, id, building_id, kind)
 				else:
 					c.call("cancel_work")
