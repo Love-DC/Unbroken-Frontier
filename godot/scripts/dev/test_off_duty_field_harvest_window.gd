@@ -61,7 +61,7 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_OFF_DUTY_FIELD_HARVEST passed=%d total=%d" % [passed, total])
-	quit(0 if total == 4 and passed == total else 1)
+	quit(0 if total == 5 and passed == total else 1)
 
 
 func exact_home() -> bool:
@@ -114,6 +114,9 @@ func candidates(here: Vector2i) -> Array[Vector2i]:
 	for dx in range(-4, 5):
 		for dy in range(-4, 5):
 			if absi(dx) + absi(dy) < 2 or absi(dx) + absi(dy) > 5:
+				continue
+			# The second plot needs an isolated approach ring that does not contain the actor.
+			if plots.size() == 1 and maxi(absi(dx), absi(dy)) < 2:
 				continue
 			var tile := here + Vector2i(dx, dy)
 			if not bool(game.call("_plantable_farm_tile", tile)):
@@ -189,14 +192,37 @@ func run() -> void:
 	var key := str(game.call("_berry_key", crop))
 	game.call("_dispatch_pass")
 	await open_tile(wild)
+	var work_off_note := tr("Foraging is off for this resident. Open Work to enable it.")
 	var wild_order := hud.find_child("Action_priority_berry_harvest", true, false) as Button
-	if not check(wild_order == null and str(scheduler.call("owner_of", key)).is_empty()
+	if not check(wild_order == null and (hud.call("context_menu_notes") as Array).has(work_off_note)
+		and work_off_note == "此居民的采集工作已关闭。请在工作面板开启。"
+		and str(scheduler.call("owner_of", key)).is_empty()
 		and game.call("work_priority_of", id, Work.JOB_FORAGING) == 0,
 		"disabled work starts no automatic harvest and offers no override on unmarked wild berries"):
 		finish()
 		return
+	var blocked_cells: Array[Vector2i] = []
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			if dx == 0 and dy == 0:
+				continue
+			var approach := wild + Vector2i(dx, dy)
+			if bool(game.call("is_tile_walkable", approach)) and bool(game.call("debug_block_tile", approach)):
+				blocked_cells.append(approach)
+	var wild_route: Dictionary = game.call("_plan_adjacent", actor.call("world_tile"), wild, 8, 4096)
+	await open_tile(wild)
+	var closed_menu_ok := not blocked_cells.is_empty() and not bool(wild_route.get("ok", false)) \
+		and bool(hud.call("context_menu_open")) \
+		and not (hud.call("context_menu_notes") as Array).has(work_off_note) \
+		and hud.find_child("Action_priority_berry_harvest", true, false) == null
+	for approach in blocked_cells:
+		game.call("debug_unblock_tile", approach)
+	if not check(closed_menu_ok, "the same ripe bush with every approach blocked does not blame disabled work"):
+		finish()
+		return
 	await open_tile(crop)
-	if not check(await click_option("priority_berry_harvest", "收")
+	if not check(not (hud.call("context_menu_notes") as Array).has(work_off_note)
+		and await click_option("priority_berry_harvest", "收")
 		and str(scheduler.call("owner_of", key)) == id and str(actor.get("work_source")) == "manual"
 		and game.call("work_priority_of", id, Work.JOB_FORAGING) == 0,
 		"player gives one named harvest on their ripe field without enabling foraging"):
