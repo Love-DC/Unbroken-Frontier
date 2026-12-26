@@ -1,6 +1,6 @@
 # UF 工作进度单位与时长变更存档契约（#1110 v1.3 前置）
 
-**状态：** 技术契约 v1.2（2026-12-26，v1.2 审查修订：夹取域与不动点口径修正；修订记录见 §12）。只定口径、接口与切片准入，不改数值、不改代码。
+**状态：** 技术契约 v1.3（2026-12-26，v1.3 勘误：全域不动点条件的充分/必要条件区分，`K(r)=999_999 ⇔ r ≥ r* = 2/(1+1e-6) ≈ 1.999998 s`，`r ≥ 2.0 s` 是充分条件而非必要条件；公式、接口、D1/D2 切片不变；修订记录见 §12）。只定口径、接口与切片准入，不改数值、不改代码。
 **关联：** [#1110](https://github.com/Love-DC/Unbroken-Frontier/issues/1110)（全局经济数值基准 v0.1 / v1.3 裁决 / 22:30 探针）、[#103](https://github.com/Love-DC/Unbroken-Frontier/issues/103)、[#1122](https://github.com/Love-DC/Unbroken-Frontier/issues/1122) 与 [P0 规格 #1134](https://github.com/Love-DC/Unbroken-Frontier/pull/1134)（`colony_state.gd` 串行及 S4 schema 序号）、[#1007](https://github.com/Love-DC/Unbroken-Frontier/pull/1007)。
 **源码基线：** `main` = `3377de5d5d255e3998f4d6de0ea8d8efcaee4df4`（2026-12-26，#1133）。
 
@@ -43,7 +43,7 @@
 - 其他未完成记录：`required > 0` 时
   `ppm = clampi(floori(progress / required * 1_000_000.0 + 1e-6), 0, 999_999)`；
   `required <= 0` 时写 `0`。
-  `+ 1e-6` 是**往返保护偏差**（单位 ppm）：抵消“解码 `ppm/1e6 × required` → 编码 `progress/required × 1e6`”的双精度末位误差，使不受 §5 防满夹取影响的未完成值成为往返不动点（`required ≥ 2.0 s` 时全部 `ppm ∈ 0..999_999`；`required < 2.0 s` 时 `ppm ≤ K(required)`，定义见 §5），重复存读不逐次丢 1 ppm。偏差最多上浮 `1e-6 ppm × required = 1e-12 × required` 秒，在 `required ≤ 1e6 s` 下不超过 `PROGRESS_EPSILON`；结果仍夹在 `999_999`，不会把未完工写成满。
+  `+ 1e-6` 是**往返保护偏差**（单位 ppm）：抵消“解码 `ppm/1e6 × required` → 编码 `progress/required × 1e6`”的双精度末位误差，使未完成值经一次解码→编码后成为往返不动点（`required ≥ r* ≈ 1.999998 s` 时全部 `ppm ∈ 0..999_999`，其中 `required ≥ 2.0 s` 连防满夹取本身也不发生；`2ε < required < r*` 时 `ppm ≤ K(required)`，定义见 §5），重复存读不逐次丢 1 ppm。偏差最多上浮 `1e-6 ppm × required = 1e-12 × required` 秒，在 `required ≤ 1e6 s` 下不超过 `PROGRESS_EPSILON`；结果仍夹在 `999_999`，不会把未完工写成满。
 - 任何 `state == blueprint` 记录无论是否满料都不写 `1_000_000`（封顶 `999_999`）。
 - 其余字段写法和既有规则完全不变：`enabled/remaining/recipe`、`delivered` 与各开关、`research.unlocked`、`manual_only` 稀疏规则、`preferred_bed_owner` 等。ppm 以 `int` 写 JSON。
 
@@ -70,8 +70,8 @@ else: progress = minf(ppm / 1_000_000.0 * required, maxf(0.0, required - 2.0 * P
 1. **防满不变量**：`p + ε < r`。因 `r > 2ε` 时 `p <= r - 2ε`；`p` 的定义本身保证此点。
 2. **规范不动点映射**：`encode_ppm(p, r, false) == min(ppm, K(r))`。首次解码→编码只可能把顶部 `ppm > K(r)`（即 `p` 被 `c(r)` 夹取）的值归并到 `K(r)`；`K(r)` 自身稳定（`encode(seconds_from_ppm(K(r), r), r, false) == K(r)`），再次存读逐位不变，不会逐轮继续丢失。
 3. **误差界**：`0 <= ppm / 1e6 * r - p <= 2ε` 秒（夹取最多牺牲 2ε 秒，即 `2e-6 s`，不提前完成、不越过阈值）。
-4. **全域无夹取条件**：`K(r) == 999_999`（因此对全部 `ppm` 都有 `encode(decode(ppm)) == ppm`）当且仅当 `r >= 2.0 s`（即 `r >= 2ε × 1_000_000`）。此时 `c(r) = r - 2ε >= 0.999999 r`，夹取对 `ppm <= 999_999` 永不生效。
-5. **夹取域 `2ε < r < 2.0 s`**：`K(r) < 999_999`；只有顶部 `999_999 - K(r)` 个 ppm 归并到 `K(r)`，其余 `ppm <= K(r)` 逐位为不动点。例：`r = 1.0 → K = 999_998`（归并 1 个）；`r = 0.5 → 999_996`（3 个）；`r = 0.1 → 999_980`（19 个）；`r = 0.025 → 999_920`（79 个）；`r >= 2.0 → 999_999`（0 个）。因此不能要求 `r < 2.0` 的全部 ppm 都满足 `encode(decode(ppm)) == ppm`；测试标准是上面的性质 1–3 与 `K(r)` 分档。
+4. **全域不动点与夹取门槛（v1.3 勘误）**：`K(r) == 999_999`（因此对全部 `ppm` 都有 `encode(decode(ppm)) == ppm`）当且仅当 `r >= r*`，其中 `r* = 2ε × 1_000_000 / (1 + 1e-6) = 2 / (1 + 1e-6) ≈ 1.999998 s`（由 `floor((1 - 2ε/r) × 1e6 + 1e-6) >= 999_999` 解出；双精度舍入下以该式实算为准，`r = 1.999998` 时 `K = 999_999`）。`r >= 2.0 s` 是**充分条件**（此时 `c(r) = r - 2ε >= 0.999999 r`，防满夹取对 `ppm <= 999_999` 永不发生），但**不是必要条件**：`r* <= r < 2.0 s`（例 `r = 1.999999`）时顶部 ppm 解码已被 `c(r)` 夹到 `r - 2ε`，`+1e-6 ppm` 编码偏差仍把它编码回原 ppm（`K(r) = 999_999`），全部 ppm 仍为不动点。v1.2 曾写“当且仅当 `r >= 2.0 s`”，在 `[r*, 2.0)` 过强，v1.3 更正；公式与性质 1–3 均不变。
+5. **部分夹取域 `2ε < r < r*`（约 `r < 1.999998 s`）**：`K(r) < 999_999`；只有顶部 `999_999 - K(r)` 个 ppm 归并到 `K(r)`，其余 `ppm <= K(r)` 逐位为不动点。例：`r = 1.0 → K = 999_998`（归并 1 个）；`r = 0.5 → 999_996`（3 个）；`r = 0.1 → 999_980`（19 个）；`r = 0.025 → 999_920`（79 个）；`r = 1.999999 → 999_999`（夹取发生但 0 个归并）。因此不能要求 `r < r*` 的全部 ppm 都满足 `encode(decode(ppm)) == ppm`；测试标准是上面的性质 1–3 与 `K(r)` 分档。
 6. **非法/边界阈值 `0 < r <= 2ε`**：D2 对非完工路径必须拒绝该阈值（§3）。D1 固定边界行为：`seconds_from_ppm(ppm, r)` 对所有未完成 `ppm` 返回 `0.0`（`c(r) = 0`、`raw <= 0.999999 r < 2ε` 但 `min(raw, 0) = 0`），`K(r) = 0`；`r == 0` 仅允许已完工 `power_conduit` 走 `FULL_PPM → 0.0` 路径。
 
 **对 12-26 探针的回应（不是公式失效，而是 v1.1 验收域写得过宽）：** `r=0.025, ppm=999999 → 解码 0.024998、再编码 999920`；`r=0.1, ppm=999998 → 解码 0.099998、再编码 999980`；二者正是性质 5 的夹取归并（分别归并到 `K(0.025)=999920`、`K(0.1)=999980`），解码值满足 `p + ε < r`，归并后固定不再漂移。`r=1.5e-6` 落在 `(ε, 2ε]`，v1.2 起属于非法阈值（性质 6），D1 只固定其边界行为为 0、D2 拒绝，不要求往返非零。运行期 `advance_*`、clamp、`PROGRESS_EPSILON` 比较和提交路径不变。
@@ -102,7 +102,7 @@ else: progress = minf(ppm / 1_000_000.0 * required, maxf(0.0, required - 2.0 * P
 ## 7. 在途工单与阈值变更语义
 
 - 未到线工单：完成度 ppm 原样保留；换算秒随当前阈值变化，剩余工时 = `新阈值 × (1 − 完成度)`。已取料/已送达材料不动，不补扣、不退料、不复制。
-- **重复存读：** 同一份新格式存档读入后再保存，对规范值逐位不变：`required ≥ 2.0 s` 时全部 ppm 逐位不变；`required < 2.0 s` 时 `ppm ≤ K(r)` 逐位不变，顶部 `ppm > K(r)` 首次读档归并到 `K(r)`（最多 `2ε` 秒，不越满），其后逐位稳定。`1_000_000` 保持 `1_000_000`。不因反复存读逐轮丢进度或提前/推迟到线。
+- **重复存读：** 同一份新格式存档读入后再保存，对规范值逐位不变：`required ≥ r* ≈ 1.999998 s` 时全部 ppm 逐位不变（`K(r) = 999_999`；`required ≥ 2.0 s` 时解码亦不触发防满夹取）；`2ε < required < r*` 时 `ppm ≤ K(r)` 逐位不变，顶部 `ppm > K(r)` 首次读档归并到 `K(r)`（最多 `2ε` 秒，不越满），其后逐位稳定。`1_000_000` 保持 `1_000_000`。不因反复存读逐轮丢进度或提前/推迟到线。
 - 到线待结算生产批次：保持 `ppm = 1_000_000`，读档后仍走既有 `advance_production → 控制器提交 → complete_production`，恰结算一次。到线后玩家暂停或关闭订单（`enabled=false`、进度停在 `required`）与旧档同义：`ppm = 1_000_000` 保留，解码回 `required`，由控制器既有提交/恢复路径处理，本契约不新增结算或扣料时机。
 - 已解锁科研、已完工建筑：保持完成，不因阈值增大回退为未完成。
 - 暂停、取消、拆研究台、换人、失视、中断保存：语义不变；进度账本仍只在 `ColonyState`，随殖民地不随个人。运行期观察接口（`production_report_as_array()`、`production_progress()`、`*_fraction()`）仍返回运行期秒/比例，ppm 不出现在运行时 API 中。
@@ -140,7 +140,7 @@ const PROGRESS_EPSILON: float = 0.000001
 # 新格式编码：finished 为真（已完工/已解锁/到线待结算）→ FULL_PPM；
 # 否则 required > 0 时 floor(progress / required * 1e6 + 1e-6) 夹到 [0, NOT_FULL_MAX_PPM]；required <= 0 → 0。
 # 偏差 1e-6 ppm 是往返保护（见 §5）：encode(seconds_from_ppm(ppm, r), r, false) == min(ppm, K(r))，
-# r >= 2.0 时 K(r) = 999_999（全部 ppm 不动点）；2ε < r < 2.0 时顶部 ppm > K(r) 归并到 K(r)，其后稳定。
+# r >= r* ≈ 1.999998 时 K(r) = 999_999（全部 ppm 不动点；r >= 2.0 时防满夹取亦不发生）；2ε < r < r* 时顶部 ppm > K(r) 归并到 K(r)，其后稳定。
 static func encode_ppm(progress_seconds: float, required_seconds: float, finished: bool) -> int
 
 # 新格式解码换算：FULL_PPM → required；否则 required <= 0 或 ppm <= 0 → 0.0，否则
@@ -180,8 +180,8 @@ static func is_valid_ppm(value: Variant) -> bool
 - 覆盖：端到端编码/解码（0、任意中间秒、`required - 2ε`、恰 `required`、超过 `required` 的 finished 情形）；`required` 取 `0.025、0.1、0.5、1、1.5、2、4、6、10、50、100、150、3600、14400` 等量级；非完工态编码绝不产生 `FULL_PPM`；**对合法 `required > 2ε`，`seconds_from_ppm(ppm, required)` 的非完工结果严格满足 `progress + PROGRESS_EPSILON < required`，且 `0 <= ppm/1e6*required - progress <= 2ε`**；固定边界事实：`required <= 2 * PROGRESS_EPSILON` 时所有未完成 ppm 的 `seconds_from_ppm` 为 `0.0`（D2 须拒绝 `(0, 2ε]` 阈值，不依赖换算补救）。
 - **规范往返与 `K(r)` 分档（v1.2 修正验收）：** 定义 `K(r) = encode_ppm(seconds_from_ppm(999_999, r), r, false)`。对所有代表阈值 `r` 与 `ppm ∈ 0..999_999`（全量或确定性等距抽样 + `K(r)` 邻域全覆盖），断言：
   1. `encode_ppm(seconds_from_ppm(ppm, r), r, false) == min(ppm, K(r))`；且 `encode_ppm(seconds_from_ppm(K(r), r), r, false) == K(r)`（再次存读稳定）。
-  2. `r >= 2.0` ⇒ `K(r) == 999_999` 且全部 ppm 满足 `encode(decode(ppm)) == ppm`；`2ε < r < 2.0` ⇒ `K(r) < 999_999`，不要求顶部 `ppm > K(r)` 不变（归并到 `K(r)` 属预期）。
-  3. 必须固定的探针值：`r=0.025, ppm=999999 → 解码 0.024998、再编码 999920`；`r=0.1, ppm=999998 → 解码 0.099998、再编码 999980`；`r=0.1, ppm=999980 → 999980`（不动点）；`r=1.0, K=999998`；`r=1.5e-6`（非法阈值）全部未完成解码 `0.0`。
+  2. `r >= r* ≈ 1.999998` ⇒ `K(r) == 999_999` 且全部 ppm 满足 `encode(decode(ppm)) == ppm`（`r >= 2.0` 为充分子集；`1.999998 <= r < 2.0` 如 `r = 1.999999` 时 `999_999` 解码被夹到 `1.999997` 仍编码回 `999_999`）；`2ε < r < r*` ⇒ `K(r) < 999_999`，不要求顶部 `ppm > K(r)` 不变（归并到 `K(r)` 属预期）。
+  3. 必须固定的探针值：`r=0.025, ppm=999999 → 解码 0.024998、再编码 999920`；`r=0.1, ppm=999998 → 解码 0.099998、再编码 999980`；`r=0.1, ppm=999980 → 999980`（不动点）；`r=1.0, K=999998`；`r=1.999999, K=999999` 且 `ppm=999999 → 解码 1.999997、再编码 999999`；`r=1.5e-6`（非法阈值）全部未完成解码 `0.0`。
   4. `encode_ppm` 对合法 `required ≤ 1e6` 的单次上浮不超过 `1e-6 ppm × required ≤ ε`；`FULL_PPM` 恒保持 `FULL_PPM`；同输入重复调用逐位一致。
 - `legacy_ppm_from_seconds` 的 `finished`、`cap` 两档（默认 `NOT_FULL_MAX_PPM` 与生产到线 `FULL_PPM`）、超限钳制、`required <= 0`；`is_valid_ppm` 接受 `int`/整值 float、拒 `1000000.5`、字符串、null、负值、超 `FULL_PPM`、NaN/Inf。
 - 静态约束：`ProgressUnits` 无 `static var`/`preload(`/`load(`/`FileAccess`；`test_progress_units.gd` 检查之。
@@ -202,6 +202,7 @@ static func is_valid_ppm(value: Variant) -> bool
 - 源码事实（§2）来自对基线 `3377de5d` 的静态核对：`colony_state.gd`（`serialize`、`production_report_as_array`、`advance_construction`、`advance_production`、`complete_production`、`add_research_seconds`、各解码段）、`recipe_types.gd`、`building_types.gd`、`research_tree.gd`、`active_content.gd`、`official_mods.gd`，以及 `test_cancel_personal_meal_context.gd`、`test_cook_one_inspector.gd`、`test_stockpile_stove.gd` 的调用点。
 - v1.1 审查数值复核：用 Python 双精度按 §4/§5 公式抽样模拟（实际阈值 0.025..14400）发现 `floor` 编码在真实阈值上非幂等：每轮存读可丢 1 ppm（如 `r=4, ppm=129650 → 129649`；`r=0.1` 时 999998 经 18 轮降到 999980），因此加入 `+1e-6 ppm` 偏差。
 - v1.2 复核（回应 12-26 17:15/17:16 探针）：对 `r ∈ {0.025,0.1,0.5,1,1.5,2,4,6,10,50,100,150,3600,14400,1e6}` 每个 `r` 全量枚举 `ppm ∈ 0..999_999` 的 Python 双精度模拟，按 §5 公式逐项断言 `encode(decode(ppm)) == min(ppm,K(r))`、`K(r)` 稳定、`decode+ε < r`、误差界 `0 <= raw-decode <= 2ε` 全部 0 反例；并确认 `K(0.025)=999920, K(0.1)=999980, K(0.5)=999996, K(1.0)=999998, K(≥2.0)=999999`。v1.1 的“抽样 267327 点 0 失败”不足以覆盖 `r<2` 的顶部夹取区，已由本版规范映射与分档验收取代。
+- v1.3 勘误复核（回应 12-26 18:07 #1138 评论）：Python 双精度按 §5 公式实算：`r=1.999999 → K=999999`、`decode(999999)=1.999997 → encode=999999`、全部 1,000,000 个 ppm 均为不动点；`r=1.999998 → K=999999`、`r=1.999997 → K=999998`；二分得 `K=999999` 临界 `≈ 1.9999979999`（与解析解 `2/(1+1e-6)=1.9999980000` 一致，末位差来自浮点舍入）；对 `r=1.999999` 全量 1,000,000 个 ppm 验证 `encode(decode(ppm)) == min(ppm, K(r))`、`decode + ε < r`、`0 <= raw - decode <= 2ε` 全部 0 反例。公式、接口与 D1/D2 切片不变；仅更正“`⇔ r >= 2.0`”的过强表述。
 - #1110 22:30 的 12/12 探针为既有报告结果，本规格未重跑；D1/D2 均未实施。本文档未改代码、未运行 Godot/测试、未触发公共 CI。
 - 阈值数值本身（v1.3 LU→秒、科研点数等）归 #1110 产品与后续数据切片，本契约只定存储单位、迁移与回退口径。
 
@@ -220,3 +221,6 @@ static func is_valid_ppm(value: Variant) -> bool
   3. §7 重复存读口径随夹取域精确化（`r<2` 顶部首次归并最多 `2ε` 秒，其后稳定，不逐轮丢）。
   4. D1 验收改为规范映射/分档/探针值，不再要求 `r<2` 全部 ppm 不动点；D2 非法阈值断言由 `≤ε` 改为 `≤2ε`。
   5. 同步 §3/§4/§5/§10 的 `K(r)` 术语与 `+1e-6 ppm` 偏差边界（`≤ε` 而非 `<ε`）。
+- **v1.3（勘误，2026-12-26，回应 #1138 18:07 评论）：**
+  1. 更正 v1.2 性质 4/5 与 §4/§7/§10/§11 验收中“全部 ppm 不动点 ⇔ `r >= 2.0 s`”的过强写法：`r >= 2.0 s` 是防满夹取不发生的条件，也是全部不动点的充分条件，但非必要条件；含 `+1e-6 ppm` 偏差后的精确条件为 `K(r) = 999_999 ⇔ r >= r* = 2/(1+1e-6) ≈ 1.999998 s`。`r* <= r < 2.0`（如 `r=1.999999`）顶部解码已夹取但编码回原 ppm，仍为不动点；`2ε < r < r*` 才发生归并。新增探针 `r=1.999999 → K=999999`。
+  2. 不改编码/解码公式、冻结接口、阈值下界、D1/D2 文件范围与验收总数要求；D1 已实现代码（#1153）不受影响，其 `THRESHOLDS` 未含 `[r*, 2.0)` 值故现有断言仍成立（可选补 `r=1.999999` 探针）。
