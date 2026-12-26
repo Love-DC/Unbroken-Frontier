@@ -1,10 +1,11 @@
 # System Design Documents（SDD）索引
 
-## 当前正式产品设计入口（2026-12-25）
+## 当前正式产品设计入口
 
 - [产品设计纲领 v0.1](../game-design/product-design-principles.md)：上位原则与设计权责。
 - [世界运行与玩家管理 v0.1（含迷雾最终收尾）](../game-design/uf-world-runtime-and-player-management-v0.1.md)：SDD-00/03/05/09 联读。
 - [居民自主行为与工作调度 v0.1](../game-design/resident-behavior-and-work.md)：SDD-01/07 联读。
+- [官方基础内容规格 v0.1](../game-design/official-foundation-content.md)：#1114 已批准目标、覆盖裁决和实施依赖；不代表已上线。
 - [物资、物流与生产经济 v0.1](../game-design/material-logistics-and-production.md)：SDD-02/04 联读。
 
 - [建筑与施工系统 v0.1](../game-design/building-and-construction.md)：SDD-03 联读，依赖居民、物流及迷雾规则。
