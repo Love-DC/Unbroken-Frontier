@@ -28,8 +28,8 @@ const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 const GeneratorScript = preload("res://scripts/world/chunk_generator.gd")
 const WalkabilityScript = preload("res://scripts/world/walkability.gd")
 const FoodConfigScript = preload("res://scripts/world/food_config.gd")
-const RestConfigScript = preload("res://scripts/world/rest_config.gd")
-const HealthConfigScript = preload("res://scripts/world/health_config.gd")
+const NeedConfigScript = preload("res://systems/survival/need_config.gd")
+const NeedsSystemScript = preload("res://systems/survival/needs_system.gd")
 
 ## Sub-schema of the colony payload. Root WorldSave stays at version 4; this
 ## counter only tracks the colony object itself.
@@ -63,20 +63,20 @@ const LEGACY_SCHEMA_VERSION: int = 1
 const CARGO_SCHEMA_VERSION: int = 2
 ## The generation whose payload carries the food channel. Kept separate from
 ## SCHEMA_VERSION because "before food" also covers schema 1 and 2 files.
-const FOOD_SCHEMA_VERSION: int = 4
+const FOOD_SCHEMA_VERSION: int = NeedConfigScript.FOOD_SCHEMA_VERSION
 ## The generation whose payload carries the energy channel.
-const ENERGY_SCHEMA_VERSION: int = 5
+const ENERGY_SCHEMA_VERSION: int = NeedConfigScript.ENERGY_SCHEMA_VERSION
 ## The generation whose payload carries the per-building storage ledger.
 const STORAGE_SCHEMA_VERSION: int = 6
 ## The generation whose payload carries the per-building production record.
 const PRODUCTION_SCHEMA_VERSION: int = 7
-const HEALTH_SCHEMA_VERSION: int = 8
+const HEALTH_SCHEMA_VERSION: int = NeedConfigScript.HEALTH_SCHEMA_VERSION
 ## Building lifecycle fields arrived in v3. Later child-schema bumps must not
 ## make a v3+ record look like a pre-lifecycle legacy record.
 const LIFECYCLE_SCHEMA_VERSION: int = 3
-const MAX_FOOD_HOLDERS: int = 64
-const MAX_ENERGY_HOLDERS: int = 64
-const MAX_HEALTH_HOLDERS: int = 64
+const MAX_FOOD_HOLDERS: int = NeedConfigScript.MAX_HOLDERS
+const MAX_ENERGY_HOLDERS: int = NeedConfigScript.MAX_HOLDERS
+const MAX_HEALTH_HOLDERS: int = NeedConfigScript.MAX_HOLDERS
 const ID_PREFIX: String = "building:"
 
 ## Blueprint lifecycle. A blueprint owns its cells (nothing may overlap it) but
@@ -121,19 +121,8 @@ var _progress: Dictionary = {}
 ## holder colonist stable id -> {cargo_id, item_type_id, count}. One active
 ## stack per colonist, keyed by stable id (never a node id or array index).
 var _cargo: Dictionary = {}
-## stable colonist id -> food value in [0, 100]. Authoritative and persisted:
-## the HUD, the work provider and the eat commit all read/write this one ledger.
-var _food: Dictionary = {}
-## stable colonist id -> energy value in [0, 100]. Same contract as _food: one
-## authoritative ledger, persisted, written only through the mutators below.
-var _energy: Dictionary = {}
-## stable colonist id -> health in [0, 100]. A zero value means dead; damage is
-## event-driven, so only an explicit threat source may change this ledger.
-var _health: Dictionary = {}
+var _needs: NeedsSystemScript = NeedsSystemScript.new()
 var _population = preload("res://scripts/world/population_roster.gd").new()
-## True only between decoding a current health schema and validating it against
-## the live colonist roster. Prevents a missing save row from becoming full health.
-var _health_requires_complete_roster: bool = false
 ## stable building id -> {"building": id, "items": {item type id -> count}}.
 ## One authoritative storage ownership bucket per finished storage building.
 ## It is NOT a global inventory: an item here is physically at that building's
@@ -182,11 +171,8 @@ func _clear() -> void:
 	_unlocked = {}
 	_progress = {}
 	_cargo = {}
-	_food = {}
-	_energy = {}
-	_health = {}
+	_needs.clear()
 	_population = preload("res://scripts/world/population_roster.gd").new()
-	_health_requires_complete_roster = false
 	_storage = {}
 	_production = {}
 	modified = false
@@ -2089,385 +2075,175 @@ func production_report_as_array() -> Array:
 
 ## Deterministic payload: buildings by numeric id, research ids sorted. Two
 ## colonies in the same logical state must produce byte-identical JSON.
-## --- Colonist food (MVP-04A) -----------------------------------------------
-##
-## One float per stable colonist id. Everything that changes it goes through
-## set_food_value()/advance_food(), so a save, a load and an eat commit cannot
-## disagree about who holds how much food.
-
-static func _valid_holder_id(holder: Variant) -> bool:
-	if not (holder is String):
-		return false
-	var s: String = str(holder)
-	return s.length() > 0 and s.length() <= 64 and not s.contains("\n") and not s.contains(",")
+## Colonist needs: retain the public facade and keep save dirtiness here.
 
 
-## Kept as the explicit food spelling because the food decoder reads it in a
-## dozen places; it is the same "stable colonist id" rule every ledger uses.
-static func _valid_food_holder(holder: Variant) -> bool:
-	return _valid_holder_id(holder)
-
-
-## Missing means "new colonist", i.e. the documented default. Never writes: a
-## read-only HUD probe must not turn an absent value into a persisted record.
 func food_value(colonist_id: String) -> float:
-	if not _food.has(colonist_id):
-		return FoodConfigScript.INITIAL_FOOD
-	return clampf(float(_food[colonist_id]), FoodConfigScript.MIN_FOOD, FoodConfigScript.MAX_FOOD)
+	return _needs.value(colonist_id, "food")
 
 
 func has_food_value(colonist_id: String) -> bool:
-	return _food.has(colonist_id)
+	return _needs.has_value(colonist_id, "food")
 
 
 func set_food_value(colonist_id: String, value: float) -> bool:
-	if not _valid_food_holder(colonist_id):
-		last_error = "food holder id is invalid"
-		return false
-	# Only a recorded colonist may hold food. A setter that silently invented a
-	# holder would write a save the scene's own loader must then reject, so the
-	# ledgers are kept in step here instead of failing at load time.
-	if not _food.has(colonist_id):
-		last_error = "unknown food holder '%s'" % colonist_id
-		return false
-	if not is_finite(value) or value < FoodConfigScript.MIN_FOOD \
-			or value > FoodConfigScript.MAX_FOOD:
-		last_error = "food value must be a finite number in 0..100"
-		return false
-	if _food.has(colonist_id) and is_equal_approx(float(_food[colonist_id]), value):
-		return true
-	_food[colonist_id] = value
-	modified = true
-	return true
+	var result := _needs.set_value(colonist_id, "food", value)
+	_sync_need_write()
+	return result
 
 
-## Legacy migration helper: give every colonist in the current scene a persisted
-## value. Existing values are never overwritten, so loading an old slot can't
-## reset food the player already earned. Returns how many records were added.
 func ensure_food_values(ids: Array) -> int:
-	var added: int = 0
-	for id_v in ids:
-		var id: String = str(id_v)
-		if _valid_food_holder(id) and not _food.has(id):
-			_food[id] = FoodConfigScript.INITIAL_FOOD
-			added += 1
-	if added > 0:
+	var result := _needs.ensure_food_values(ids)
+	if result > 0:
 		modified = true
-	return added
+	return result
 
 
-## The only time-driven mutation. Uses a delta the caller already sourced from
-## SimulationClock; a paused/invalid frame passes 0 and is a true no-op.
+func food_holder_ids() -> Array:
+	return _needs.holder_ids("food")
+
+
+func food_report() -> Dictionary:
+	return _needs.report_dict("food")
+
+
+func food_report_as_array() -> Array:
+	return _needs.report_rows("food")
+
+
+func validate_food_holders(known_ids: Array) -> String:
+	return _needs.validate_holders(known_ids, "food")
+
+
+func energy_value(colonist_id: String) -> float:
+	return _needs.value(colonist_id, "energy")
+
+
+func has_energy_value(colonist_id: String) -> bool:
+	return _needs.has_value(colonist_id, "energy")
+
+
+func set_energy_value(colonist_id: String, value: float) -> bool:
+	var result := _needs.set_value(colonist_id, "energy", value)
+	_sync_need_write()
+	return result
+
+
+func ensure_energy_values(ids: Array) -> int:
+	var result := _needs.ensure_energy_values(ids)
+	if result > 0:
+		modified = true
+	return result
+
+
+func energy_holder_ids() -> Array:
+	return _needs.holder_ids("energy")
+
+
+func energy_report() -> Dictionary:
+	return _needs.report_dict("energy")
+
+
+func energy_report_as_array() -> Array:
+	return _needs.report_rows("energy")
+
+
+func validate_energy_holders(known_ids: Array) -> String:
+	return _needs.validate_holders(known_ids, "energy")
+
+
+func health_value(colonist_id: String) -> float:
+	return _needs.value(colonist_id, "health")
+
+
+func ensure_health_values(ids: Array) -> int:
+	var result := _needs.ensure_health_values(ids)
+	if result > 0:
+		modified = true
+	return result
+
+
+func health_holder_ids() -> Array:
+	return _needs.holder_ids("health")
+
+
+func health_report() -> Dictionary:
+	return _needs.report_dict("health")
+
+
+func health_report_as_array() -> Array:
+	return _needs.report_rows("health")
+
+
+func validate_health_holders(known_ids: Array) -> String:
+	return _needs.validate_holders(known_ids, "health")
+
+
 func advance_food(delta: float, living_ids: Variant = null) -> int:
-	if not is_finite(delta) or delta <= 0.0:
-		return 0
-	var living: Dictionary = {}
-	if living_ids is Array:
-		for id_v in living_ids:
-			living[str(id_v)] = true
-	var changed: int = 0
-	var drain: float = FoodConfigScript.DRAIN_PER_SIMULATED_SECOND * delta
-	for id in _food.keys():
-		if living_ids is Array and not living.has(str(id)):
-			continue
-		var before: float = float(_food[id])
-		var after: float = clampf(before - drain, FoodConfigScript.MIN_FOOD, FoodConfigScript.MAX_FOOD)
-		# Exact comparison, deliberately (issue #49). One 60 fps frame moves food
-		# by drain / 60 == ~5.8e-5, while is_equal_approx() calls anything within
-		# ~1e-3 of a value near 100 "equal". Every frame was therefore discarded,
-		# so the value never moved in normal play and only jumped when a caller
-		# advanced by a huge delta. advance_energy() already does it this way.
-		# A clamped value (0 or 100) still compares equal, so the clamp itself
-		# never marks the save dirty.
-		if after == before:
-			continue
-		_food[id] = after
-		changed += 1
-	if changed > 0:
+	var result := _needs.advance_food(delta, living_ids)
+	if result > 0:
 		modified = true
-	return changed
+	return result
+
+
+func advance_energy(delta: float, resting_ids: Array = [], living_ids: Variant = null, bed_resting_ids: Array = [],
+		sheltered_bed_resting_ids: Array = [], floored_sheltered_bed_resting_ids: Array = []) -> int:
+	var result := _needs.advance_energy(delta, resting_ids, living_ids, bed_resting_ids,
+		sheltered_bed_resting_ids, floored_sheltered_bed_resting_ids)
+	if result > 0:
+		modified = true
+	return result
 
 
 func should_seek_food(colonist_id: String) -> bool:
-	return food_value(colonist_id) <= FoodConfigScript.SEEK_THRESHOLD
+	return _needs.should_seek_food(colonist_id)
 
 
-## One atomic eat: the caller has already removed one real ground berry and this
-## is the other half of the same logical transaction.
+func should_rest(colonist_id: String) -> bool:
+	return _needs.should_rest(colonist_id)
+
+
+func should_end_rest(colonist_id: String) -> bool:
+	return _needs.should_end_rest(colonist_id)
+
+
+func is_alive(colonist_id: String) -> bool:
+	return _needs.is_alive(colonist_id)
+
+
 func eat_one_berry(colonist_id: String) -> bool:
 	return eat_food(colonist_id, FoodConfigScript.FOOD_ITEM_ID)
 
 
 func eat_food(colonist_id: String, item: String) -> bool:
-	var amount: float = FoodConfigScript.restore_for(item)
-	if not _food.has(colonist_id) or amount <= 0.0:
-		return false
-	return set_food_value(colonist_id, minf(food_value(colonist_id) + amount, FoodConfigScript.MAX_FOOD))
-
-
-func food_holder_ids() -> Array:
-	var ids: Array = _food.keys()
-	ids.sort()
-	return ids
-
-
-func food_report() -> Dictionary:
-	var out: Dictionary = {}
-	for id in food_holder_ids():
-		out[str(id)] = food_value(str(id))
-	return out
-
-
-## Refuse a save that names a colonist this scene does not have, with the same
-## strictness already applied to cargo holders.
-func validate_food_holders(known_ids: Array) -> String:
-	for holder in food_holder_ids():
-		if not known_ids.has(str(holder)):
-			return "food is recorded for unknown colonist '%s'" % str(holder)
-	return ""
-
-
-## --- Colonist energy (MVP-04B) --------------------------------------------
-##
-## One float per stable colonist id, in parallel with the food ledger. Rest is a
-## personal activity, not a world target, so nothing here knows about beds,
-## reservations or the scheduler: it only owns the number every other system
-## reads.
-
-## Missing means "new colonist", i.e. the documented default. Never writes: a
-## read-only HUD probe must not turn an absent value into a persisted record.
-func energy_value(colonist_id: String) -> float:
-	if not _energy.has(colonist_id):
-		return RestConfigScript.INITIAL_ENERGY
-	return clampf(float(_energy[colonist_id]), RestConfigScript.MIN_ENERGY,
-		RestConfigScript.MAX_ENERGY)
-
-
-func has_energy_value(colonist_id: String) -> bool:
-	return _energy.has(colonist_id)
-
-
-func set_energy_value(colonist_id: String, value: float) -> bool:
-	if not _valid_holder_id(colonist_id):
-		last_error = "energy holder id is invalid"
-		return false
-	# Same rule as food: only a recorded colonist may hold an energy value, so a
-	# setter can never invent a holder the scene's own loader would reject.
-	if not _energy.has(colonist_id):
-		last_error = "unknown energy holder '%s'" % colonist_id
-		return false
-	if not is_finite(value) or value < RestConfigScript.MIN_ENERGY \
-			or value > RestConfigScript.MAX_ENERGY:
-		last_error = "energy value must be a finite number in 0..100"
-		return false
-	# Exact comparison for the same reason advance_energy() uses it: an
-	# "approximately equal" test would treat a real 3e-5 move as no change.
-	if float(_energy[colonist_id]) == value:
-		return true
-	_energy[colonist_id] = value
-	modified = true
-	return true
-
-
-## Migration helper: give every colonist in the current scene a persisted value.
-## Existing values are never overwritten, so a pre-energy save starts everybody
-## at 100 without resetting what a current save already recorded.
-func ensure_energy_values(ids: Array) -> int:
-	var added: int = 0
-	for id_v in ids:
-		var id: String = str(id_v)
-		if _valid_holder_id(id) and not _energy.has(id):
-			_energy[id] = RestConfigScript.INITIAL_ENERGY
-			added += 1
-	if added > 0:
-		modified = true
-	return added
-
-
-## The only time-driven mutation. Every holder drains at the awake rate except
-## the ids the caller reports as resting, which recover at the rest rate. A
-## paused or invalid frame passes 0 and is a true no-op, and both rates are
-## applied to the same simulation delta, so one frame can never advance energy
-## by more than one step.
-func advance_energy(delta: float, resting_ids: Array = [], living_ids: Variant = null, bed_resting_ids: Array = [],
-		sheltered_bed_resting_ids: Array = [], floored_sheltered_bed_resting_ids: Array = []) -> int:
-	if not is_finite(delta) or delta <= 0.0:
-		return 0
-	var resting: Dictionary = {}
-	var living: Dictionary = {}
-	for id_v in resting_ids:
-		resting[str(id_v)] = true
-	if living_ids is Array:
-		for id_v in living_ids:
-			living[str(id_v)] = true
-	var changed: int = 0
-	var drain: float = RestConfigScript.DRAIN_PER_SIMULATED_SECOND * delta
-	var restore: float = RestConfigScript.RESTORE_PER_SIMULATED_SECOND * delta
-	for id in _energy.keys():
-		if living_ids is Array and not living.has(str(id)):
-			continue
-		var before: float = float(_energy[id])
-		var step: float = restore if resting.has(str(id)) else -drain
-		if resting.has(str(id)) and bed_resting_ids.has(str(id)):
-			step *= RestConfigScript.BED_RESTORE_MULTIPLIER
-			if sheltered_bed_resting_ids.has(str(id)):
-				step *= RestConfigScript.SHELTERED_BED_RESTORE_MULTIPLIER
-				if floored_sheltered_bed_resting_ids.has(str(id)):
-					step *= RestConfigScript.FLOORED_SHELTERED_BED_RESTORE_MULTIPLIER
-		var after: float = clampf(before + step, RestConfigScript.MIN_ENERGY,
-			RestConfigScript.MAX_ENERGY)
-		# Exact comparison, deliberately: a 60 fps frame moves energy by ~3e-5,
-		# which is_equal_approx() would treat as "no change" and silently drop,
-		# leaving the value frozen at whatever a test last assigned.
-		if after == before:
-			continue
-		_energy[id] = after
-		changed += 1
-	if changed > 0:
-		modified = true
-	return changed
-
-
-## At or below the start threshold a colonist should interrupt ordinary work.
-func should_rest(colonist_id: String) -> bool:
-	return energy_value(colonist_id) <= RestConfigScript.REST_START_THRESHOLD
-
-
-## A rest that already started is kept until the (higher) end threshold, which
-## is what prevents the value hovering around one number from toggling activity.
-func should_end_rest(colonist_id: String) -> bool:
-	return energy_value(colonist_id) >= RestConfigScript.REST_END_THRESHOLD
-
-
-func energy_holder_ids() -> Array:
-	var ids: Array = _energy.keys()
-	ids.sort()
-	return ids
-
-
-func energy_report() -> Dictionary:
-	var out: Dictionary = {}
-	for id in energy_holder_ids():
-		out[str(id)] = energy_value(str(id))
-	return out
-
-
-## Refuse a save that names a colonist this scene does not have, with the same
-## strictness already applied to cargo and food holders.
-func validate_energy_holders(known_ids: Array) -> String:
-	for holder in energy_holder_ids():
-		if not known_ids.has(str(holder)):
-			return "energy is recorded for unknown colonist '%s'" % str(holder)
-	return ""
-
-
-## --- Colonist health (MVP survival) ---------------------------------------
-
-func health_value(colonist_id: String) -> float:
-	if not _health.has(colonist_id):
-		return HealthConfigScript.INITIAL_HEALTH
-	return clampf(float(_health[colonist_id]), HealthConfigScript.MIN_HEALTH,
-		HealthConfigScript.MAX_HEALTH)
-
-
-func ensure_health_values(ids: Array) -> int:
-	var added: int = 0
-	for id_v in ids:
-		var id: String = str(id_v)
-		if _valid_holder_id(id) and not _health.has(id):
-			_health[id] = HealthConfigScript.INITIAL_HEALTH
-			added += 1
-	if added > 0:
-		modified = true
-	return added
+	var result := _needs.eat_food(colonist_id, item)
+	_sync_need_write()
+	return result
 
 
 func apply_damage(colonist_id: String, amount: float) -> float:
-	if not _valid_holder_id(colonist_id) or not _health.has(colonist_id):
-		last_error = "unknown health holder '%s'" % colonist_id
-		return 0.0
-	if not is_finite(amount) or amount <= 0.0:
-		last_error = "damage must be a finite positive number"
-		return 0.0
-	var before: float = health_value(colonist_id)
-	if before <= HealthConfigScript.MIN_HEALTH:
-		return 0.0
-	var after: float = maxf(HealthConfigScript.MIN_HEALTH, before - amount)
-	_health[colonist_id] = after
-	modified = true
-	return before - after
+	var result := _needs.apply_damage(colonist_id, amount)
+	_sync_need_write()
+	return result
 
 
-## Rest can heal a living colonist, never revive a dead one.
 func recover_health(colonist_id: String, amount: float) -> float:
-	if not _health.has(colonist_id) or not is_alive(colonist_id):
-		return 0.0
-	if not is_finite(amount) or amount <= 0.0:
-		return 0.0
-	var before: float = health_value(colonist_id)
-	var after: float = minf(HealthConfigScript.MAX_HEALTH, before + amount)
-	if after > before:
-		_health[colonist_id] = after
-		modified = true
-	return after - before
+	var result := _needs.recover_health(colonist_id, amount)
+	_sync_need_write()
+	return result
 
 
-## Food is drained by the caller immediately afterwards. Credit only the
-## fraction of the step actually spent at zero food or above the rest threshold.
 func advance_survival_health(colonist_id: String, delta: float, resting: bool) -> float:
-	if not is_finite(delta) or delta <= 0.0 or not _health.has(colonist_id) or not is_alive(colonist_id):
-		return 0.0
-	var food: float = food_value(colonist_id)
-	var drain: float = FoodConfigScript.DRAIN_PER_SIMULATED_SECOND
-	var starved: float = maxf(0.0, delta - food / drain)
-	if starved > 0.0:
-		return -apply_damage(colonist_id, starved * HealthConfigScript.STARVATION_DAMAGE_PER_HOUR / 3600.0)
-	if resting and food > HealthConfigScript.RECOVERY_MIN_FOOD:
-		var fed_seconds: float = minf(delta, (food - HealthConfigScript.RECOVERY_MIN_FOOD) / drain)
-		return recover_health(colonist_id, fed_seconds * HealthConfigScript.REST_RECOVERY_PER_HOUR / 3600.0)
-	return 0.0
+	var result := _needs.advance_survival_health(colonist_id, delta, resting)
+	_sync_need_write()
+	return result
 
 
-func is_alive(colonist_id: String) -> bool:
-	return health_value(colonist_id) > HealthConfigScript.MIN_HEALTH
-
-
-func health_holder_ids() -> Array:
-	var ids: Array = _health.keys()
-	ids.sort()
-	return ids
-
-
-func health_report() -> Dictionary:
-	var out: Dictionary = {}
-	for id in health_holder_ids():
-		out[str(id)] = health_value(str(id))
-	return out
-
-
-func health_report_as_array() -> Array:
-	var rows: Array = []
-	for id in health_holder_ids():
-		rows.append([str(id), health_value(str(id))])
-	return rows
-
-
-func validate_health_holders(known_ids: Array) -> String:
-	var known: Dictionary = {}
-	for id_v in known_ids:
-		known[str(id_v)] = true
-	for holder in health_holder_ids():
-		if not known.has(str(holder)):
-			return "health is recorded for unknown colonist '%s'" % str(holder)
-	# A current-schema save promises an explicit row for every colonist. Do not
-	# let ensure_health_values() silently resurrect an omitted dead colonist.
-	if _health_requires_complete_roster:
-		for id_v in known_ids:
-			var id: String = str(id_v)
-			if not _health.has(id):
-				return "health is missing colonist '%s'" % id
-		_health_requires_complete_roster = false
-	return ""
+func _sync_need_write() -> void:
+	if _needs.last_write_changed():
+		modified = true
+	if not _needs.last_error.is_empty():
+		last_error = _needs.last_error
 
 
 ## Migration/initialization of actual existing founders only. No new actor
@@ -2551,6 +2327,7 @@ func serialize() -> Dictionary:
 			"item_type_id": str(record.get("item_type_id", "")),
 			"count": int(record.get("count", 0)),
 		})
+	var need_payload: Dictionary = _needs.serialize()
 	var payload := {
 		"schema_version": SCHEMA_VERSION,
 		"population": _population.serialize(),
@@ -2571,15 +2348,9 @@ func serialize() -> Dictionary:
 		},
 		# Schema 4 (MVP-04A). Written even when empty: "nobody has a recorded
 		# value" is an explicit state, not a missing field to guess at.
-		"food": {
-			"values": food_report_as_array(),
-		},
-		"energy": {
-			"values": energy_report_as_array(),
-		},
-		"health": {
-			"values": health_report_as_array(),
-		},
+		"food": need_payload["food"],
+		"energy": need_payload["energy"],
+		"health": need_payload["health"],
 		# Schema 6 (MVP-05A). Explicit rows in stable building-id order; an empty
 		# ledger is still written, so "no storage" and "lost storage" differ.
 		"storage": {
@@ -2595,22 +2366,6 @@ func serialize() -> Dictionary:
 	if not _preferred_construction_site.is_empty():
 		payload["preferred_construction_site"] = _preferred_construction_site
 	return payload
-
-
-## Stable [[holder, value], ...] form: JSON objects do not guarantee key order,
-## and a byte-identical save for identical state is useful in regression tests.
-func food_report_as_array() -> Array:
-	var rows: Array = []
-	for id in food_holder_ids():
-		rows.append([str(id), food_value(str(id))])
-	return rows
-
-
-func energy_report_as_array() -> Array:
-	var rows: Array = []
-	for id in energy_holder_ids():
-		rows.append([str(id), energy_value(str(id))])
-	return rows
 
 
 ## [[building id, [[item id, count], ...]], ...] in stable id order. The nested
@@ -3015,117 +2770,9 @@ func deserialize(data: Variant) -> bool:
 		if max_cargo_number >= decoded_next_cargo:
 			return _reject("cargo.next_cargo_id %d is not ahead of the highest used id %d" % [decoded_next_cargo, max_cargo_number])
 
-	# MVP-04A: a pre-food save must not carry a food field (the same anti-smuggling
-	# rule cargo uses). A current save owes a well-formed one; values stay in
-	# 0..100 and holders must be distinct, so a corrupt ledger is refused rather
-	# than silently clamped into a plausible-looking colonist.
-	var decoded_food: Dictionary = {}
-	if payload_version < FOOD_SCHEMA_VERSION:
-		if payload.has("food"):
-			return _reject("schema_version %d must not carry food" % payload_version)
-	else:
-		if not (payload.get("food") is Dictionary):
-			return _reject("food is not an object")
-		var food_payload: Dictionary = payload.get("food") as Dictionary
-		if not (food_payload.get("values") is Array):
-			return _reject("food.values is not an array")
-		var raw_food: Array = food_payload.get("values") as Array
-		if raw_food.size() > MAX_FOOD_HOLDERS:
-			return _reject("food.values count %d exceeds the limit" % raw_food.size())
-		var seen_food: Dictionary = {}
-		for i in raw_food.size():
-			var row: Variant = raw_food[i]
-			if not (row is Array):
-				return _reject("food.values[%d] is not an array" % i)
-			var entry: Array = row as Array
-			if entry.size() != 2:
-				return _reject("food.values[%d] must have two fields" % i)
-			if not _valid_food_holder(entry[0]):
-				return _reject("food.values[%d] has an invalid holder id" % i)
-			var holder: String = str(entry[0])
-			if seen_food.has(holder):
-				return _reject("food.values repeats holder '%s'" % holder)
-			seen_food[holder] = true
-			if not _is_integral_number(entry[1]) and typeof(entry[1]) != TYPE_FLOAT:
-				return _reject("food.values[%d] has a non-numeric value" % i)
-			var value: float = float(entry[1])
-			if not is_finite(value) or value < FoodConfigScript.MIN_FOOD \
-					or value > FoodConfigScript.MAX_FOOD:
-				return _reject("food.values[%d] is outside 0..100" % i)
-			decoded_food[holder] = value
-
-	# MVP-04B: identical contract, one generation later. A pre-energy save must
-	# not carry the field (anti-smuggling, exactly like cargo and food), and a
-	# current save owes a well-formed ledger whose values stay inside 0..100.
-	var decoded_energy: Dictionary = {}
-	if payload_version < ENERGY_SCHEMA_VERSION:
-		if payload.has("energy"):
-			return _reject("schema_version %d must not carry energy" % payload_version)
-	else:
-		if not (payload.get("energy") is Dictionary):
-			return _reject("energy is not an object")
-		var energy_payload: Dictionary = payload.get("energy") as Dictionary
-		if not (energy_payload.get("values") is Array):
-			return _reject("energy.values is not an array")
-		var raw_energy: Array = energy_payload.get("values") as Array
-		if raw_energy.size() > MAX_ENERGY_HOLDERS:
-			return _reject("energy.values count %d exceeds the limit" % raw_energy.size())
-		var seen_energy: Dictionary = {}
-		for i in raw_energy.size():
-			var row: Variant = raw_energy[i]
-			if not (row is Array):
-				return _reject("energy.values[%d] is not an array" % i)
-			var entry: Array = row as Array
-			if entry.size() != 2:
-				return _reject("energy.values[%d] must have two fields" % i)
-			if not _valid_holder_id(entry[0]):
-				return _reject("energy.values[%d] has an invalid holder id" % i)
-			var holder: String = str(entry[0])
-			if seen_energy.has(holder):
-				return _reject("energy.values repeats holder '%s'" % holder)
-			seen_energy[holder] = true
-			if not _is_integral_number(entry[1]) and typeof(entry[1]) != TYPE_FLOAT:
-				return _reject("energy.values[%d] has a non-numeric value" % i)
-			var value: float = float(entry[1])
-			if not is_finite(value) or value < RestConfigScript.MIN_ENERGY \
-					or value > RestConfigScript.MAX_ENERGY:
-				return _reject("energy.values[%d] is outside 0..100" % i)
-			decoded_energy[holder] = value
-
-	# Schema 8 adds the persistent health ledger. Older saves start each current
-	# colonist at full health when adopted; explicit v8 rows are strict.
-	var decoded_health: Dictionary = {}
-	if payload_version < HEALTH_SCHEMA_VERSION:
-		if payload.has("health"):
-			return _reject("schema_version %d must not carry health" % payload_version)
-	else:
-		if not (payload.get("health") is Dictionary):
-			return _reject("health is not an object")
-		var health_payload: Dictionary = payload.get("health") as Dictionary
-		if not (health_payload.get("values") is Array):
-			return _reject("health.values is not an array")
-		var raw_health: Array = health_payload.get("values") as Array
-		if raw_health.size() > MAX_HEALTH_HOLDERS:
-			return _reject("health.values count %d exceeds the limit" % raw_health.size())
-		var seen_health: Dictionary = {}
-		for i in raw_health.size():
-			var row: Variant = raw_health[i]
-			if not (row is Array):
-				return _reject("health.values[%d] is not an array" % i)
-			var entry: Array = row as Array
-			if entry.size() != 2 or not _valid_holder_id(entry[0]):
-				return _reject("health.values[%d] has an invalid holder row" % i)
-			var holder: String = str(entry[0])
-			if seen_health.has(holder):
-				return _reject("health.values repeats holder '%s'" % holder)
-			seen_health[holder] = true
-			if not _is_integral_number(entry[1]) and typeof(entry[1]) != TYPE_FLOAT:
-				return _reject("health.values[%d] has a non-numeric value" % i)
-			var value: float = float(entry[1])
-			if not is_finite(value) or value < HealthConfigScript.MIN_HEALTH \
-					or value > HealthConfigScript.MAX_HEALTH:
-				return _reject("health.values[%d] is outside 0..100" % i)
-			decoded_health[holder] = value
+	var decoded_needs := NeedsSystemScript.new()
+	if not decoded_needs.decode(payload, payload_version):
+		return _reject(decoded_needs.last_error)
 
 	# MVP-05A: storage is the newest child schema. A pre-v6 save must not carry
 	# the field (anti-smuggling, same rule cargo/food/energy use), and migrates
@@ -3340,9 +2987,7 @@ func deserialize(data: Variant) -> bool:
 	_unlocked = decoded_unlocked
 	_progress = decoded_progress
 	_cargo = decoded_cargo
-	_food = decoded_food
-	_energy = decoded_energy
-	_health = decoded_health
+	_needs = decoded_needs
 	_population = decoded_population
 	var seen_bed_owners: Dictionary = {}
 	for bed in building_ids():
@@ -3354,7 +2999,6 @@ func deserialize(data: Variant) -> bool:
 			bed_record.erase("preferred_bed_owner")
 		else:
 			seen_bed_owners[bed_owner] = true
-	_health_requires_complete_roster = payload_version >= HEALTH_SCHEMA_VERSION
 	_storage = decoded_storage
 	_production = decoded_production
 	_underground = decoded_underground
