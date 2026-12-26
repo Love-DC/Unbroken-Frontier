@@ -1,6 +1,8 @@
 class_name PlayerText
 extends RefCounted
 
+const Health := preload("res://scripts/world/health_config.gd")
+
 ## Everything the player HUD says, in one place and with no nodes in it.
 ##
 ## The dev panel prints what the code knows ("haul:building:1:deliver:Colonist0",
@@ -182,6 +184,8 @@ static func tech_name(tech_id: String) -> String:
 static func job_label(row: Dictionary) -> String:
 	if str(row.get("state", "")) == "dead":
 		return _t("Dead")
+	if str(row.get("state", "")) == "incapacitated":
+		return _t("Downed: cannot work")
 	# MVP-04B: resting outranks everything else. It is a personal activity, not a
 	# job, so it must not be described by the work target it does not have.
 	if bool(row.get("resting", false)):
@@ -240,6 +244,8 @@ static func job_label(row: Dictionary) -> String:
 			return _t("Foraging for a meal")
 		"repair_wall":
 			return _t("Going to repair wall") if en_route else _t("Repairing wall")
+		"feed_downed":
+			return _t("Going to feed a downed resident") if en_route else _t("Feeding a downed resident")
 		"hunt":
 			return _t("Hunting")
 		"chop":
@@ -317,6 +323,9 @@ static func roster_activity(row: Dictionary) -> String:
 ## the same wall, so the card stays quiet for those two jobs.
 static func colonist_detail(row: Dictionary) -> String:
 	var state: String = str(row.get("state", ""))
+	if state == "incapacitated":
+		return _t("Too hungry to recover") if float(row.get("food", 100.0)) <= Health.RECOVERY_MIN_FOOD \
+			else _t("Recovering while fed and resting")
 	# Tactical movement has no routine work progress or work failure reason.
 	if str(row.get("combat", "")) in ["rally", "hold", "retreat"] and state != "dead":
 		return _t("on the way") if state in ["moving", "manual moving"] else ""

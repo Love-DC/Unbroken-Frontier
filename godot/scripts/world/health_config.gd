@@ -6,6 +6,8 @@ extends RefCounted
 const MIN_HEALTH: float = 0.0
 const MAX_HEALTH: float = 100.0
 const INITIAL_HEALTH: float = 100.0
+## Prototype recovery gate; zero still means death.
+const DOWNED_HEALTH: float = 20.0
 
 ## Prototype balance per visible colony day; the existing health ledger takes raw hours.
 const Clock = preload("res://scripts/world/simulation_clock.gd")
