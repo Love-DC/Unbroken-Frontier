@@ -261,6 +261,13 @@ func _run_wording_checks() -> void:
 		PlayerTextScript.reason_label("something nobody predicted")
 			== "something nobody predicted",
 		PlayerTextScript.reason_label("something nobody predicted"))
+	var storage_full := {"state": "idle", "reason": "no storage capacity left"}
+	_check("storage_full_reason_readable", PlayerTextScript.colonist_detail(storage_full) == "The destination storage is full. Free space or add storage.",
+		PlayerTextScript.colonist_detail(storage_full))
+	LocaleScript.set_locale(LocaleScript.ZH, false)
+	_check("storage_full_reason_localized", PlayerTextScript.colonist_detail(storage_full) == "目标仓储已满。腾出空间或增设仓储。",
+		PlayerTextScript.colonist_detail(storage_full))
+	LocaleScript.set_locale(LocaleScript.EN, false)
 	var empty_hands := {"state": "idle", "reason": "drop failed: colonist carries nothing"}
 	_check("drop_empty_hands_readable", PlayerTextScript.colonist_detail(empty_hands) == "Nothing carried to drop.",
 		PlayerTextScript.colonist_detail(empty_hands))
