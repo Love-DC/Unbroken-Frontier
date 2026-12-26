@@ -1,0 +1,163 @@
+name: Godot Core
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/godot-core.yml'
+      - 'tools/uf.ps1'
+      - 'tools/check-colony.ps1'
+      # The suite exercises world persistence, simulation, power, content and
+      # architecture; some tests preload the actual scene bridge and UI text.
+      - 'godot/project.godot'
+      - 'godot/scripts/world/**'
+      - 'godot/scripts/dev/colonist.gd'
+      - 'godot/scripts/dev/colony_exploration.gd'
+      - 'godot/scripts/ui/player_text.gd'
+      - 'godot/scripts/ui/player_locale.gd'
+      - 'godot/scripts/rules/**'
+      - 'godot/scripts/autoload/**'
+      - 'godot/scenes/dev/**'
+      - 'godot/systems/**'
+      - 'godot/data/**'
+      - 'godot/addons/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  exact-core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          submodules: recursive
+      - name: Verify source and install Godot
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$EXPECTED_SHA"
+          echo "tested-source=$actual"
+          binary=Godot_v4.7.2-stable_linux.x86_64
+          curl -fsSL --retry 3 "https://github.com/godotengine/godot/releases/download/4.7.2-stable/$binary.zip" -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/engine"
+          install "$RUNNER_TEMP/engine/$binary" "$RUNNER_TEMP/engine/godot"
+          echo "$RUNNER_TEMP/engine" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/engine/godot" --version | grep -E '^4\.7\.2\.stable\.'
+      - name: Run existing Core list
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import re
+          import subprocess
+          import tempfile
+
+          runner = Path("tools/check-colony.ps1").read_text(encoding="utf-8-sig")
+
+          def exactly_one(pattern):
+              matches = re.findall(pattern, runner, re.MULTILINE)
+              if len(matches) != 1:
+                  raise SystemExit(f"Core runner shape changed: {pattern}")
+              return matches[0]
+
+          # Read the declared Core foreach, its tag switch, and the legacy
+          # checks/failures tag family. Do not infer an arbitrary PowerShell path.
+          names_source, switch = exactly_one(
+              r"^    if \(\$Suite -in 'All','Core'\) \{\s*\n"
+              r"        foreach \(\$name in ([^\n]+)\) \{\s*\n"
+              r"            \$tag = switch \(\$name\) \{\s*\n"
+              r"([\s\S]*?)^            \}\s*\n"
+              r"""            Invoke-ColonyCheck \$name \$name \(\$common \+ @\('--script',"res://scripts/world/test_\$name\.gd"\)\) \$tag\s*$"""
+          )
+
+          def literals(source, identifier):
+              pattern = rf"\s*'{identifier}'(?:\s*,\s*'{identifier}')*\s*"
+              if not re.fullmatch(pattern, source):
+                  raise SystemExit(f"Invalid Core literal list: {source!r}")
+              values = re.findall(r"'([^']+)'", source)
+              if len(set(values)) != len(values):
+                  raise SystemExit(f"Duplicate Core literals: {source!r}")
+              return values
+
+          names = literals(names_source, r"[a-z][a-z0-9_]*")
+          count_tags = set(literals(exactly_one(
+              r"^\s*\} elseif \(\$Tag -in ([^\n]+)\) \{\r?\n"
+              r'\s*"\^\\\[\$Tag\\\] checks=\(\[1-9\]\\d\*\) failures=0\( ok=true\)\?\$"'
+          ), r"[A-Z][A-Z0-9_]*_RESULT"))
+          aliases = {}
+          defaults = 0
+          for row in switch.splitlines():
+              line = row.strip()
+              if line == "default { $name.ToUpperInvariant() + '_RESULT' }":
+                  defaults += 1
+                  continue
+              alias = re.fullmatch(r"'([a-z][a-z0-9_]*)'\s*\{\s*'([A-Z][A-Z0-9_]*_RESULT)'\s*\}", line)
+              if alias is None or alias[1] in aliases or alias[1] not in names:
+                  raise SystemExit(f"Unsupported Core tag rule: {line!r}")
+              aliases[alias[1]] = alias[2]
+          if defaults != 1:
+              raise SystemExit("Expected exactly one Core default tag rule")
+
+          def isolated(profile):
+              return dict(os.environ, HOME=profile, XDG_DATA_HOME=profile + "/data",
+                          XDG_CONFIG_HOME=profile + "/config", XDG_CACHE_HOME=profile + "/cache")
+
+          def run(args, limit, prefix):
+              with tempfile.TemporaryDirectory(prefix=prefix) as profile:
+                  result = subprocess.run(
+                      ["timeout", limit, "godot", "--headless", *args], env=isolated(profile),
+                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace"
+                  )
+              print(result.stdout, end="" if result.stdout.endswith("\n") else "\n", flush=True)
+              return result
+
+          imported = run(["--editor", "--import", "--quit", "--path", "godot"], "4m", "uf-core-import-")
+          if imported.returncode != 0:
+              raise SystemExit("Core project import failed")
+
+          # Same known engine-only diagnostics as the local runner. Everything
+          # else at ERROR, SCRIPT ERROR or FAIL severity is a failed test.
+          engine_noise = re.compile(
+              r"ERROR: (?:Capture not registered: 'beehave'\.|[0-9]+ resources still in use at exit(?: \(run with --verbose for details\))?\.?)"
+          )
+          summary = []
+          for name in names:
+              tag = aliases.get(name, name.upper() + "_RESULT")
+              marker = f"[{tag}]"
+              expected = (
+                  r"checks=[1-9]\d* failures=0(?: ok=true)?" if tag in count_tags
+                  else r"total=[1-9]\d* failed=0 ok=true"
+              )
+              print(f"::group::Core {name}", flush=True)
+              result = run(
+                  ["--fixed-fps", "30", "--quit-after", "16000", "--path", "godot",
+                   "--script", f"res://scripts/world/test_{name}.gd"], "4m", f"uf-core-{name}-"
+              )
+              lines = result.stdout.splitlines()
+              rows = [line for line in lines if line.startswith(marker)]
+              fatal = any(line.startswith(("SCRIPT ERROR:", "ERROR:", "FAIL "))
+                          and not engine_noise.fullmatch(line) for line in lines)
+              ok = result.returncode == 0 and not fatal and len(rows) == 1 and bool(
+                  re.fullmatch(re.escape(marker) + " " + expected, rows[0])
+              )
+              print("::endgroup::", flush=True)
+              summary.append((name, ok, marker, result.returncode))
+
+          for name, ok, marker, code in summary:
+              print(f"{name} ok={str(ok).lower()} marker={marker} exit={code}")
+          if not all(ok for _, ok, _, _ in summary):
+              raise SystemExit("Core failed; see the per-test summary")
+          PY
