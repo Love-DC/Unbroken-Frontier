@@ -53,6 +53,9 @@ func _cook(world: Node, _slot: String) -> void:
 	if not _check(int(colony.call("storage_total_all", BERRY)) == 0 and int(colony.call("cargo_total", BERRY)) == 0,
 			"no pre-existing stored or carried berries"):
 		return
+	# Only farming and hauling are needed after storage construction.
+	for id in world.call("colonist_ids"):
+		world.call("set_work_priority", id, "chopping", 0)
 	var tiles := _nearby_visible(world, origin)
 	var wild := NO_TILE
 	for tile in tiles:
@@ -75,6 +78,7 @@ func _cook(world: Node, _slot: String) -> void:
 		return
 	if not _check(await _wait(func(): return _events(world, planted, CropEcology.HISTORY_SOW_BERRY).size() == 1, 90),
 			"resident really collects and sows one seed"):
+		_report_sow_timeout(world, colony, bin, planted)
 		return
 	world.call("set_sowing_paused", true)
 	var expected := seed_stock - 1
@@ -97,6 +101,20 @@ func _cook(world: Node, _slot: String) -> void:
 				and _events(world, planted, CropEcology.HISTORY_HARVEST).size() == cycle,
 				"rooted plant survives; no reseed or extra harvest", str(planted)):
 			return
+
+
+func _report_sow_timeout(world: Node, colony: Object, bin: String, planted: Vector2i) -> void:
+	var fog: Object = world.get("fog")
+	print("UF_BERRY_SOW_DIAG plot=", planted, " visible=", fog.state.is_visible(planted),
+		" plantable=", world.call("_plantable_farm_tile", planted), " plant=", world.call("plant_info", planted),
+		" bin_visible=", world.call("_named_ingredient_storage_visible", bin),
+		" seed_total=", colony.call("storage_total", bin, BERRY),
+		" seed_available=", world.call("_free_stock", bin, BERRY), " dispatch=", world.call("work_dispatch_stats"))
+	for worker: Node in world.get_node("Colonists").get_children():
+		var id := str(worker.get("stable_id"))
+		print("UF_BERRY_SOW_DIAG actor=", id, " tile=", worker.call("world_tile"),
+			" job=", worker.get("work_kind"), " source=", worker.get("work_source"),
+			" target=", worker.get("work_tile"), " cargo=", colony.call("cargo_of", id))
 
 
 func _nearby_visible(world: Node, around: Vector2i) -> Array[Vector2i]:
