@@ -263,6 +263,18 @@ jobs:
           grep -E '^UF_FRESH_PLANK phase=iron-supply passed=([1-9][0-9]*) total=\1 failed=0$' "$log"
           if grep -E '^(SCRIPT ERROR:|ERROR:)' "$log"; then exit 1; fi
 
+      - name: Two natural iron ingots delivered to the depot
+        shell: bash
+        run: |
+          set -euo pipefail
+          profile="$(mktemp -d /tmp/uf-fresh-plank.XXXXXXXX)"
+          export HOME="$profile" XDG_DATA_HOME="$profile" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache"
+          log="$RUNNER_TEMP/uf-fresh-iron-smelter.log"
+          timeout 13m godot --headless --path godot --fixed-fps 60 \
+            --script res://scripts/dev/test_fresh_plank_and_cold.gd -- --prepare-iron-smelter 2>&1 | tee "$log"
+          grep -E '^UF_FRESH_PLANK phase=iron-smelter passed=([1-9][0-9]*) total=\1 failed=0$' "$log"
+          if grep -E '^(SCRIPT ERROR:|ERROR:)' "$log"; then exit 1; fi
+
       - name: Camera-away cross-chunk woodworking through cold Continue
         shell: bash
         run: |
