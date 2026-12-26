@@ -24,6 +24,7 @@ func _initialize() -> void:
 		_check(Mods.resolve({FOG: false}).enabled == {FOG: false, C: true, F: false}, "independent selections")
 		_check(Mods.resolve() == legacy, "no state carried between worlds")
 	_check(Mods.resolve({FOG: true}) == legacy, "explicit opt-in")
+	_check_independent_choices(legacy)
 	_reject(Mods.resolve({"unknown": true}), "unknown ID")
 	_reject(Mods.resolve({FOG: "false"}), "string is not a boolean")
 	_reject(Mods.resolve({FOG: 0}), "number is not a boolean")
@@ -44,6 +45,20 @@ func _initialize() -> void:
 		_reject(Mods._resolve({FOG: manifest.merged(patch, true), C: corruption, F: finite}, {}), str(patch))
 	print("Official mods: %d/%d passed" % [checks - failures, checks])
 	quit(1 if failures else 0)
+
+
+func _check_independent_choices(legacy: Dictionary) -> void:
+	for fog: bool in [false, true]:
+		for corruption: bool in [false, true]:
+			for finite: bool in [false, true]:
+				var selected := {FOG: fog, C: corruption, F: finite}
+				var plan := Mods.resolve(selected)
+				var label := "fog=%s corruption=%s finite=%s" % [fog, corruption, finite]
+				_check(plan.get("ok") == true and plan.get("enabled") == selected, label)
+				if plan.get("ok") == true:
+					var restored: Dictionary = JSON.parse_string(JSON.stringify(plan.enabled))
+					_check(Mods.resolve(restored) == plan, "JSON selection round trip: " + label)
+	_check(Mods.resolve() == legacy, "matrix leaves legacy defaults unchanged")
 
 
 func _reject(result: Dictionary, label: String) -> void:
