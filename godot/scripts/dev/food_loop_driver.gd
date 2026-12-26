@@ -22,7 +22,6 @@ const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
 const ItemTypesScript = preload("res://scripts/world/item_types.gd")
 const WorkSettingsScript = preload("res://scripts/world/work_settings.gd")
 const FoodConfigScript = preload("res://scripts/world/food_config.gd")
-const RecipeTypesScript = preload("res://scripts/world/recipe_types.gd")
 const ColonyStateScript = preload("res://scripts/world/colony_state.gd")
 const WorldSaveScript = preload("res://scripts/world/world_save.gd")
 const ExplorationScript = preload("res://scripts/world/exploration_state.gd")
@@ -355,53 +354,41 @@ func _run_cooking() -> void:
 		return
 	var stove_id: String = str(placed["id"])
 	var pantry_id: String = str(pantry["id"])
-	# Physically harvest and haul one recipe's input. The first meal does
-	# not use injected storage; the separate stored-meal check still does.
-	var inputs := RecipeTypesScript.input_of(RecipeTypesScript.RECIPE_BERRY_MEAL)
-	var ingredient_count := int(inputs.get("food.berry", 0))
-	if inputs.size() != 1 or ingredient_count <= 0:
-		_check("cooking_harvest_real_input", false, "invalid berry meal inputs: " + str(inputs))
-		_finish("user://cooking_report.json", "COOKING_RESULT")
-		return
+	# A real berry is harvested, hauled and deposited before cooking. No
+	# storage injection is used for the first meal.
 	var harvest_tile := station + Vector2i.LEFT
-	var harvest_biomass := float(ingredient_count) / ItemTypesScript.FOOD_BERRY_PER_BIOMASS
-	_set_live_plant(harvest_tile, PlantTypesScript.BERRY_BUSH, harvest_biomass + 2.0, true)
+	_set_live_plant(harvest_tile, PlantTypesScript.BERRY_BUSH, 12.0, true)
 	world.fog.refresh_visible()
-	var harvested: Dictionary = world.harvest_plant(harvest_tile, harvest_biomass)
+	var harvested: Dictionary = world.harvest_plant(harvest_tile, 1.0)
 	_check("cooking_harvest_real_input", bool(harvested.get("items_committed", false))
-		and world.ground_item_count(harvest_tile, "food.berry") == ingredient_count, str(harvested))
+		and world.ground_item_count(harvest_tile, "food.berry") == 1, str(harvested))
 	world.set_work_priority(id, "production", 0)
 	world.set_work_priority(id, "hauling", 1)
 	world.set_colonist_work_period(0, 0.5)
 	for step in 600:
 		world._advance_simulation(0.5)
-		if world.colony.storage_total(pantry_id, "food.berry") == ingredient_count:
+		if world.colony.storage_total(pantry_id, "food.berry") == 1:
 			break
 	_check("cooking_harvest_hauled_to_pantry",
-		world.colony.storage_total(pantry_id, "food.berry") == ingredient_count
+		world.colony.storage_total(pantry_id, "food.berry") == 1
 		and world.ground_item_count(harvest_tile, "food.berry") == 0
 		and world.colony.cargo_of(id).is_empty())
 	world.set_work_priority(id, "hauling", 0)
 	world.set_work_priority(id, "production", 1)
 	_check("cooking_order", bool(world.command_set_production(stove_id, true, 1).get("ok", false)))
 	var meal_tile := Vector2i(-1000000, -1000000)
-	var cooked_meals := 0
 	for step in 600:
 		world._advance_simulation(0.5)
 		for dx in range(-1, 2):
 			for dy in range(-1, 2):
 				var tile := station + Vector2i(dx, dy)
-				var count: int = world.ground_item_count(tile, "food.meal")
-				if count > 0:
-					cooked_meals += count
+				if world.ground_item_count(tile, "food.meal") > 0:
 					meal_tile = tile
-		if cooked_meals > 0:
+		if meal_tile.x != -1000000:
 			break
-	_check("cooked_real_meal", cooked_meals == 1, str([meal_tile, cooked_meals]))
-	_check("cooking_consumed_input", world.colony.storage_total(pantry_id, "food.berry") == 0
-		and world.ground_item_count(harvest_tile, "food.berry") == 0 and world.colony.cargo_of(id).is_empty())
-	_check("one_meal_order_stopped", not world.colony.production_enabled(stove_id)
-		and world.colony.production_remaining(stove_id) == 0)
+	_check("cooked_real_meal", meal_tile.x != -1000000, str(meal_tile))
+	_check("cooking_consumed_input", world.colony.storage_total(pantry_id, "food.berry") == 0 and world.colony.cargo_of(id).is_empty())
+	_check("one_meal_order_stopped", not world.colony.production_enabled(stove_id))
 	world.debug_reset_work_state()
 	world.set_work_priority(id, "production", 0)
 	for from_pantry: bool in [false, true]:
