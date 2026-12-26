@@ -30,7 +30,7 @@ const RECIPE_COPPER_INGOT: String = "copper_ingot"
 const _BASE: Dictionary = {
 	"berry_meal": {
 		"building": "wood_cookstove",
-		"input": {"food.berry": 1},
+		"input": {"food.berry": 10},
 		"output": {"food.meal": 1},
 		"seconds": 6.0,
 		"stage": "colony-cooking",
