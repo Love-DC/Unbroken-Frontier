@@ -20,7 +20,7 @@ concurrency:
 jobs:
   clock:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       OLD_SHA: 638b4a9e65b37f8a930658ddfee343993388f2a9
@@ -72,3 +72,21 @@ jobs:
           export XDG_DATA_HOME="$(mktemp -d /tmp/uf-day20-research.XXXXXX)"
           run_checked old-write.log 'DAY20_RESEARCH_COLD PASS --prepare' baseline test_day20_research_cold -- --prepare
           run_checked new-read.log 'DAY20_RESEARCH_COLD PASS --verify' candidate test_day20_research_cold -- --verify
+
+      - name: Focused food, sleep and health regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_focused() {
+            local tag="$1" marker="$2"
+            shift 2
+            local profile
+            profile="$(mktemp -d /tmp/uf-day20-focused.XXXXXX)"
+            export HOME="$profile" XDG_DATA_HOME="$profile/data" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache"
+            timeout 4m godot --headless --audio-driver Dummy --path candidate/godot "$@" 2>&1 | tee "$RUNNER_TEMP/$tag.log"
+            grep -E "^\[$marker\] total=[1-9][0-9]* failed=0 ok=true$" "$RUNNER_TEMP/$tag.log"
+            if grep -E '^(SCRIPT ERROR:|ERROR:)' "$RUNNER_TEMP/$tag.log"; then exit 1; fi
+          }
+          run_focused food FOOD_RATES_RESULT res://scenes/dev/food_loop_test.tscn -- --uf-food-mode=rates_only
+          run_focused rest REST_RATES_RESULT res://scenes/dev/rest_loop_test.tscn -- --uf-rest-mode=rates_only
+          run_focused health HEALTH_STATE_RESULT --script res://scripts/world/test_health_state.gd
