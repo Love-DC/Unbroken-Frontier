@@ -43,19 +43,20 @@ jobs:
           assert data.count(anchor) == data.count(point) == 1
           assert data.count(b"var deadline := Time.get_ticks_msec() + 600000") == 1
           probe = (
-              '\t\tvar probe_tile: Vector2i = worker.call("world_tile")\n'
-              '\t\tvar probe_bed_tile: Vector2i = colony.call("building_origin", bed)\n'
-              '\t\tvar probe_occupied: Dictionary = world.call("_occupied_bed_tiles", worker)\n'
               '\t\tvar probe_hungry := bool(colony.call("should_seek_food", actor))\n'
-              '\t\tvar probe_distance := probe_tile.distance_to(probe_bed_tile)\n'
-              '\t\tvar probe_state := [energy.resting, energy.in_bed, probe_hungry, str(worker.get("work_source")) if str(worker.get("work_source")) == "rest_travel" else "", worker.get("has_move_target") if str(worker.get("work_source")) == "rest_travel" else false, worker.get("path_goal_tile") if str(worker.get("work_source")) == "rest_travel" else null, worker.get("path_failure") if str(worker.get("work_source")) == "rest_travel" or bool(energy.resting) else "", probe_occupied.has(probe_bed_tile), probe_distance <= 18.0, colony.call("is_complete", bed), colony.call("bed_preference_owner", bed)]\n'
+              '\t\tvar probe_travelling := str(worker.get("work_source")) == "rest_travel"\n'
+              '\t\tvar probe_state := [energy.resting, energy.in_bed, probe_hungry, probe_travelling, worker.get("has_move_target") if probe_travelling else false, worker.get("path_goal_tile") if probe_travelling else null, worker.get("path_failure") if probe_travelling or bool(energy.resting) else ""]\n'
               '\t\tif probe_state != probe_previous:\n'
               '\t\t\tprobe_previous = probe_state\n'
+              '\t\t\tvar probe_tile: Vector2i = worker.call("world_tile")\n'
+              '\t\t\tvar probe_bed_tile: Vector2i = colony.call("building_origin", bed)\n'
+              '\t\t\tvar probe_occupied: Dictionary = world.call("_occupied_bed_tiles", worker)\n'
+              '\t\t\tvar probe_distance := probe_tile.distance_to(probe_bed_tile)\n'
               '\t\t\tvar probe_others: Array = []\n'
               '\t\t\tfor other in world.get_node("Colonists").get_children():\n'
               '\t\t\t\tif other != worker:\n'
               '\t\t\t\t\tprobe_others.append([other.get("stable_id"), other.call("world_tile"), other.get("work_source"), other.get("has_move_target"), other.get("path_goal_tile")])\n'
-              '\t\t\tprint("RESIDENT_BED_DIAG sim=", world.simulation_time(), " worker=", probe_tile, " bed=", bed, " tile=", probe_bed_tile, " distance=", probe_distance, " complete=", probe_state[9], " owner=", probe_state[10], " rest=", energy.resting, " in_bed=", energy.in_bed, " hungry=", probe_hungry, " food=", food, " source=", worker.get("work_source"), " moving=", worker.get("has_move_target"), " goal=", worker.get("path_goal_tile"), " failure=", worker.get("path_failure"), " occupied_bed=", probe_state[7], " occupied_map=", probe_occupied, " others=", probe_others)\n'
+              '\t\t\tprint("RESIDENT_BED_DIAG sim=", world.simulation_time(), " worker=", probe_tile, " bed=", bed, " tile=", probe_bed_tile, " distance=", probe_distance, " in_radius=", probe_distance <= 18.0, " complete=", colony.call("is_complete", bed), " owner=", colony.call("bed_preference_owner", bed), " rest=", energy.resting, " in_bed=", energy.in_bed, " hungry=", probe_hungry, " food=", food, " source=", worker.get("work_source"), " moving=", worker.get("has_move_target"), " goal=", worker.get("path_goal_tile"), " failure=", worker.get("path_failure"), " occupied_bed=", probe_occupied.has(probe_bed_tile), " occupied_map=", probe_occupied, " others=", probe_others)\n'
           ).encode()
           p.write_bytes(data.replace(anchor, b"\tvar probe_previous: Array = []\n" + anchor).replace(point, point + probe))
           PY
