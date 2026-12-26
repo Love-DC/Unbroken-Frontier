@@ -26,6 +26,7 @@ var _view: Object = null
 func _ready() -> void:
 	_report["engine"] = Engine.get_version_info().get("string", "unknown")
 	_report["budget_scope"] = "ChunkStreamer chunk apply + chunk erase only (1024 ops/frame). ChunkView.refresh_tiles() fog repaint from FogController is NOT covered: this scene has no FogController."
+	_report["overlay_scope"] = "Optional tree/fauna views: deltas between scenario snapshots (not frame counts); null when unavailable or no usable previous snapshot. This terrain-only scene does not attach either view."
 	_streamer = get_parent().get_node_or_null("ChunkStreamer")
 	_camera = get_parent().get_node_or_null("Camera2D") as Camera2D
 	_view = get_parent().get_node_or_null("TileMapLayer")
@@ -85,7 +86,24 @@ func _snapshot(tag: String) -> Dictionary:
 		"view_applied": int(s.get("view_applied", 0)),
 		"view_erased": int(s.get("view_erased", 0)),
 	}
-	(_report["scenarios"] as Array).append(d)
+	var scenarios: Array = _report["scenarios"]
+	var previous: Dictionary = scenarios.back() if not scenarios.is_empty() else {}
+	for overlay: String in ["tree", "fauna"]:
+		var prefix: String = overlay + "_view_"
+		var available_key: String = prefix + "ops_available"
+		var available: bool = bool(s.get(available_key, false))
+		d[available_key] = available
+		for operation: String in ["set", "erased"]:
+			var lifetime_key: String = prefix + "lifetime_" + operation
+			var delta_key: String = prefix + operation + "_since_previous_snapshot"
+			var lifetime: int = int(s.get(lifetime_key, 0))
+			d[lifetime_key] = lifetime if available else null
+			d[delta_key] = null
+			if available and bool(previous.get(available_key, false)):
+				var previous_count: int = int(previous[lifetime_key])
+				if lifetime >= previous_count:
+					d[delta_key] = lifetime - previous_count
+	scenarios.append(d)
 	return d
 
 
