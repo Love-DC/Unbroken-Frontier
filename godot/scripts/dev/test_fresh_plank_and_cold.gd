@@ -34,6 +34,7 @@ var build_storehouse := false
 var prove_iron_source := false
 var prove_iron_depot := false
 var prove_iron_supply := false
+var prove_iron_smelter := false
 
 
 func _initialize() -> void:
@@ -43,8 +44,9 @@ func _initialize() -> void:
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args in [PackedStringArray(["--prepare-iron-source"]), PackedStringArray(["--prepare-iron-depot"]),
-			PackedStringArray(["--prepare-iron-supply"])]:
-		prove_iron_supply = args[0] == "--prepare-iron-supply"
+			PackedStringArray(["--prepare-iron-supply"]), PackedStringArray(["--prepare-iron-smelter"])]:
+		prove_iron_smelter = args[0] == "--prepare-iron-smelter"
+		prove_iron_supply = args[0] == "--prepare-iron-supply" or prove_iron_smelter
 		prove_iron_depot = args[0] == "--prepare-iron-depot"
 		prove_iron_source = true
 		args = PackedStringArray(["--prepare"])
@@ -513,9 +515,121 @@ func _prove_iron_depot(world: Node, colony: Object, hud: Node, scout: Node, stor
 		if not _check(int(world.call("ground_item_count", tile, IRON)) == 0,
 				"source pile was transferred, not duplicated", str(tile)):
 			return
-	_check(int(colony.call("cargo_total", IRON)) == 0 and int(colony.call("storage_total_all", IRON)) == mined_total
+	if not _check(int(colony.call("cargo_total", IRON)) == 0 and int(colony.call("storage_total_all", IRON)) == mined_total
 			and int(colony.call("storage_total", storage, PLANK)) == 4,
-			"iron conserved; four planks remain in the original warehouse")
+			"iron conserved; four planks remain in the original warehouse"):
+		return
+	if prove_iron_smelter:
+		await _prove_iron_smelter(world, colony, hud, scout, storage, site, mined_total)
+
+
+func _prove_iron_smelter(world: Node, colony: Object, hud: Node, scout: Node, storage: String,
+		depot: String, mined_total: int) -> void:
+	const SMELTER := "iron_smelter"
+	const IRON := "ore.iron"
+	const INGOT := "metal.iron"
+	var pause: Rect2 = hud.call("time_control_button_rect", "pause")
+	if not world.call("is_simulation_paused"):
+		await _click(pause.get_center())
+	if not _check(bool(world.call("is_simulation_paused")) and mined_total >= 8
+			and int(colony.call("storage_total", depot, IRON)) == mined_total
+			and int(colony.call("storage_total_all", INGOT)) == 0
+			and int(colony.call("cargo_total", INGOT)) == 0, "real stocked ore and no starting ingots"):
+		return
+	await _key(KEY_B)
+	var build_row := await ArchitectInput.find_row(world, SMELTER, _key)
+	if not _check(build_row >= 0, "normal Architect offers the iron smelter"):
+		return
+	await ArchitectInput.choose(world, build_row, _key)
+	var origin := Vector2i(32767, 32767)
+	var center: Vector2i = scout.call("world_tile")
+	var fog: Object = world.get("fog")
+	for radius in range(1, 7):
+		for y in range(-radius, radius + 1):
+			for x in range(-radius, radius + 1):
+				if maxi(absi(x), absi(y)) != radius:
+					continue
+				var tile := center + Vector2i(x, y)
+				if not BuildingTypes.footprint_cells(SMELTER, tile).all(
+						func(cell: Vector2i) -> bool: return fog.state.is_visible(cell)):
+					continue
+				var door := tile + Vector2i.DOWN
+				if not fog.state.is_visible(door) or not bool(world.call("is_tile_walkable", door)):
+					continue
+				if bool(world.call("blueprint_preview_at", tile).get("valid", false)):
+					origin = tile
+					break
+			if origin != Vector2i(32767, 32767):
+				break
+		if origin != Vector2i(32767, 32767):
+			break
+	if not _check(origin != Vector2i(32767, 32767), "visible legal smelter footprint"):
+		return
+	await _center(world, origin)
+	await _click(_point(origin))
+	var smelter := str(world.call("architect_status").get("last_placed_id", ""))
+	if not _check(not smelter.is_empty() and world.call("building_record", smelter).get("type") == SMELTER
+			and world.call("building_state_of", smelter) == "blueprint"
+			and colony.call("missing_materials", smelter) == {LOG: 8, IRON: 4},
+			"real smelter blueprint owes eight logs and four ore"):
+		return
+	await _key(KEY_B)
+	await _click(pause.get_center())
+	if not _check(await _wait(func() -> bool: return bool(world.call("is_building_complete", smelter)), 100),
+			"residents build the same smelter from real supplies"):
+		return
+	if not _check(str(colony.call("production_recipe_of", smelter)) == "iron_ingot"
+			and int(colony.call("storage_total", depot, IRON)) == mined_total - 4
+			and int(colony.call("cargo_total", IRON)) == 0, "completed furnace consumes exactly four ore"):
+		return
+	for id in world.call("colonist_ids"):
+		world.call("set_work_priority", id, "production", 1)
+	for output_count in range(1, 3):
+		if not world.call("is_simulation_paused"):
+			await _click(pause.get_center())
+		var opened := await _order_single_iron(world, colony, hud, smelter, origin)
+		if not _check(opened, "the smelter menu starts one real finite iron order", str(output_count)):
+			return
+		await _click(pause.get_center())
+		if not _check(await _wait(func() -> bool:
+			return int(colony.call("storage_total", depot, INGOT)) == output_count \
+				and not bool(colony.call("production_enabled", smelter)), 110),
+				"each order closes and its iron ingot reaches the actual depot", str(output_count)):
+			return
+		if not _check(int(colony.call("storage_total", depot, IRON)) == mined_total - 4 - 2 * output_count
+				and int(colony.call("storage_total_all", INGOT)) == output_count
+				and int(colony.call("cargo_total", IRON)) == 0 and int(colony.call("cargo_total", INGOT)) == 0,
+				"each closed order consumes exactly two ore with no extra stored or carried output", str(output_count)):
+			return
+	_check(int(colony.call("storage_total", storage, PLANK)) == 4, "smelting leaves the original four boards in stock")
+
+
+func _order_single_iron(world: Node, colony: Object, hud: Node, smelter: String, origin: Vector2i) -> bool:
+	for shift: Vector2 in [Vector2.ZERO, Vector2(-112, 64), Vector2(112, 64), Vector2(0, -96)]:
+		world.call("debug_move_camera", Memory.tile_center_world(origin) + shift)
+		for _i in 4:
+			await process_frame
+		for cell: Vector2i in BuildingTypes.footprint_cells("iron_smelter", origin):
+			var point := _point(cell)
+			if not root.get_visible_rect().has_point(point):
+				continue
+			var hit: Dictionary = world.call("world_hit_at_screen", point)
+			if hit.get("kind") != "building" or hit.get("id") != smelter:
+				continue
+			await _click(point, MOUSE_BUTTON_RIGHT)
+			var actions: Array = hud.call("context_menu_actions")
+			for i in actions.size():
+				if actions[i].get("id") != "production_1":
+					continue
+				var row: Rect2 = hud.call("context_menu_row_rect", i)
+				if not row.has_area():
+					continue
+				await _click(row.get_center())
+				return bool(colony.call("production_enabled", smelter)) \
+					and int(colony.call("production_remaining", smelter)) == 1
+			if hud.call("context_menu_open"):
+				await _key(KEY_ESCAPE)
+	return false
 
 
 func _build_storehouse(world: Node, colony: Object, hud: Node, scout: Node, storage: String, workshop: String) -> String:
@@ -720,7 +834,7 @@ func _check(ok: bool, label: String, detail: String = "") -> bool:
 	return ok
 
 func _finish() -> void:
-	var phase := "iron-supply" if prove_iron_supply else ("iron-depot" if prove_iron_depot else ("iron-source" if prove_iron_source else ("verify" if reading else "prepare")))
+	var phase := "iron-smelter" if prove_iron_smelter else ("iron-supply" if prove_iron_supply else ("iron-depot" if prove_iron_depot else ("iron-source" if prove_iron_source else ("verify" if reading else "prepare"))))
 	print("UF_FRESH_PLANK phase=", phase, " passed=", checks - failures,
 		" total=", checks, " failed=", failures)
 	quit(0 if failures == 0 and checks > 0 else 1)
