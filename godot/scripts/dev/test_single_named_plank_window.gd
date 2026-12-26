@@ -6,6 +6,15 @@ const World := preload("res://scripts/world/exploration_state.gd")
 const Buildings := preload("res://scripts/world/building_types.gd")
 const Items := preload("res://scripts/world/item_types.gd")
 const Settings := preload("res://scripts/world/work_settings.gd")
+const VISIBLE_SOURCES := "--uf-named-plank-visible-sources"
+
+class FixtureVisibility extends RefCounted:
+	var keys: Dictionary = {}
+	var hidden: Array[Vector2i] = []
+
+	func includes(tile: Vector2i) -> bool:
+		return keys.has("%d,%d" % [tile.x, tile.y]) and tile not in hidden
+
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 var game: Node
 var hud: Node
@@ -31,6 +40,10 @@ func ck(value: bool, label: String) -> bool:
 
 
 func finish() -> void:
+	if VISIBLE_SOURCES in OS.get_cmdline_user_args():
+		print("UF_NAMED_PLANK_VISIBLE_SOURCES passed=%d total=%d" % [passed, total])
+		quit(0 if passed == total and total == 3 else 1)
+		return
 	print("UF_SINGLE_NAMED_PLANK passed=%d total=%d" % [passed, total])
 	quit(0 if passed == total and total == 7 else 1)
 
@@ -186,6 +199,11 @@ func run() -> void:
 		Buildings.TYPE_WOOD_STORAGE)
 	var carpentry := build_fixture(from, colony, [Vector2i(4, 1), Vector2i(-4, 1), Vector2i(2, -4), Vector2i(-1, 4), Vector2i(3, 3)],
 		Buildings.TYPE_WOOD_WORKSHOP)
+	var second: Dictionary = {}
+	if VISIBLE_SOURCES in OS.get_cmdline_user_args():
+		second = build_fixture(from, colony, [Vector2i(-2, 0), Vector2i(0, -2),
+			Vector2i(0, 2), Vector2i(2, 0), Vector2i(-3, -2), Vector2i(3, -2)],
+			Buildings.TYPE_WOOD_STORAGE)
 	if bool((game.call("architect_status") as Dictionary).get("active", false)):
 		game.call("toggle_architect")
 	if crate.is_empty() or carpentry.is_empty():
@@ -206,6 +224,10 @@ func run() -> void:
 		finish()
 		return
 	var scheduler: Object = game.get("scheduler")
+	if VISIBLE_SOURCES in OS.get_cmdline_user_args():
+		await verify_visible_sources(colony, chosen_id, workshop, workshop_tile, storage, second)
+		finish()
+		return
 	var rows: Array = await open_site(workshop_tile)
 	ck(row_index(rows, "start_selected_single_plank") < 0 and not bool(colony.call("production_enabled", workshop)),
 		"an empty bench without a visible reachable input offers no single-person job")
@@ -289,3 +311,71 @@ func run() -> void:
 		and int(colony.call("cargo_total", Items.ID_WOOD_LOG)) == 0,
 		"one actual log becomes one actual plank and the finite order stops")
 	finish()
+
+
+## Visibility is held by the fixture only while the real menu opens and commits.
+## Restore live fog before running the actual pickup and production simulation.
+func verify_visible_sources(colony: Object, id: String, workshop: String,
+		tile: Vector2i, first: String, second: Dictionary) -> void:
+	if second.is_empty():
+		return
+	var other := str(second.site)
+	for storage in [first, other]:
+		if int(colony.call("add_storage", storage, Items.ID_WOOD_LOG, 2).get("accepted", 0)) != 2:
+			return
+	var order: Dictionary = {"actor_id": id, "workshop": workshop}
+	var unfiltered: Dictionary = game.call("_named_production_trip", order)
+	var masked := str(unfiltered.get("storage", ""))
+	if masked not in [first, other]:
+		return
+	var visible := other if masked == first else first
+	var fog_controller: Object = game.get("fog")
+	var state: Object = fog_controller.get("state")
+	var visibility := FixtureVisibility.new()
+	for k in state.call("visible_keys"):
+		visibility.keys[str(k)] = true
+	var record: Dictionary = colony.call("get_building", masked)
+	var origin := Vector2i(int(record.get("x", 0)), int(record.get("y", 0)))
+	var footprint: Array = Buildings.footprint_cells(str(record.get("type", "")), origin)
+	var interact: Vector2i = colony.call("building_interact_tile", masked)
+	if footprint.is_empty() or interact in footprint or not visibility.includes(interact):
+		return
+	state.call("bind_visibility_provider", visibility)
+	visibility.hidden = [interact]
+	var rows := await open_site(tile)
+	var trip: Dictionary = game.call("_named_plank_trip", order)
+	var shadow_only := ck(bool(game.call("_building_visible", record))
+		and int(game.call("tile_state", interact)) == World.EXPLORED
+		and row_index(rows, "start_selected_single_plank") >= 0 and trip.get("storage") == visible,
+		"visible warehouse with an obscured interaction cell does not mask another eligible source")
+	hud.call("close_context_menu")
+	for cell: Vector2i in footprint:
+		visibility.hidden.append(cell)
+	rows = await open_site(tile)
+	trip = game.call("_named_plank_trip", order)
+	var row := row_index(rows, "start_selected_single_plank")
+	var visible_offer := ck(not bool(game.call("_building_visible", record))
+		and row >= 0 and trip.get("storage") == visible,
+		"an explored but hidden warehouse does not mask a visible eligible source")
+	if shadow_only and visible_offer:
+		await click_row(row)
+	state.call("bind_visibility_provider", null)
+	if not shadow_only or not visible_offer:
+		return
+	var claimed: String = str(game.get("scheduler").call("owner_of", "produce:" + workshop))
+	var output: Array = game.call("_production_output_cells", colony.call("building_interact_tile", workshop))
+	game.call("set_simulation_paused", false)
+	var planks := 0
+	for elapsed in 1200:
+		planks = 0
+		for cell: Vector2i in output:
+			planks += maxi(0, int(game.call("ground_item_count", cell, Items.ID_WOOD_PLANK)))
+		if planks > 0:
+			break
+		await process_frame
+	game.call("set_simulation_paused", true)
+	ck(claimed == id and planks == 1 and not bool(colony.call("production_enabled", workshop))
+		and int(colony.call("storage_total", masked, Items.ID_WOOD_LOG)) == 2
+		and int(colony.call("storage_total", visible, Items.ID_WOOD_LOG)) == 1
+		and int(colony.call("cargo_total", Items.ID_WOOD_LOG)) == 0,
+		"right-click order consumes one log from the visible warehouse and yields one plank")

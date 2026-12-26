@@ -16042,7 +16042,8 @@ func _resident_display_name(id: String) -> String:
 
 
 func _named_plank_trip(order: Dictionary) -> Dictionary:
-	var ordinary := _named_production_trip(order)
+	# A remembered warehouse must not mask a different visible supply.
+	var ordinary := _named_production_trip(order, true)
 	if not ordinary.is_empty():
 		return ordinary
 	var id := str(order.actor_id)
