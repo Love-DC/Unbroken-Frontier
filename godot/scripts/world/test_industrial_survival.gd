@@ -2,8 +2,11 @@ extends SceneTree
 
 ## Combined colony-state test: research -> power -> discover -> extract ->
 ## save/reload alongside health, work supplies and starvation.
+const Clock = preload("res://scripts/world/simulation_clock.gd")
 const Colony = preload("res://scripts/world/colony_state.gd")
+const Health = preload("res://scripts/world/health_config.gd")
 const Power = preload("res://scripts/world/power_grid.gd")
+const STARVATION_SECONDS: float = 3600.0
 var failures: int = 0
 var checks: int = 0
 var output: int = 0
@@ -14,7 +17,7 @@ func _initialize() -> void:
 	colony.ensure_food_values(["A", "B"])
 	colony.ensure_energy_values(["A", "B"])
 	colony.set_food_value("A", 0.0)
-	colony.advance_survival_health("A", 3600.0, false)
+	colony.advance_survival_health("A", STARVATION_SECONDS, false)
 	colony.apply_damage("B", 100.0)
 	colony.add_research_seconds("deep_drilling", 1000.0)
 	colony.add_research_seconds("ground_penetrating_scanner", 1000.0)
@@ -48,7 +51,9 @@ func _initialize() -> void:
 		_check("one unit extracted", not mined.is_empty() and output == 1)
 	var restored := Colony.new()
 	_check("combined JSON roundtrip", restored.deserialize(JSON.parse_string(JSON.stringify(colony.serialize()))))
-	_check("health and death persist", is_equal_approx(restored.health_value("A"), 92.0) and not restored.is_alive("B"))
+	var expected_health: float = maxf(Health.MIN_HEALTH, Health.INITIAL_HEALTH - (
+		STARVATION_SECONDS / Clock.SECONDS_PER_COLONY_DAY * Health.STARVATION_DAMAGE_PER_COLONY_DAY))
+	_check("health and death persist", is_equal_approx(restored.health_value("A"), expected_health) and not restored.is_alive("B"))
 	_check("discovered deposits persist", restored.deposit_count() == 2)
 	var third: Dictionary = restored.discover_underground(scanner)
 	_check("scanner resumes sequence", not third.is_empty() and int(third.get("index", -1)) == 2)
