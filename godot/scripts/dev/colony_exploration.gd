@@ -5497,6 +5497,8 @@ func _tree_candidates() -> Array:
 	# the nearest ones to a colonist before applying the dispatch cap.
 	var tiles: Array = _streamer.call("active_tree_tiles", 4096)
 	var near: Array = []
+	var positions: Array[Vector2i] = []
+	var sampled_positions: bool = false
 	var marks: Dictionary = work_settings.timber_marks if work_settings != null else {}
 	var marked := not marks.is_empty()
 	for tile_v in tiles:
@@ -5510,7 +5512,13 @@ func _tree_candidates() -> Array:
 			continue
 		if str(scheduler.call("owner_of", key)) != "":
 			continue
-		var entry := {"tile": tile, "key": key, "distance": _nearest_colonist_distance(tile)}
+		# No actors move within this synchronous candidate collection. Keep
+		# the same roster and nearest-distance rule without re-reading it per tree.
+		if not sampled_positions:
+			for colonist in _colonists:
+				positions.append((colonist as Object).call("world_tile"))
+			sampled_positions = true
+		var entry := {"tile": tile, "key": key, "distance": _nearest_colonist_distance(tile, positions)}
 		if marked and marks.has(tile):
 			entry["timber_priority"] = true
 		near.append(entry)
@@ -5533,10 +5541,9 @@ func _tree_candidates() -> Array:
 	return out
 
 
-func _nearest_colonist_distance(tile: Vector2i) -> int:
+func _nearest_colonist_distance(tile: Vector2i, positions: Array[Vector2i]) -> int:
 	var best: int = 1 << 30
-	for colonist in _colonists:
-		var here: Vector2i = (colonist as Object).call("world_tile")
+	for here: Vector2i in positions:
 		var d: int = maxi(absi(tile.x - here.x), absi(tile.y - here.y))
 		best = mini(best, d)
 	return best
