@@ -1,6 +1,6 @@
 # UF 工作进度单位与时长变更存档契约（#1110 v1.3 前置）
 
-**状态：** 技术契约 v1（2026-12-26）。只定口径、接口与切片准入，不改数值、不改代码。
+**状态：** 技术契约 v1.1（2026-12-26，审查修订；修订记录见 §12）。只定口径、接口与切片准入，不改数值、不改代码。
 **关联：** [#1110](https://github.com/Love-DC/Unbroken-Frontier/issues/1110)（全局经济数值基准 v0.1 / v1.3 裁决 / 22:30 探针）、[#103](https://github.com/Love-DC/Unbroken-Frontier/issues/103)、[#1122](https://github.com/Love-DC/Unbroken-Frontier/issues/1122) 与 [P0 规格 #1134](https://github.com/Love-DC/Unbroken-Frontier/pull/1134)（`colony_state.gd` 串行及 S4 schema 序号）、[#1007](https://github.com/Love-DC/Unbroken-Frontier/pull/1007)。
 **源码基线：** `main` = `3377de5d5d255e3998f4d6de0ea8d8efcaee4df4`（2026-12-26，#1133）。
 
@@ -22,48 +22,69 @@
 - `advance_*` 运行期写入会 clamp 到 `required`，但拒读发生在 clamp 之前；`minf` 只在异常路径出现。
 - 解码对整份 `ColonyState` 要么全收要么全拒（`_reject` 保留首错，`last_error`），一个已完成的研究节点或一条到线批次就足以让整个殖民地读不回来。
 - `payload_version > SCHEMA_VERSION` 被显式拒绝（`unsupported schema_version %d (this build reads %d..%d)`）；当前 `SCHEMA_VERSION = 10`，各子域以 `payload_version < *_SCHEMA_VERSION` 做“引入前禁夹带”。本契约必须沿用该门控模式。
+- **访问器共用事实（审查补充）：** `production_report_as_array()` 同时是 `serialize()` 的生产行来源和运行时/测试的进度快照访问器（`godot/scripts/dev/test_cancel_personal_meal_context.gd:172,209`、`test_cook_one_inspector.gd:157,168`、`test_stockpile_stove.gd:521,530,546,554,568`）；`test_stockpile_stove.gd:568` 还断言读档后的 `production_report_as_array()` 与存档前逐项相等。因此它的返回单位属于运行时契约，不能随存档格式一起改（见 §10）。
 
 ## 3. 决策
 
 **进度跨配置、跨版本的权威单位是“完成度”，不是秒。存档只存完成度；阈值是纯运行时配置，不进存档、不参与跨档判定。**
 
 - 完成度以整数 ppm 存于现有 `progress` 数值槽：`0..1_000_000`，`1_000_000` 恰为达到阈值（可结算）。新格式不再写秒。
-- 运行时内存、API 签名、返回单位与调用者不变（`advance_*` 入参秒、`production_seconds`/`progress_of`/`*_fraction` 返回不变）；换算只在 `ColonyState` 的序列化与解码边界发生。
+- 运行时内存、API 签名、返回单位与调用者不变（`advance_*` 入参秒、`production_seconds`/`progress_of`/`*_fraction`/`production_report_as_array()` 返回不变）；换算只在 `ColonyState` 的序列化与解码边界发生。
 - 三域（生产、施工、科研）同一 schema 版本一次性切换；字段名、数组形状、行数、键集合均不变，只改 `progress` 的数值语义。新增子域常量 `PROGRESS_SCHEMA_VERSION`，同时 `SCHEMA_VERSION` 置为该值。
 - `work_time_factor` 仍只在 `RecipeTypes.seconds_of` 应用，仍属运行时配置；切换/增减乘算它的 MOD 后，存档只保留完成度，不再拒读。
+- **阈值不变量（审查补充）：** 三域非完工路径使用的阈值 `required` 必须满足 `PROGRESS_EPSILON < required <= 1_000_000.0` 秒。唯一例外是 `power_conduit` 的 `build_seconds = 0.0`（`prototype_free`，只走 `place_building` 直接完工，没有蓝图施工/生产/科研进度）。当前内容满足：配方 `0.1..3600 × work_time_factor 0.25..4` → `0.025..14400 s`；建筑 `2.0..14.0 s`（另 `power_conduit` 为 `0.0`）；科研 `50/100/150 s`。未来科技/配方/建筑数据校验必须强制该下界，任何定义不得产生 `(0, ε]` 的阈值（理由见 §5）。
 
 ## 4. 编码（`serialize`，新 schema）
 
 设当前阈值 `required`：生产 `production_seconds(id)`，施工 `BuildingTypes.build_seconds(type)`，科研 `ResearchTree.required_seconds(tech)`。
 
-- 已完成记录（建筑 `state == complete`、科研在 `unlocked` 中）：写 `1_000_000`。
+- 已完成记录（建筑 `state == complete`、科研 `is_unlocked(tech)`）：写 `1_000_000`。必须按状态事实判定（`state`、`is_unlocked`），不得用 `progress / required` 比例推断。`complete` 建筑即使 `required == 0.0`（`power_conduit`）也写 `1_000_000`。
 - 到线待结算的生产批次（运行期 `progress + PROGRESS_EPSILON >= required`，等待控制器提交）：写 `1_000_000`。`complete_production` 仍只在既有提交路径调用，序列化不产出、不扣料。
-- 其他未完成记录：`required > 0` 时 `ppm = clampi(floori(progress / required * 1_000_000.0), 0, 999_999)`——向下取整，非完工态永不舍入成完工；`required <= 0` 时写 `0`。
-- 其余字段写法和既有规则完全不变：`enabled/remaining/recipe`、`delivered` 与各开关、`research.unlocked`、`manual_only` 稀疏规则、`preferred_bed_owner` 等。
+- 其他未完成记录：`required > 0` 时
+  `ppm = clampi(floori(progress / required * 1_000_000.0 + 1e-6), 0, 999_999)`；
+  `required <= 0` 时写 `0`。
+  `+ 1e-6` 是**往返保护偏差**（单位 ppm）：抵消“解码 `ppm/1e6 × required` → 编码 `progress/required × 1e6`”的双精度末位误差，使 `encode_ppm(seconds_from_ppm(ppm, required), required, false) == ppm` 成为不动点，重复存读不逐次丢 1 ppm。偏差最多上浮 `1e-6 ppm × required = 1e-12 × required`，在 `required ≤ 1e6 s` 下绝对值 `< ε`；结果仍夹在 `999_999`，不会把未完工写成满。
+- 任何 `state == blueprint` 记录无论是否满料都不写 `1_000_000`（封顶 `999_999`）。
+- 其余字段写法和既有规则完全不变：`enabled/remaining/recipe`、`delivered` 与各开关、`research.unlocked`、`manual_only` 稀疏规则、`preferred_bed_owner` 等。ppm 以 `int` 写 JSON。
 
 ## 5. 解码（新 schema）
 
-数值校验：`progress` 必须是整数值（`_is_integral_number`，接受 JSON 整数或整值数；非整数、非数、非有限均拒），且 `0 <= ppm <= 1_000_000`。
+数值校验：`progress` 必须是整数值（`_is_integral_number`，接受 JSON 整数或整值数；非整数、非数、非有限均拒），且 `0 <= ppm <= 1_000_000`。ppm 经真实 JSON 文本解析后是整值 `float`（如 `1000000.0`），必须走 `_is_integral_number` 后转 `int`，不得直接依赖 `TYPE_INT`。
 
 逐域不变量（新格式恢复与现状同等严格，不保留为迁移而放宽的永久后门）：
 
-- 建筑：`complete` ⇒ 满料且 `ppm == 1_000_000`；`blueprint` 且满料 ⇒ `ppm <= 999_999`（`ppm == 1_000_000` 仍拒 `has finished construction but is still a blueprint`）；`blueprint` 未满料允许 `0..1_000_000`；`required <= 0` 的蓝图须 `ppm == 0`。交付表完整性、状态枚举、开关组合等原校验逐条保留。
-- 生产：每生产建筑一行、`pair.size() ∈ {2,3,4}`、布尔旗标、`remaining 1..4` 仅 `complete`、`meal_reserve` 无有限批次、`alternate recipe` 须 `is_alternate_for`、`enabled` 须建筑 `complete`——全部保留；额外要求 `0 <= ppm <= 1_000_000`。`ppm == 1_000_000` 只表示“到线待提交”，解码不产出、不扣料、不自动调用 `complete_production`。
-- 科研：`unlocked` 已知且不重复；`unlocked` ⇒ `ppm == 1_000_000` 且 `prereqs_met(unlocked)`；`locked` ⇒ `ppm <= 999_999`；`ppm > 0` ⇒ `prereqs_met(unlocked)`；`!manual_only` 必有键、`manual_only` 仅 >0 才有键且解锁后必有——全部保留。
+- **建筑**：`complete` ⇒ 满料且 `ppm == 1_000_000`；`blueprint` ⇒ `ppm <= 999_999`（不论是否满料；`ppm == 1_000_000` 的蓝图一律拒绝：满料沿用既有 `has finished construction but is still a blueprint`，未满料给出明确的蓝图满进度错误）；`required <= 0` 的蓝图须 `ppm == 0`；`0 < required <= PROGRESS_EPSILON` 的蓝图拒绝（非法定义，违反 §3 阈值不变量）。交付表完整性、状态枚举、开关组合等原校验逐条保留。
+- **生产**：每生产建筑一行、`pair.size() ∈ {2,3,4}`、布尔旗标、`remaining 1..4` 仅 `complete`、`meal_reserve` 无有限批次、`alternate recipe` 须 `is_alternate_for`、`enabled` 须建筑 `complete`——全部保留；**并保留** `required <= 0`（及 `0 < required <= PROGRESS_EPSILON`）的既有 `production['%s'] has no usable recipe` 拒绝（配方校验与因子范围当前使 `required >= 0.025`，此处为防御性不变量）；额外要求 `0 <= ppm <= 1_000_000`。`ppm == 1_000_000` 只表示“到线待提交”，解码不产出、不扣料、不自动调用 `complete_production`。
+- **科研**：`unlocked` 已知且不重复；`unlocked` ⇒ `ppm == 1_000_000` 且 `prereqs_met(unlocked)`；`locked` ⇒ `ppm <= 999_999`；`ppm > 0` ⇒ `prereqs_met(unlocked)`；`!manual_only` 必有键、`manual_only` 仅 >0 才有键且解锁后必有；非完工科研记录的 `required` 须 `> PROGRESS_EPSILON`（否则按非法阈值拒绝）；全部保留。
 
-换算回运行期秒：`progress = ppm == 1_000_000 ? required : minf(ppm / 1_000_000.0 * required, maxf(0.0, required - 2.0 * PROGRESS_EPSILON))`（`required <= 0` 时 `0`）。`2ε` 保护保证非完工态在现有 `progress + PROGRESS_EPSILON < required` 判定下不会被读成完工。运行期 `advance_*`、clamp、`PROGRESS_EPSILON` 比较和提交路径不变。
+换算回运行期秒：
+
+```text
+if ppm == 1_000_000: progress = required
+elif required <= 0.0: progress = 0.0
+else: progress = minf(ppm / 1_000_000.0 * required, maxf(0.0, required - 2.0 * PROGRESS_EPSILON))
+```
+
+**不变量前提：`required > PROGRESS_EPSILON`。** 在此前提下非完工结果严格满足 `progress + PROGRESS_EPSILON < required`：`required > 2ε` 时 `progress <= required - 2ε`；`ε < required <= 2ε` 时 `progress = 0` 且 `0 + ε < required`。若 `0 < required <= ε`，任何非负 `progress` 都有 `progress + ε >= required`，该保证不成立——所以 §3 的阈值不变量与解码拒绝是契约的一部分，D1 必须固定该边界行为，D2 不得把 `(0, ε]` 阈值当合法输入。运行期 `advance_*`、clamp、`PROGRESS_EPSILON` 比较和提交路径不变。
 
 ## 6. 旧档（schema ≤ 10）迁移口径
 
-读取旧 schema 时先按旧结构解析（字段形状、类型、负值/非有限/`> MAX_PROGRESS_SECONDS`、未知 id、缺失行、前置关系等旧规则保留），再做一次性换算。加载不回写槽位，不保留旧阈值表，不引入第二套运行时配置。
+读取旧 schema（`payload_version < PROGRESS_SCHEMA_VERSION`）时先按旧结构解析（旧字段形状、类型、负值/非有限/`> MAX_PROGRESS_SECONDS`、未知 id、缺失行、前置关系等旧规则原样保留），再做一次性换算。加载不回写槽位，不保留旧阈值表，不引入第二套运行时配置。
 
-阈值漂移与手工损坏在旧格式里不可区分；旧档取值以“不毁档、不白给产出”为准，仅把与阈值漂移有关的三类拒读改为钳制：
+阈值漂移与手工损坏在旧格式里不可区分；旧档取值以“不毁档、不白给产出”为准，只把与阈值漂移有关的旧拒读改为钳制/换算：
 
-- 建筑：`complete` 仍须满料，换算取 `1_000_000`（即使旧秒数低于当前阈值，尊重已完成事实）；`blueprint` 满料取 `min(floor(秒 / required × 1e6), 999_999)`；`blueprint` 未满料取 `clamp(floor(秒 / required × 1e6), 0, 1_000_000)`。`required <= 0` 的旧记录：`complete` → `1_000_000`，蓝图 → `0`。
-- 生产：`ppm = clamp(floor(秒 / required × 1e6), 0, 1_000_000)`；`required <= 0` 仍按旧规则拒绝；到线批次保持 `remaining/recipe/enabled` 与“待提交”，不在解码产出。
-- 科研：`unlocked` ⇒ `1_000_000`（前置未解锁仍拒）；`locked` ⇒ `min(floor(秒 / required × 1e6), 999_999)`；`ppm > 0` 且前置未解锁仍拒（与阈值无关）。
+- **建筑**：`complete` ⇒ `1_000_000`（旧秒数无论高于、等于或低于当前 `required`，都尊重已完成事实；`required <= 0` 的 `power_conduit` 旧 `complete` 记录 `progress = 0.0` 同样写 `1_000_000`，解码回 `0.0`）；`blueprint` ⇒ `required > 0` 时 `min(floori(旧秒 / required * 1e6), 999_999)`（满料、未满料一律封顶 `999_999`，不产生 `1_000_000`），`required <= 0` 时 `0`。
+- **生产**：`ppm = clampi(floori(旧秒 / required * 1e6), 0, 1_000_000)`；`required <= 0` 仍按旧规则拒绝。旧秒在 `(required, required + ε]` 或阈值缩小后超限的都夹到 `1_000_000`，表示到线待提交；解码不产出不扣料。
+- **科研**：`unlocked` ⇒ `1_000_000`（前置未解锁仍拒）；`locked` ⇒ `min(floori(旧秒 / required * 1e6), 999_999)`；`ppm > 0` 且前置未解锁仍拒（与阈值无关）；`required <= 0` 仍按旧规则拒绝。
 
-受影响的旧断言（需随切片改为钳制后行为，并在 PR 明示，不是放宽新格式校验）：旧档 `production` 超限、旧档蓝图满料超限、旧档“已解锁但进度不足”“未解锁但满进度”。其余旧断言与错误文本保持不变。
+**受影响的旧断言（共四类，D2 须逐条列明测试与改动理由）**——只把下列与阈值漂移有关的旧拒读改为钳制/换算，其他旧断言与错误文本保持不变：
+
+1. 旧档生产行 `progress > required + ε`（原拒 `production['%s'] has an invalid progress`）→ 夹到 `[0, 1_000_000]`；
+2. 旧档建筑任意记录 `progress > required + ε`（原拒 `building '%s' has more progress than its type needs`，含 `complete` 与 `blueprint`）→ `complete` 取 `1_000_000`，`blueprint` 取 `999_999`（满料蓝图原本还可能命中 `has finished construction but is still a blueprint`，迁移后 `999_999` 同样可读）；
+3. 旧档科研 `unlocked` 但 `progress + ε < required`（原拒 `research '%s' is unlocked without the required progress`）→ `1_000_000`；
+4. 旧档科研未解锁但 `progress + ε >= required`（原拒 `research '%s' has full progress but is not unlocked`）→ `999_999`，仍保持未解锁。
+
+这不是放宽新格式校验：新格式逐域不变量（§5）比旧格式更严，且迁移分支只在 `payload_version < PROGRESS_SCHEMA_VERSION` 生效，不保留任何迁移后门。
 
 **顺序门（准入条件）：本契约的 schema 迁移切片必须先于任何“修改既有定义阈值或改变既有定义 `work_time_factor` 应用”的切片合入**（改 `seconds`、`build_seconds`、`ResearchTree` 秒数、或引入新的时长乘算语义）。schema 迁移之后阈值可随时调整，无需再迁移；新增配方/建筑/科技定义不受此门限制。
 
@@ -72,10 +93,12 @@
 ## 7. 在途工单与阈值变更语义
 
 - 未到线工单：完成度 ppm 原样保留；换算秒随当前阈值变化，剩余工时 = `新阈值 × (1 − 完成度)`。已取料/已送达材料不动，不补扣、不退料、不复制。
-- 到线待结算生产批次：保持 `ppm = 1_000_000`，读档后仍走既有 `advance_production → 控制器提交 → complete_production`，恰结算一次。
+- **重复存读：** 同一份新格式存档读入后再保存，ppm 逐位不变（§4 偏差保证 `encode(seconds_from_ppm(ppm, required), required, false) == ppm`；`1_000_000` 保持 `1_000_000`）；不因反复存读丢进度或提前/推迟到线。
+- 到线待结算生产批次：保持 `ppm = 1_000_000`，读档后仍走既有 `advance_production → 控制器提交 → complete_production`，恰结算一次。到线后玩家暂停或关闭订单（`enabled=false`、进度停在 `required`）与旧档同义：`ppm = 1_000_000` 保留，解码回 `required`，由控制器既有提交/恢复路径处理，本契约不新增结算或扣料时机。
 - 已解锁科研、已完工建筑：保持完成，不因阈值增大回退为未完成。
-- 暂停、取消、拆研究台、换人、失视、中断保存：语义不变；进度账本仍只在 `ColonyState`，随殖民地不随个人。
+- 暂停、取消、拆研究台、换人、失视、中断保存：语义不变；进度账本仍只在 `ColonyState`，随殖民地不随个人。运行期观察接口（`production_report_as_array()`、`production_progress()`、`*_fraction()`）仍返回运行期秒/比例，ppm 不出现在运行时 API 中。
 - `work_time_factor` 在开局/读档确定；本契约不新增会话中热切换。若未来允许热切换，按 ppm 重算秒即可，无需再改存档。
+- 已知既有边界（不在本契约扩展）：备用配方 ID 被 MOD 删除/改名时，既有解码 `is_alternate_for` 拒绝仍保留；阈值变更不改变这一行为。
 
 ## 8. 回退口径
 
@@ -86,14 +109,14 @@
 
 ## 9. 非目标
 
-不改任何数值或阈值；不改配方、建筑、科技定义；不改 `advance_*`、getter 的签名与返回单位；不改控制器、调度器、HUD、生态、存档落盘流程；不触碰 #1134 P0-S1 的 `NeedsSystem` 字段与逻辑；不新增物品、账本、事件或系统；不给 `production` 行或 `research` 结构新增字段。
+不改任何数值或阈值；不改配方、建筑、科技定义；不改 `advance_*`、getter、`production_report_as_array()` 的签名与返回单位；不改控制器、调度器、HUD、生态、存档落盘流程；不触碰 #1134 P0-S1 的 `NeedsSystem` 字段与逻辑；不新增物品、账本、事件或系统；不给 `production` 行或 `research` 结构新增字段；不新增第二个运行时进度访问器。
 
 ## 10. 切片、文件范围与准入
 
 | 切片 | 内容 | 允许写文件 | 状态 / 依赖 |
 |---|---|---|---|
 | **D1** | 纯函数模块 `ProgressUnits`（常量、编码、旧档换算、秒↔ppm 判定辅助）与独立测试，注册进 `tools/uf.ps1 -Task Core` 测试列表 | `godot/scripts/world/progress_units.gd`（新）、`godot/scripts/world/test_progress_units.gd`（新）、`tools/check-colony.ps1`（Core 名称列表加一项） | **Ready**：2026-12-26 核对 100 个开放 PR，无在途 PR 写这三个文件；不依赖 `colony_state.gd` 窗口 |
-| **D2** | `ColonyState` 切换到新 schema：`PROGRESS_SCHEMA_VERSION`/`SCHEMA_VERSION`、三域 `serialize`、解码（含旧档迁移）、使用 D1；更新受影响旧断言，新增往返与迁移测试 | `godot/scripts/world/colony_state.gd` + 既有/新增 `godot/scripts/world/test_*.gd`（认领时列明） | **Blocked（串行窗口）**：依赖 D1 合入；`colony_state.gd` 先由 #1136（P0-S1）独占，S1 合入后与 #1007 串行；合入前不得有任何阈值改动切片先行 |
+| **D2** | `ColonyState` 切换到新 schema：`PROGRESS_SCHEMA_VERSION`/`SCHEMA_VERSION`、三域 `serialize`、解码（含旧档迁移）、使用 D1；新增私有 `_production_save_rows()`（ppm）专供 `serialize()`；更新受影响旧断言，新增往返与迁移测试 | `godot/scripts/world/colony_state.gd` + 既有/新增 `godot/scripts/world/test_*.gd` 与 `godot/scripts/dev/test_*.gd`（认领时列明；已知受影响示例：`test_save_roundtrip.gd`、`test_stockpile_stove.gd:568`、`test_cancel_personal_meal_context.gd`、`test_cook_one_inspector.gd`） | **Blocked（串行窗口）**：依赖 D1 合入；`colony_state.gd` 先由 #1136（P0-S1）独占，S1 合入后与 #1007 串行；合入前不得有任何阈值改动切片先行 |
 | **D3** | 修改既有阈值的数值/内容切片（#1110 v1.3） | 按各自设计 | D2 合入后另行评估，不在本契约内 |
 
 ### D1 接口（冻结）
@@ -103,41 +126,75 @@
 const PPM_SCALE: int = 1_000_000
 const FULL_PPM: int = 1_000_000
 const NOT_FULL_MAX_PPM: int = 999_999
+const PROGRESS_EPSILON: float = 0.000001
 
 # 新格式编码：finished 为真（已完工/已解锁/到线待结算）→ FULL_PPM；
-# 否则 required > 0 时 floor 向下取整并夹到 [0, NOT_FULL_MAX_PPM]；required <= 0 → 0。
+# 否则 required > 0 时 floor(progress / required * 1e6 + 1e-6) 夹到 [0, NOT_FULL_MAX_PPM]；required <= 0 → 0。
+# 偏差 1e-6 ppm 是往返保护：encode(seconds_from_ppm(ppm, required), required, false) == ppm（ppm ∈ 0..NOT_FULL_MAX_PPM）。
 static func encode_ppm(progress_seconds: float, required_seconds: float, finished: bool) -> int
 
-# 新格式解码换算：FULL_PPM → required；否则 min(ppm/1e6*required, max(0, required - 2*PROGRESS_EPSILON))；
-# required <= 0 或无效应由调用方先行校验（本函数对 required<=0 返回 0.0，不抛错）。
+# 新格式解码换算：FULL_PPM → required；否则 required <= 0 → 0.0，否则
+# min(ppm / 1e6 * required, max(0, required - 2 * PROGRESS_EPSILON))。
+# 不变量前提：非完工调用方须保证 required > PROGRESS_EPSILON（本函数不校验阈值，也不抛错）。
 static func seconds_from_ppm(ppm: int, required_seconds: float) -> float
 
-# 旧档（schema<=10）换算：finished → FULL_PPM；否则 floor 夹到 [0, cap]，
-# 默认 cap = NOT_FULL_MAX_PPM（锁定科研、满料蓝图）；调用方按 §6 对“到线生产批次/未满料蓝图”传 cap = FULL_PPM，
-# 对已完工/已解锁传 finished = true。required <= 0 时返回 FULL_PPM（finished）或 0。
+# 旧档（schema<=10）换算：finished → FULL_PPM；required <= 0 → 0（非 finished）或 FULL_PPM（finished）；
+# 否则 clamp(floor(progress / required * 1e6), 0, cap)，默认 cap = NOT_FULL_MAX_PPM。
+# 建筑蓝图（满料/未满料）与锁定科研都用默认 cap；只有“到线待结算”的生产批次由调用方传 cap = FULL_PPM。
 static func legacy_ppm_from_seconds(progress_seconds: float, required_seconds: float, finished: bool, cap: int = NOT_FULL_MAX_PPM) -> int
 
-# 校验：整数值且 0..FULL_PPM。
+# 校验：整数值（int 或有限且 f == floor(f) 的 float）且 0..FULL_PPM。
 static func is_valid_ppm(value: Variant) -> bool
 ```
 
-常量 `PROGRESS_EPSILON` 由 `ProgressUnits` 暴露为 `const PROGRESS_EPSILON: float = 0.000001`（与 `ColonyState` 同值；D2 可改为引用本常量，但 `ColonyState.PROGRESS_EPSILON` 名称保留）。
+`PROGRESS_EPSILON` 由 `ProgressUnits` 暴露为 `const PROGRESS_EPSILON: float = 0.000001`；**D2 必须把 `ColonyState.PROGRESS_EPSILON` 改为引用 `ProgressUnits.PROGRESS_EPSILON`（保留名称）**，不得保留两份字面常量。
+
+### 状态所有权与接口边界（审查补充）
+
+| 内容 | 唯一所有者 | 其他人只能 |
+|---|---|---|
+| 建筑/生产/科研进度完成度 | `ColonyState` 内存记录（`_buildings[].progress`、`_production[].progress`、`_progress{}`）与 `serialize()`/解码 | 通过既有 API 读写；不得在控制器/HUD/`ProgressUnits` 缓存副本 |
+| 阈值（运行时配置） | `BuildingTypes.build_seconds`、`RecipeTypes.seconds_of`（唯一乘 `work_time_factor` 处）、`ResearchTree.required_seconds` | 只读；不写存档、不复制进 `ProgressUnits` |
+| 秒↔ppm 换算 | `ProgressUnits`（无状态纯函数） | 仅 `ColonyState` 序列化/解码边界调用 |
+| 存档生产行 | `ColonyState._production_save_rows()`（新，ppm） | 仅 `serialize()` 调用；`production_report_as_array()` 保持返回运行期秒，服务既有调用者/测试 |
+
+- `ProgressUnits` 不得声明 `static var`、缓存、`preload`/`load` 任何游戏脚本或 autoload，不得读写 `ActiveContent`/存档；D1 测试须静态断言该约束（源码扫描 `static var`、`preload(`、`FileAccess`、`get_node`）。
+- `production_report_as_array()` 被 `serialize()` 与运行时测试共用，**D2 不得改其返回单位**；D2 新增私有 `_production_save_rows()` 产出 `[building_id, [enabled, ppm, remaining?, recipe?]]` 供 `serialize()` 使用。`production_report_as_array()` 继续返回秒。
+- 读档后的运行期秒是 ppm 量化值（与原内存秒最多差 `1 ppm × required`）；跨存读断言 `production_report_as_array()` 逐项精确相等的旧测试（如 `test_stockpile_stove.gd:568`）改为比较存档行或加容差，并在 D2 PR 列出。
+- 序列化写入 `int`；解码须经真实 JSON 文本往返测试（`JSON.stringify` → `JSON.parse_string`），确认整值 float（`1000000.0`）被 `_is_integral_number` 接受、`1000000.5`/字符串/负数/超限被拒。
 
 ### D1 验收
 
 - 无头直跑 `--script res://scripts/world/test_progress_units.gd` 输出 `[PROGRESS_UNITS_RESULT] total=<N> failed=0 ok=true`，并已加入 `tools/uf.ps1 -Task Core` 的测试名单（Core 中 `industrial_survival` 的过期断言为已知基线 #1135，与本切片无关）。
-- 覆盖：端到端编码/解码（0、任意中间秒、`required - 2ε`、恰 `required`、超过 `required` 的 finished 情形）；`required` 取 0.1、4、3600 等量级；非完工态编码绝不产生 `FULL_PPM`；`seconds_from_ppm` 非完工结果严格满足 `progress + PROGRESS_EPSILON < required`；`legacy_ppm_from_seconds` 的 `finished`、`cap` 两档与超限钳制；`required <= 0`；`is_valid_ppm` 拒非整数、负数、超 `FULL_PPM`、非数；同输入重复调用结果逐位一致（幂等）。
+- 覆盖：端到端编码/解码（0、任意中间秒、`required - 2ε`、恰 `required`、超过 `required` 的 finished 情形）；`required` 取 `0.025、0.1、0.5、1、4、6、10、50、100、150、3600、14400` 等量级；非完工态编码绝不产生 `FULL_PPM`；**对 `required > PROGRESS_EPSILON`，`seconds_from_ppm(ppm, required)` 的非完工结果严格满足 `progress + PROGRESS_EPSILON < required`**；并固定边界事实：`required == PROGRESS_EPSILON` 时 `seconds_from_ppm(0, required) + ε >= required`（即文档化前提，D2 须拒绝 `(0, ε]` 阈值而非依赖换算补救）。
+- **往返不动点（审查新增）：** 对所有代表阈值（含上列及 `0.025/1/2/5/15/14400`），`ppm ∈ 0..999_999` 全量或等距抽样满足 `encode_ppm(seconds_from_ppm(ppm, r), r, false) == ppm`；`required = 0.1` 也必须通过；`encode_ppm` 对合法 `required ≤ 1e6` 的单次上浮不超过 `1e-6 ppm × required < ε`；`FULL_PPM` 恒保持 `FULL_PPM`；同输入重复调用逐位一致。
+- `legacy_ppm_from_seconds` 的 `finished`、`cap` 两档（默认 `NOT_FULL_MAX_PPM` 与生产到线 `FULL_PPM`）、超限钳制、`required <= 0`；`is_valid_ppm` 接受 `int`/整值 float、拒 `1000000.5`、字符串、null、负值、超 `FULL_PPM`、NaN/Inf。
+- 静态约束：`ProgressUnits` 无 `static var`/`preload(`/`load(`/`FileAccess`；`test_progress_units.gd` 检查之。
 - 不改 `colony_state.gd`、配方、建筑、科研、场景、存档或 HUD；测试退出码 0 并打印总检查数。
 
 ### D2 验收（认领后实施）
 
-- 同一批测试内 JSON 往返：当前阈值写档 → 用不同阈值或 `work_time_factor`（0.25/1/2/4）读档成功，完成度不变、已到线批次仍待提交且提交恰一次、未到线工单剩余工时按新阈值计算；跨进程冷读由实施 PR 另附证据。
-- schema 10 旧档按 §6 迁移：四类原拒读断言改为钳制行为并在 PR 列出；其他旧断言与错误文本不变；损坏 ppm（负、非整、`> 1_000_000`）、新格式不变量冲突（锁定满 ppm、满料蓝图满 ppm、未解锁 `unlocked` 等）仍拒。
+- 同一批测试内 JSON 往返（经 `JSON.stringify`/`JSON.parse_string`）：当前阈值写档 → 用不同阈值或 `work_time_factor`（0.25/1/2/4）读档成功，完成度不变、已到线批次仍待提交且提交恰一次、未到线工单剩余工时按新阈值计算；跨进程冷读由实施 PR 另附证据。
+- **重复存读：** 保存→读取→再保存的 `JSON.stringify(serialize())` 逐字节相等；同内存状态两次保存逐字节相等；抽样覆盖未到线工单、`999_999` 边界、到线待提交生产批次、已完成建筑与已解锁科研。
+- **接口：** `production_report_as_array()` 单位仍为秒、实现不改单位；`serialize()` 改用 `_production_save_rows()` 的 ppm 行；核对并列出因量化而需调整的跨存读断言（至少 `test_stockpile_stove.gd:568`）。
+- **阈值不变量：** 新格式解码遇非法阈值（蓝图 `0 < required <= ε`、生产/科研 `required <= ε`、生产 `required <= 0`）拒绝并给出明确错误；`required == 0` 的已完工 `power_conduit` 仍可读（`1_000_000` → 秒 `0.0`）。
+- schema 10 旧档按 §6 迁移：四类旧拒读断言改为钳制/换算并在 PR 列出；其他旧断言与错误文本不变；损坏 ppm（负、非整、`> 1_000_000`）、新格式不变量冲突（锁定满 ppm、蓝图满 ppm、未解锁 `unlocked`、满料 `complete` 非满 ppm 等）仍拒。
 - `Max`/负数/非有限旧秒数仍按原错误拒；加载路径不写槽（对比测试前后槽内容）。
 - 改动仅限认领文件；回退按 §8。
 
 ## 11. 证据与限制
 
-- 源码事实（§2）来自对基线 `3377de5d` 的静态核对：`colony_state.gd`（`serialize`、`advance_construction`、`advance_production`、`complete_production`、`add_research_seconds` 与对应解码段）、`recipe_types.gd`、`building_types.gd`、`research_tree.gd`、`active_content.gd`、`official_mods.gd`。
-- #1110 22:30 的 12/12 探针为既有报告结果，本规格未重跑；D1/D2 均未实施。本文档未改代码、未运行测试、未触发公共 CI。
+- 源码事实（§2）来自对基线 `3377de5d` 的静态核对：`colony_state.gd`（`serialize`、`production_report_as_array`、`advance_construction`、`advance_production`、`complete_production`、`add_research_seconds`、各解码段）、`recipe_types.gd`、`building_types.gd`、`research_tree.gd`、`active_content.gd`、`official_mods.gd`，以及 `test_cancel_personal_meal_context.gd`、`test_cook_one_inspector.gd`、`test_stockpile_stove.gd` 的调用点。
+- v1.1 审查数值复核：用 Python 双精度按 §4/§5 公式抽样模拟（实际阈值 0.025..14400）发现 `floor` 编码在真实阈值上非幂等：每轮存读可丢 1 ppm（如 `r=4, ppm=129650 → 129649`；`r=0.1` 时 999998 经 18 轮降到 999980），因此加入 `+1e-6 ppm` 偏差；加偏差后 267327 个 `(r, ppm)` 采样点 `encode(seconds_from_ppm(ppm, r), r, false) == ppm` 0 失败。
+- #1110 22:30 的 12/12 探针为既有报告结果，本规格未重跑；D1/D2 均未实施。本文档未改代码、未运行 Godot/测试、未触发公共 CI。
 - 阈值数值本身（v1.3 LU→秒、科研点数等）归 #1110 产品与后续数据切片，本契约只定存储单位、迁移与回退口径。
+
+## 12. 修订记录
+
+- **v1（`ca383bc0`，2026-12-26）：** 初稿；ppm 单位、三域切换、旧档迁移、顺序门、D1/D2/D3 切片。
+- **v1.1（审查修订，2026-12-26）：**
+  1. 补阈值不变量 `ε < required ≤ 1e6`（`power_conduit = 0.0` 例外），并明确 `seconds_from_ppm` 的“非完工不判满”保证以 `required > ε` 为前提；补 `(0, ε]` 边界事实与 D2 非法阈值拒绝。
+  2. 编码公式加 `+1e-6 ppm` 往返保护偏差，固定 `encode(seconds_from_ppm(ppm)) == ppm` 不动点；D1/D2 增加往返/重复存读验收。
+  3. 明确 `production_report_as_array()` 是 serialize 与运行时测试共用访问器，保持秒语义；D2 另增私有 `_production_save_rows()`（ppm）；列明受影响测试与量化断言。
+  4. 统一建筑蓝图不变量为 `ppm ≤ 999_999`（满料/未满料一致），旧档未满料蓝图也封顶 `999_999`；取消未满料蓝图 `1_000_000` 特例。
+  5. §5 保留生产 `required <= 0` 的 `has no usable recipe` 拒绝；§6 精确列出“四类”受影响旧断言（含 `complete` 建筑超限）；§10 补状态所有权表、JSON 整值 float 往返、`ColonyState.PROGRESS_EPSILON` 必须引用 `ProgressUnits`。
