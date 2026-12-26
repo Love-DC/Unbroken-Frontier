@@ -158,7 +158,8 @@ func run() -> void:
 	# Actual save/load in this empty isolated profile must clear the
 	# temporary flag without editing the saved shared role.
 	if await toggle(first) and (game.get("_off_duty_workers") as Dictionary).has(a):
-		var slot := "duty_break_witness"
+		# The player saves the active colony; a different name switches worlds.
+		var slot := str(game.call("session_slot"))
 		if bool(game.call("save_slot", slot)):
 			var loaded: Dictionary = game.call("load_slot", slot)
 			if bool(loaded.get("ok", false)) and (game.get("_off_duty_workers") as Dictionary).is_empty() \
