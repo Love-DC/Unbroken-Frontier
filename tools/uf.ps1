@@ -1,6 +1,6 @@
 # Windows PowerShell 5.1 / pwsh entry point. No profile or persistent environment changes.
 param(
-    [ValidateSet('All','Core','Food','Site','Cargo','Hud','Build')]
+    [ValidateSet('All','Core','Food','Site','Cargo','Hud','Rules','Build')]
     [string]$Task = 'All',
     [string]$Godot = $env:GODOT4,
     [switch]$Gui

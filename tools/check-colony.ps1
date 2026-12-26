@@ -3,11 +3,12 @@
 param(
     [string]$Godot = $env:GODOT4,
     [switch]$Gui,
-    [ValidateSet('All','Hud','Food','Site','Cargo','Core')]
+    [ValidateSet('All','Hud','Food','Site','Cargo','Core','Rules')]
     [string]$Suite = 'All',
     [string]$OutputRoot = (Join-Path $env:TEMP 'UF-checks')
 )
 $ErrorActionPreference = 'Stop'
+if ($Suite -eq 'Rules' -and $Gui) { throw 'Rules is a headless-only contract check.' }
 if (!$Godot) { $Godot = 'godot' }
 $engine = (Get-Command $Godot -CommandType Application -ErrorAction Stop).Source
 $root = Split-Path $PSScriptRoot
@@ -50,11 +51,18 @@ function Invoke-ColonyCheck([string]$Name, [string]$Profile, [string[]]$Flags, [
     $total = 0
     if ($Tag) {
         $marker = if ($Tag -eq 'HUD_FULL') { 'MVP03_HUD_RESULT' } else { $Tag }
-        $rows = @($log -split '\r?\n' | Where-Object { $_.StartsWith("[$marker]") })
+        $prefix = switch ($Tag) {
+            'BUILTIN_ITEM_CONTRACT' { 'Builtin item definitions:' }
+            'OFFICIAL_SAVE_CONTRACT' { 'Official mod saves:' }
+            default { "[$marker]" }
+        }
+        $rows = @($log -split '\r?\n' | Where-Object { $_.StartsWith($prefix) })
         $pattern = if ($Tag -eq 'UF_SUITE_RESULT') {
             "^\[UF_SUITE_RESULT\] suite=$Name total=([1-9]\d*) passed=\1 failed=0 ok=true$"
-        } elseif ($Tag -in 'UNDERGROUND_RESULT','INTEGRATION_RESULT','POWER_GRID_RESULT','POWER_GRID_INTEGRATION_RESULT') {
+        } elseif ($Tag -in 'MOD_CATALOG','UNDERGROUND_RESULT','INTEGRATION_RESULT','POWER_GRID_RESULT','POWER_GRID_INTEGRATION_RESULT') {
             "^\[$Tag\] checks=([1-9]\d*) failures=0( ok=true)?$"
+        } elseif ($Tag -in 'BUILTIN_ITEM_CONTRACT','OFFICIAL_SAVE_CONTRACT') {
+            '^' + [regex]::Escape($prefix) + ' ([1-9]\d*)/\1 passed$'
         } elseif ($Tag -eq 'MVP03_HUD_RESULT') {
             "^\[$Tag\] ok=true passed=([1-9]\d*)/\1 mode=hud$"
         } elseif ($Tag -eq 'CARGO_RESULT') {
@@ -85,6 +93,16 @@ try {
     }
     Invoke-ColonyCheck 'import' 'editor' $import ''
     $common = @('--headless','--fixed-fps','30','--quit-after','16000')
+    if ($Suite -eq 'Rules') {
+        foreach ($name in 'builtin_items','module_catalog','official_mod_save') {
+            $tag = switch ($name) {
+                'builtin_items' { 'BUILTIN_ITEM_CONTRACT' }
+                'module_catalog' { 'MOD_CATALOG' }
+                'official_mod_save' { 'OFFICIAL_SAVE_CONTRACT' }
+            }
+            Invoke-ColonyCheck $name $name ($common + @('--script',"res://scripts/rules/test_$name.gd")) $tag
+        }
+    }
     if ($Suite -in 'All','Core') {
         foreach ($name in 'health_state','underground_ledger','power_grid','power_grid_integration','industrial_survival') {
             $tag = switch ($name) {
