@@ -1,0 +1,49 @@
+name: Godot Natural Berry Regrowth
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/godot-natural-berry-regrowth.yml
+      - godot/scripts/dev/test_natural_berry_regrowth.gd
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  natural-regrowth:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      LIBGL_ALWAYS_SOFTWARE: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          submodules: recursive
+      - name: Set up Godot 4.7.2 and import
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+          curl -fL --retry 3 "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-engine"
+          sudo install "$RUNNER_TEMP/godot-engine/Godot_v4.7.2-stable_linux.x86_64" /usr/local/bin/godot
+          godot --headless --version | grep -E '^4\.7\.2\.stable\.'
+          godot --headless --audio-driver Dummy --editor --path godot --import --quit
+      - name: Sow one berry, harvest twice and physically deliver both harvests
+        shell: bash
+        run: |
+          set -euo pipefail
+          profile="$(mktemp -d /tmp/uf-first-meal.XXXXXXXX)"
+          export HOME="$profile" XDG_DATA_HOME="$profile" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache"
+          log="$RUNNER_TEMP/uf-natural-berry-regrowth.log"
+          timeout 20m xvfb-run -a -s "-screen 0 1600x900x24" \
+            godot --audio-driver Dummy --path godot --fixed-fps 60 --resolution 1280x720 --rendering-method gl_compatibility \
+              --script res://scripts/dev/test_natural_berry_regrowth.gd -- --uf-first-meal 2>&1 | tee "$log"
+          grep -E '^UF_NATURAL_BERRY_REGROWTH passed=([1-9][0-9]*) total=\1 failed=0$' "$log"
+          if grep -E '^(SCRIPT ERROR:|ERROR:)' "$log"; then exit 1; fi
