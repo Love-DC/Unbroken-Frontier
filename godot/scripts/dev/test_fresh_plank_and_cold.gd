@@ -332,10 +332,10 @@ func _prove_iron_source(world: Node, colony: Object, hud: Node, scout: Node, sto
 					return
 				mined_by_tile[tile] = int(mined_by_tile.get(tile, 0)) + extracted
 				mined_total += extracted
-				if mined_total >= 4:
-					await _prove_iron_depot(world, colony, hud, scout, storage, mined_by_tile, mined_total)
-					return
-				continue
+				# The depot costs timber only; a full real vein is enough to prove its
+				# delivery. Finding enough ore for the smelter is a separate gate.
+				await _prove_iron_depot(world, colony, hud, scout, storage, mined_by_tile, mined_total)
+				return
 			if not _check(await _wait(func() -> bool: return int(world.call("ground_item_count", tile, IRON)) > ground_before, 25),
 					"ordinary mining produces physical iron at a visible natural ore cell", "tile=%s initial=%s" % [tile, before]):
 				return
