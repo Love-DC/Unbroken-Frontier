@@ -123,6 +123,8 @@ func _visible_stacks() -> Array:
 		return []
 	var raw: Array = _streamer.call("active_ground_stacks", MAX_STACKS,
 		Callable(self, "_accept_stack")) as Array
+	var out: Array = []
+	var in_order := true
 	for entry_v in raw:
 		var entry: Dictionary = entry_v as Dictionary
 		var tile: Vector2i = entry.get("tile", Vector2i.ZERO)
@@ -132,21 +134,29 @@ func _visible_stacks() -> Array:
 			continue
 		var key: String = "%d,%d:%s" % [tile.x, tile.y, item]
 		if not grouped.has(key):
-			grouped[key] = {"tile": tile, "item_type_id": item, "count": count}
+			var added: Dictionary = {"tile": tile, "item_type_id": item, "count": count}
+			if in_order and not out.is_empty() and _stack_before(added, out.back()):
+				in_order = false
+			grouped[key] = added
+			out.append(added)
 		else:
 			var existing: Dictionary = grouped[key]
 			existing["count"] = int(existing.get("count", 0)) + count
-			grouped[key] = existing
-	var out: Array = grouped.values()
-	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		var ta: Vector2i = a["tile"]
-		var tb: Vector2i = b["tile"]
-		if ta.y != tb.y:
-			return ta.y < tb.y
-		if ta.x != tb.x:
-			return ta.x < tb.x
-		return str(a["item_type_id"]) < str(b["item_type_id"]))
+	# ChunkStreamer already returns row/column/item order. Keep accepting
+	# unordered injected providers without re-sorting the production list.
+	if not in_order:
+		out.sort_custom(_stack_before)
 	return out
+
+
+func _stack_before(a: Dictionary, b: Dictionary) -> bool:
+	var ta: Vector2i = a["tile"]
+	var tb: Vector2i = b["tile"]
+	if ta.y != tb.y:
+		return ta.y < tb.y
+	if ta.x != tb.x:
+		return ta.x < tb.x
+	return str(a["item_type_id"]) < str(b["item_type_id"])
 
 
 ## Streamer-side gate: reject ore (OreView owns that channel) and anything the
