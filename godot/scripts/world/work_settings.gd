@@ -68,6 +68,8 @@ const KNOWN_JOBS: Array = [JOB_MINING, JOB_RESEARCH, JOB_CHOPPING, JOB_HAULING,
 ## Missing on pre-foraging saves. Never persist paths, reservations or workers.
 var berry_marks: Dictionary = {}
 var farm_marks: Dictionary = {}
+var _farm_keys: Array = []
+var _farm_order: Array = []
 ## One sparse farm policy map. Each mask belongs to an existing marked tile.
 const FARM_PAUSE_SOW := 1
 const FARM_PAUSE_HARVEST := 2
@@ -96,6 +98,18 @@ func set_farm_pause(tile: Vector2i, flag: int, paused: bool) -> void:
 	else:
 		paused_farm_tiles[tile] = next
 	modified = true
+
+
+## Compare actual membership, not just size. A drag can replace a plot
+## with another between dispatches. Pause and soil checks remain live.
+func farm_tile_order() -> Array:
+	var keys := farm_marks.keys()
+	if keys != _farm_keys:
+		_farm_keys = keys
+		_farm_order = keys.duplicate()
+		_farm_order.sort()
+		_farm_order.make_read_only()
+	return _farm_order
 
 
 ## Rebuild only at the designation/load boundary. Dispatch gets the same

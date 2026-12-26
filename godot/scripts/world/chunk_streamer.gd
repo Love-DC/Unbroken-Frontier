@@ -983,17 +983,21 @@ func find_ground_stack(item_type_id: String, center: Vector2i,
 ## never lets an invisible pile consume one of its `limit` slots; the limit also
 ## caps how much sorting/allocation the walk performs, since only the current
 ## best `limit` entries are retained (insertion into a bounded sorted array).
-func active_ground_stacks(limit: int = 2048, accept: Callable = Callable()) -> Array:
+## An optional item restriction narrows the source before live eligibility
+## checks. Never cache a caller's visibility, claims or cursor position.
+func active_ground_stacks(limit: int = 2048, accept: Callable = Callable(), only_item: String = "") -> Array:
 	var out: Array = []
 	if limit <= 0:
 		return out
 	for key in _active.keys():
-		var data_v: Variant = _active[key]
-		if data_v == null:
+		var data: ChunkDataScript = _active[key]
+		if data == null:
 			continue
-		var origin: Vector2i = CoordsScript.chunk_to_world_origin((data_v as Object).get("coord"))
-		for stack in ((data_v as Object).get("item_stacks") as Array):
-			var entry: Dictionary = stack as Dictionary
+		var origin: Vector2i = CoordsScript.chunk_to_world_origin(data.coord)
+		# Iterating an integer visits every offset without allocating a range.
+		var offsets: Variant = data.item_stacks.size() if only_item.is_empty() else data.ground_stack_indices(only_item)
+		for i in offsets:
+			var entry: Dictionary = data.item_stacks[i]
 			var count: int = int(entry.get("count", 0))
 			if count <= 0:
 				continue

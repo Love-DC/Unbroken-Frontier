@@ -2565,11 +2565,9 @@ func _farm_candidates(ids: Array) -> Array:
 		var cargo: Dictionary = colony.call("cargo_of", id)
 		if str(cargo.get("item_type_id", "")) == FoodConfigScript.FOOD_ITEM_ID and int(cargo.get("count", 0)) > 0:
 			carriers.append(id)
-	var plots: Array = work_settings.farm_marks.keys()
-	plots.sort()
-	for tile in plots:
-		if work_settings.farm_pause_active(tile, WorkSettings.FARM_PAUSE_SOW) or not _plantable_farm_tile(tile) \
-				or scheduler.owner_of(_sow_key(tile)) != "":
+	for tile in work_settings.farm_tile_order():
+		if work_settings.farm_pause_active(tile, WorkSettings.FARM_PAUSE_SOW) \
+				or scheduler.owner_of(_sow_key(tile)) != "" or not _plantable_farm_tile(tile):
 			continue
 		if not carriers.is_empty():
 			out.append({"key": _sow_key(tile), "job": WorkSettings.JOB_FORAGING, "work_kind": "sow", "tile": tile, "carrier": carriers[out.size() % carriers.size()]})
@@ -2592,7 +2590,8 @@ func _farm_candidates(ids: Array) -> Array:
 				break
 		if not stock_offer.is_empty():
 			return [stock_offer]
-		var stacks: Array = _streamer.call("active_ground_stacks", 16, Callable(self, "_accept_seed_stack"))
+		var stacks: Array = _streamer.call("active_ground_stacks", 1,
+			Callable(self, "_accept_seed_stack"), FoodConfigScript.FOOD_ITEM_ID)
 		if not stacks.is_empty():
 			return [{"key": _sow_key(tile), "job": WorkSettings.JOB_FORAGING, "work_kind": "sow_fetch", "tile": stacks[0]["tile"], "needs_empty_cargo": true}]
 		break
@@ -2600,8 +2599,7 @@ func _farm_candidates(ids: Array) -> Array:
 
 
 func _accept_seed_stack(tile: Vector2i, item: String) -> bool:
-	return item == FoodConfigScript.FOOD_ITEM_ID and tile_state(tile) == ExplorationScript.VISIBLE \
-		and _named_ground_seed_owner(tile).is_empty() and not _ground_food_reserved_for_item(tile, item)
+	return item == FoodConfigScript.FOOD_ITEM_ID and _ground_seed_is_available(tile)
 
 
 func mark_berry_rect(a: Vector2i, b: Vector2i, erase: bool) -> int:
@@ -5303,9 +5301,9 @@ func _zoned_berry_fetch_candidate(workshop: String, key: String, count: int,
 		var center_chunk: Vector2i = ChunkCoordsScript.world_to_chunk(destination)
 		var accept := Callable(self, "_zoned_berry_page_entry")
 		var page: Array = _streamer.call("active_ground_stacks", 1,
-			accept.bind(center_chunk, _zoned_berry_after[workshop], item))
+			accept.bind(center_chunk, _zoned_berry_after[workshop], item), item)
 		if page.is_empty():
-			page = _streamer.call("active_ground_stacks", 1, accept.bind(center_chunk, null, item))
+			page = _streamer.call("active_ground_stacks", 1, accept.bind(center_chunk, null, item), item)
 		if not page.is_empty():
 			stack = page[0]
 	if stack.is_empty():
