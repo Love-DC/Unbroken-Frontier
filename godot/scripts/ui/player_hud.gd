@@ -1784,6 +1784,11 @@ func _refresh_architect_choices() -> void:
 		var button: Button = _architect_scroll_button("Building_" + type_id, _architect_row_label(i, row), Vector2(0, 30))
 		button.set_meta("building_id", type_id)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		# Long translated names or multi-material costs must not widen the
+		# list past the viewport (horizontal scrolling is disabled).
+		button.clip_text = true
+		button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		button.tooltip_text = button.text
 		button.toggle_mode = true
 		button.set_pressed_no_signal(i == int(status.get("selected_index", 0)))
 		button.pressed.connect(_on_architect_building_pressed.bind(type_id))
