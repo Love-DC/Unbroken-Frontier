@@ -525,7 +525,8 @@ func _pick_origin(colony: Object, type_id: String, center: Vector2i, excluded: D
 				if maxi(absi(x), absi(y)) != radius:
 					continue
 				var tile := center + Vector2i(x, y)
-				if not excluded.is_empty() and BuildingTypes.footprint_cells(type_id, tile).any(excluded.has):
+				if not excluded.is_empty() and BuildingTypes.footprint_cells(type_id, tile).any(
+						func(cell: Vector2i) -> bool: return excluded.has(cell)):
 					continue
 				if bool(colony.call("can_place", type_id, tile).get("ok", false)):
 					return tile
