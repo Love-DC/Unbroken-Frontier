@@ -73,7 +73,8 @@ func _initialize()->void:
 		c.advance_survival_health("A",0.1,false)
 		c.advance_food(0.1,["A"])
 		t+=0.1
-	ck(absf(c.health_value("A")-(100.0-50.0*25.0/1200.0))<0.01,"starvation damage follows colony-day tuning")
+	# At 80 food per 1200 seconds, 100 food lasts 1500 seconds. This sample runs 1600.
+	ck(absf(c.health_value("A")-(100.0-100.0*25.0/1200.0))<0.01,"starvation damage follows colony-day tuning")
 	print("PHYS_STARVATION t=",t," food=",c.food_value("A")," health=",c.health_value("A"))
 	print("UF_DAY_PHYSIOLOGY ",checks-failures,"/",checks)
 	quit(0 if failures==0 and checks==30 else 1)
