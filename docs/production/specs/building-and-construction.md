@@ -46,7 +46,7 @@
 
 ### 2.3 控制器（`colony_exploration.gd`）的职责
 
-只做**输入 → 命令 → 调度 → 时间推进 → 显示投影**：建筑菜单/光标/拖动/连续墙/批量取消、`_apply_construction_cycle` 等工作周期调用账本 API、`_cancel_supplied_blueprint`/`demolish_building` 的退料编排（先落地面再删记录，失败回滚地面）、`_bedroom_last_roof`/`_roof_repair_offer`/手修墙执行等 UI 编排。**不得**直接改 `_buildings` 记录或复制进度/材料规则；现有直写是待收敛的历史项，归属见控制器收敛专项。
+只做**输入 → 命令 → 调度 → 时间推进 → 显示投影**：建筑菜单/光标/拖动/连续墙/批量取消、`_apply_construction_cycle` 等工作周期调用账本 API、`_cancel_supplied_blueprint`/`demolish_building` 的退料编排（先落地面再删记录，失败回滚地面）、`_bedroom_last_roof`/`_roof_repair_offer`/手修墙执行等 UI 编排。**不得**直接改 `_buildings` 记录或复制进度/材料规则；当前核对未发现控制器直写私有账本（建筑/仓储/工作均经 `ColonyState`/领域模块 API），若后续出现绕过实现应归入[控制器依赖专项 #1143](https://github.com/Love-DC/Unbroken-Frontier/issues/1143)。
 
 ## 3. 放置、规划与取消
 
