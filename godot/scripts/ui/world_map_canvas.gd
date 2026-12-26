@@ -20,6 +20,7 @@ var _origin := Vector2i.ZERO
 var _next_pixel: int = 0
 var _image: Image = null
 var _texture: ImageTexture = null
+var _texture_origin := Vector2i.ZERO
 var _elapsed: float = 0.0
 var _dragging: bool = false
 var _drag_fraction := Vector2.ZERO
@@ -69,7 +70,7 @@ func set_center(tile: Vector2i) -> void:
 	if _center == tile:
 		return
 	_center = tile
-	_restart(true)
+	_restart(false)
 
 func change_zoom(direction: int, pointer: Variant = null) -> void:
 	var next: int = clampi(_level + direction, 0, LEVELS.size() - 1)
@@ -130,6 +131,7 @@ func step_render(budget: int = PIXELS_PER_FRAME) -> int:
 		_next_pixel += 1
 	if count > 0 and _next_pixel == side * side:
 		_texture = ImageTexture.create_from_image(_image)
+		_texture_origin = _origin
 		queue_redraw()
 	return count
 
@@ -216,7 +218,16 @@ func _draw() -> void:
 	draw_rect(rect, Color.BLACK)
 	if _texture == null:
 		return
-	draw_texture_rect(_texture, rect, false)
+	# Keep the overlapping portion of the last completed map visible while
+	# panning; unpainted terrain stays black until the new sample completes.
+	var cells := Rect2(Vector2(_texture_origin), Vector2(span(), span())).intersection(
+		Rect2(Vector2(_origin), Vector2(span(), span())))
+	if cells.has_area():
+		var pixel_scale := rect.size / float(span())
+		var destination := Rect2(rect.position + (cells.position - Vector2(_origin)) * pixel_scale,
+			cells.size * pixel_scale)
+		draw_texture_rect_region(_texture, destination,
+			Rect2(cells.position - Vector2(_texture_origin), cells.size))
 	_draw_marker(Vector2i.ZERO, Color("#f2d891"), 4.0)
 	_draw_marker(_camera_tile, Color.WHITE, 3.0)
 	for tile in _markers:
@@ -245,7 +256,7 @@ func _gui_input(event: InputEvent) -> void:
 				change_zoom(1, mb.position)
 			elif mb.button_index == MOUSE_BUTTON_LEFT:
 				var tile: Variant = tile_at(mb.position)
-				if _texture != null and tile != null and is_jump_allowed(tile):
+				if _texture != null and _texture_origin == _origin and tile != null and is_jump_allowed(tile):
 					jump_requested.emit(tile)
 		accept_event()
 	elif event is InputEventMouseMotion and _dragging:
