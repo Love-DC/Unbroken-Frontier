@@ -11,6 +11,7 @@ extends SceneTree
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const ArchitectInput := preload("res://scripts/dev/architect_input.gd")
 const Memory := preload("res://scripts/world/exploration_state.gd")
+const Ore := preload("res://scripts/world/surface_ore.gd")
 const Menu := "res://scenes/menus/main_menu/main_menu.tscn"
 const WorldSave := preload("res://scripts/world/world_save.gd")
 const BuildingTypes := preload("res://scripts/world/building_types.gd")
@@ -30,6 +31,7 @@ var reading := false
 var pending_order := false
 var fog_mode := ""
 var build_storehouse := false
+var prove_iron_source := false
 
 
 func _initialize() -> void:
@@ -38,6 +40,9 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
+	if args == PackedStringArray(["--prepare-iron-source"]):
+		prove_iron_source = true
+		args = PackedStringArray(["--prepare"])
 	if args.size() == 2 and args[0] in ["--prepare", "--verify"] \
 			and args[1] in ["--fog-on", "--fog-off", "--build-storehouse"]:
 		build_storehouse = args[1] == "--build-storehouse"
@@ -200,7 +205,7 @@ func _produce(world: Node) -> void:
 		return
 	if not world.call("is_simulation_paused"):
 		await _click(pause.get_center())
-	var batch_size := 4 if build_storehouse else 1
+	var batch_size := 4 if build_storehouse or prove_iron_source else 1
 	var action := "production_%d" % batch_size
 	var order_row := -1
 	for camera_shift: Vector2 in [Vector2.ZERO, Vector2(-112, 64), Vector2(112, 64), Vector2(0, -96)]:
@@ -252,6 +257,9 @@ func _produce(world: Node) -> void:
 			await _click(pause.get_center())
 		if not _check(_closed_with_one_plank(colony, workshop, storage, batch_size), "%d plank(s) and finite batch closed" % batch_size):
 			return
+	if prove_iron_source:
+		await _prove_iron_source(world, colony, hud, scout, storage)
+		return
 	var storehouse := ""
 	if build_storehouse:
 		storehouse = await _build_storehouse(world, colony, hud, scout, storage, workshop)
@@ -276,6 +284,48 @@ func _produce(world: Node) -> void:
 			saved_witness["fog_mode"] = fog_mode
 		file.store_string(JSON.stringify(saved_witness))
 		file.close()
+
+
+func _prove_iron_source(world: Node, colony: Object, hud: Node, scout: Node, storage: String) -> void:
+	const IRON := "ore.iron"
+	for id in world.call("colonist_ids"):
+		world.call("set_work_priority", id, "mining", 0)
+		world.call("set_work_priority", id, "hauling", 0)
+	var pause: Rect2 = hud.call("time_control_button_rect", "pause")
+	if world.call("is_simulation_paused"):
+		await _click(pause.get_center())
+	world.call("select_colonist", 0)
+	var fog: Object = world.get("fog")
+	var start: Vector2i = scout.call("world_tile")
+	for waypoint: Vector2i in [start, Vector2i(-3, 3), Vector2i(-6, 7), Vector2i(-7, 10),
+			Vector2i(3, 4), Vector2i(6, 7)]:
+		if waypoint != scout.call("world_tile"):
+			if not bool(world.call("command_selected_move", Memory.tile_center_world(waypoint))):
+				continue
+			if not await _wait(func() -> bool: return scout.call("world_tile") == waypoint, 10):
+				continue
+		var targets: Array[Vector2i] = []
+		for key in fog.state.visible_keys():
+			var tile := Memory.tile_from_key(key)
+			var info: Dictionary = world.call("surface_ore_info", tile)
+			if int(info.get("ore_id", 0)) == Ore.ORE_IRON and int(info.get("remaining", 0)) > 0:
+				targets.append(tile)
+		targets.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.x < b.x or (a.x == b.x and a.y < b.y))
+		for tile in targets:
+			var before: Dictionary = world.call("surface_ore_info", tile)
+			var ground_before := int(world.call("ground_item_count", tile, IRON))
+			if ground_before < 0 or not bool(world.call("command_selected_mine", tile)):
+				continue
+			if not _check(await _wait(func() -> bool: return int(world.call("ground_item_count", tile, IRON)) > ground_before, 25),
+					"ordinary mining produces physical iron at a visible natural ore cell", "tile=%s initial=%s" % [tile, before]):
+				return
+			var ore_after: Dictionary = world.call("surface_ore_info", tile)
+			var mined := int(world.call("ground_item_count", tile, IRON)) - ground_before
+			_check(not ore_after.is_empty() and int(before.get("remaining", 0)) - int(ore_after.get("remaining", -1)) == mined,
+					"ore overlay decreases by the quantity physically deposited")
+			_check(int(colony.call("storage_total", storage, PLANK)) == 4, "four naturally produced planks remain available")
+			return
+	_check(false, "bounded scouting could not reach a visible natural iron deposit")
 
 
 func _build_storehouse(world: Node, colony: Object, hud: Node, scout: Node, storage: String, workshop: String) -> String:
@@ -477,6 +527,6 @@ func _check(ok: bool, label: String, detail: String = "") -> bool:
 	return ok
 
 func _finish() -> void:
-	print("UF_FRESH_PLANK phase=", "verify" if reading else "prepare", " passed=", checks - failures,
+	print("UF_FRESH_PLANK phase=", "iron-source" if prove_iron_source else ("verify" if reading else "prepare"), " passed=", checks - failures,
 		" total=", checks, " failed=", failures)
 	quit(0 if failures == 0 and checks > 0 else 1)
