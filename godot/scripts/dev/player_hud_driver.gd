@@ -261,6 +261,16 @@ func _run_wording_checks() -> void:
 		PlayerTextScript.reason_label("something nobody predicted")
 			== "something nobody predicted",
 		PlayerTextScript.reason_label("something nobody predicted"))
+	var empty_hands := {"state": "idle", "reason": "drop failed: colonist carries nothing"}
+	_check("drop_empty_hands_readable", PlayerTextScript.colonist_detail(empty_hands) == "Nothing carried to drop.",
+		PlayerTextScript.colonist_detail(empty_hands))
+	LocaleScript.set_locale(LocaleScript.ZH, false)
+	_check("drop_empty_hands_localized", PlayerTextScript.colonist_detail(empty_hands) == "没有携带可丢弃的物品。",
+		PlayerTextScript.colonist_detail(empty_hands))
+	LocaleScript.set_locale(LocaleScript.EN, false)
+	_check("drop_other_error_stays_specific",
+		PlayerTextScript.reason_label("drop failed: world unavailable") == "drop failed: world unavailable",
+		PlayerTextScript.reason_label("drop failed: world unavailable"))
 	_check("job_labels_are_sentences",
 		PlayerTextScript.job_label({"job": "chop", "state": "working"}) == "Felling a tree"
 		and PlayerTextScript.job_label({"job": "build", "state": "working",

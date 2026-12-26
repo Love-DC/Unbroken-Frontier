@@ -374,6 +374,7 @@ In storage: %d × %s,In storage: %d × %s,仓内已有 %d × %s,倉內已有 %d 
 no recipe,no recipe,没有可用配方,沒有可用配方,aucune recette
 That workshop is not finished yet,That workshop is not finished yet,该工作坊尚未完工,該工作坊尚未完工,Cet atelier n'est pas encore terminé
 not a production building,not a production building,这不是生产设施,這不是生產設施,Ce n'est pas un bâtiment de production
+Nothing carried to drop.,Nothing carried to drop.,没有携带可丢弃的物品。,沒有攜帶可丟棄的物品。,Aucun objet transporté à déposer.
 the workshop order is paused,the workshop order is paused,工作坊订单已暂停,工作坊訂單已暫停,l'ordre de l'atelier est suspendu
 the workshop input is not being carried,the workshop input is not being carried,工作坊原料不在携带中,工作坊原料不在攜帶中,l'entrée de l'atelier n'est pas portée
 "Move the camera with %s to pan (arrow keys also work); the wheel zooms. Right click open ground to move the selected colonist.","Move the camera with %s to pan (arrow keys also work); the wheel zooms. Right click open ground to move the selected colonist.","使用 %s 平移镜头（方向键也可使用）；滚轮缩放。右键点击空地移动选中的殖民者。","使用 %s 平移鏡頭（方向鍵也可使用）；滾輪縮放。右鍵點擊空地移動選中的殖民者。","Déplacez la caméra avec %s (les flèches fonctionnent aussi) ; la molette zoome. Clic droit sur un sol libre pour déplacer le colon sélectionné."
