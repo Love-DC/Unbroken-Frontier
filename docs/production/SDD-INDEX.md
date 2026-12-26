@@ -5,6 +5,7 @@
 - [产品设计纲领 v0.1](../game-design/product-design-principles.md)：上位原则与设计权责。
 - [世界运行与玩家管理 v0.1（含迷雾最终收尾）](../game-design/uf-world-runtime-and-player-management-v0.1.md)：SDD-00/03/05/09 联读。
 - [居民自主行为与工作调度 v0.1](../game-design/resident-behavior-and-work.md)：SDD-01/07 联读。
+- [事件、线索、世界目标与唯一对象 v0.1](../game-design/events-clues-world-targets.md)：#1116 已批准设计；先做源码盘点，唯一实例依赖现有归属与提交契约。
 - [官方基础内容规格 v0.1](../game-design/official-foundation-content.md)：#1114 已批准目标、覆盖裁决和实施依赖；不代表已上线。
 - [物资、物流与生产经济 v0.1](../game-design/material-logistics-and-production.md)：SDD-02/04 联读。
 
@@ -23,6 +24,21 @@
 - [地图地理与世界生成 v0.1](../game-design/world-geography-and-generation.md)：SDD-00/05/06 联读；腐化自动蔓延默认0，可调节。
 
 以上均为已批准设计，不等于实施完成。实时执行以 [#103](https://github.com/Love-DC/Unbroken-Frontier/issues/103) 及关联 Issue/PR、最新 main 和精确 CI 为准。下方 12-13 实施矩阵仅为历史快照，不作当前完成度依据。新设计按[长期调度规范](uf-development-flow.md)归档排队，不抢占在途工作。
+
+## 已归档实施规格（2026-12-26 正式合入，均基于 `3377de5d` 静态核对）
+
+- [居民自主需求与生活工作循环 P0](specs/colonist-needs-and-life-work-p0.md)：P0-S1 账本迁移实施任务 [#1136](https://github.com/Love-DC/Unbroken-Frontier/issues/1136)（Dot 在途 PR [#1144](https://github.com/Love-DC/Unbroken-Frontier/pull/1144)）。
+- [工作进度单位与时长变更存档契约](specs/work-progress-and-duration-contract.md) v1.2：D1 `ProgressUnits` 任务 [#1138](https://github.com/Love-DC/Unbroken-Frontier/issues/1138)；D2 等 `colony_state.gd` 串行窗口。
+- [科技数据化与解锁注册表](specs/research-tech-data-and-unlock-registry.md) v1.1：T1 `TechCatalog` 任务 [#1141](https://github.com/Love-DC/Unbroken-Frontier/issues/1141)；T2/T3/T4 Blocked。
+- [建筑与施工现状对齐](specs/building-and-construction.md) v0.2：SDD-03 现状基线。
+- [建筑空间经营（房间、屋顶与室内外）](specs/building-space-rooms-and-roofs.md)：R0–R5；R1/R2/R3/R5 Blocked，R4 仅显示层可先评估。
+- [农业畜牧与自然资源](specs/agriculture-husbandry-and-natural-resources.md)：A0 取种认领续接任务 [#1149](https://github.com/Love-DC/Unbroken-Frontier/issues/1149) Ready；A1–A5 Blocked。
+- [居民健康、医疗、战斗与防御](specs/health-medicine-combat-and-defense.md)：H0 对接 #1144；H1 伤情纯规则等 Blocked；旧倒地喂食链收敛，不单独合入。
+- [探索、腐化与净化](specs/exploration-corruption-cleansing-and-frontier.md)：E0 基线；E1 净化纯函数与 `cleanse_area` 接口（无玩家入口前不算可玩）；E2–E6 Blocked。
+- [事件、线索与世界目标](specs/events-clues-objectives.md)：`EventCatalog` + 单一世界级 `WorldInformation`；V1–V7 依赖产品内容/唯一对象身份。
+- [知识、技能与科研传承](specs/knowledge-skills-and-research-transmission.md)：#1122 P3 口径（历史发现保留、个人掌握、资料载体、能力投影）；K1–K7 依赖产品清单/窗口。
+- [控制器依赖专项 #1143](https://github.com/Love-DC/Unbroken-Frontier/issues/1143) 与 [#103](https://github.com/Love-DC/Unbroken-Frontier/issues/103) 记录开放 PR 分流、波次任务与产品待裁决归档；无玩家入口的纯函数切片不单独计为可玩进展。
+- [可玩主循环运行时接入与系统所有权规格](specs/playable-loop-runtime-integration.md) v0.1（2026-12-27，基线 `d98b02ce`）：跨系统状态所有权、数据/模块接口、存档版本门、性能预算、自动化验收缺口（AUTO-1/AUTO-2）与 Wave 0–3 依赖表；控制器重构与核心架构归 Codex，本规格只定模块边界与 Blocked 条件。
 
 
 **已批准经济规则：** [物资、物流与生产经济 v0.1](../game-design/material-logistics-and-production.md)；与 SDD-02 / SDD-04 联读，不表示已经上线。

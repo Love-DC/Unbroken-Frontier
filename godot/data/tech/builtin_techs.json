@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "techs": [
+    {
+      "id": "deep_drilling",
+      "name": "Deep Drilling",
+      "description": "",
+      "category": "industry",
+      "prereqs": [],
+      "work_seconds": 100.0,
+      "facility": "research_bench",
+      "materials": {},
+      "manual_only": false,
+      "reward": "",
+      "unlocks": {
+        "buildings": ["deep_driller", "reinforced_door"],
+        "recipes": [],
+        "capabilities": []
+      }
+    },
+    {
+      "id": "stock_planning",
+      "name": "Stock Planning",
+      "description": "",
+      "category": "logistics",
+      "prereqs": [],
+      "work_seconds": 50.0,
+      "facility": "research_bench",
+      "materials": {},
+      "manual_only": true,
+      "reward": "Maintain a stock of at least four planks",
+      "unlocks": { "buildings": [], "recipes": [], "capabilities": ["plank_reserve"] }
+    },
+    {
+      "id": "ground_penetrating_scanner",
+      "name": "Ground-penetrating Scanner",
+      "description": "",
+      "category": "exploration",
+      "prereqs": ["deep_drilling"],
+      "work_seconds": 150.0,
+      "facility": "research_bench",
+      "materials": {},
+      "manual_only": false,
+      "reward": "",
+      "unlocks": {
+        "buildings": ["copper_isolator", "copper_sawbench", "copper_work_lamp", "underground_scanner"],
+        "recipes": [],
+        "capabilities": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+name: Godot Needs Ledger
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/godot-needs-ledger.yml'
+      - 'godot/scripts/world/test_needs_ledger.gd'
+      - 'godot/systems/survival/needs_system.gd'
+      - 'godot/systems/survival/need_config.gd'
+      - 'godot/scripts/world/colony_state.gd'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  exact-needs-ledger:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          submodules: recursive
+          persist-credentials: false
+      - name: Verify source and install pinned Godot
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          echo "tested-source=$(git rev-parse HEAD) tree=$(git rev-parse 'HEAD^{tree}')"
+          engine="$(mktemp -d "$RUNNER_TEMP/uf-needs-engine.XXXXXXXX")"
+          curl -fL --retry 3 https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o "$engine/godot.zip"
+          unzip -q "$engine/godot.zip" -d "$engine"
+          install -m 755 "$engine/Godot_v4.7.2-stable_linux.x86_64" "$engine/godot"
+          printf '%s\n' "$engine" >> "$GITHUB_PATH"
+          "$engine/godot" --version | grep -E '^4\.7\.2\.stable\.'
+      - name: Import and run the exact-head ledger test
+        shell: bash
+        run: |
+          set -euo pipefail
+          profile="$(mktemp -d "$RUNNER_TEMP/uf-needs-ledger.XXXXXXXX")"
+          trap 'rm -rf -- "$profile"' EXIT
+          export HOME="$profile/home" XDG_DATA_HOME="$profile/data" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache"
+          mkdir -p "$HOME" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          log="$RUNNER_TEMP/needs-ledger.log"
+          timeout 4m godot --headless --editor --path godot --import --quit
+          timeout 4m godot --headless --fixed-fps 30 --quit-after 16000 --path godot --script res://scripts/world/test_needs_ledger.gd 2>&1 | tee "$log"
+          test "$(grep -Ec '^\[NEEDS_LEDGER_RESULT\]' "$log")" = 1
+          grep -Eq '^\[NEEDS_LEDGER_RESULT\] total=[1-9][0-9]* failed=0 ok=true$' "$log"
+          if grep -E '^(SCRIPT ERROR:|ERROR:|FAIL )' "$log"; then exit 1; fi
