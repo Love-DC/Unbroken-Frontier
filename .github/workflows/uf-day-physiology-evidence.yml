@@ -1,0 +1,38 @@
+name: Day physiology evidence (temporary)
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/uf-day-physiology-evidence.yml']
+permissions:
+  contents: read
+jobs:
+  physiology:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      EXPECTED_SHA: eb317913b4dff8a3fd44ca212f7bd4063da53bc8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: eb317913b4dff8a3fd44ca212f7bd4063da53bc8
+          submodules: recursive
+          persist-credentials: false
+      - name: Day physiology on exact source (4.7.2)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          echo "tested-source=$(git rev-parse HEAD) harness=$GITHUB_SHA"
+          engine="$(mktemp -d "$RUNNER_TEMP/uf-day-engine.XXXXXXXX")"
+          curl -fL --retry 3 https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o "$engine/godot.zip"
+          unzip -q "$engine/godot.zip" -d "$engine"
+          godot="$engine/Godot_v4.7.2-stable_linux.x86_64"
+          "$godot" --version | grep -E '^4\.7\.2\.stable\.'
+          profile="$(mktemp -d /tmp/uf-day20-physiology.XXXXXX)"
+          export HOME="$profile" XDG_DATA_HOME="$profile/data" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache"
+          timeout 4m "$godot" --headless --audio-driver Dummy --editor --path godot --import --quit
+          log="$RUNNER_TEMP/physiology.log"
+          timeout 2m "$godot" --headless --audio-driver Dummy --path godot --script res://scripts/dev/test_day_physiology.gd 2>&1 | tee "$log"
+          test "$(grep -Ec '^UF_DAY_PHYSIOLOGY ' "$log")" = 1
+          grep -Fx 'UF_DAY_PHYSIOLOGY 30/30' "$log"
+          if grep -E '^(SCRIPT ERROR:|ERROR:|FAIL |\[FAIL\])' "$log"; then exit 1; fi
