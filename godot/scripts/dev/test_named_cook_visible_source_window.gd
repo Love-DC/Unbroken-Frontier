@@ -285,6 +285,15 @@ func run() -> void:
 		and int(game.call("ground_item_count", hidden_ground, BERRY)) == need and idle(worker),
 		"even marked outdoor berries are not a legal sole source after loss of sight")
 	hud.call("close_context_menu")
+	# A registered source is still ineligible when it is one item short.
+	var short_count := need - 1
+	var added_short: Dictionary = colony.call("add_storage", pantry_id, BERRY, short_count)
+	ck(need == 10 and added_short.get("ok", false) and stock(pantry_id) == 9 \
+		and row_index(await open_site(stove_tile), ACTION) < 0 \
+		and game.call("preview_selected_meal_trip", stove_id, worker).is_empty() and idle(worker),
+		"nine berries cannot enable or reserve the ten-berry meal")
+	hud.call("close_context_menu")
+	colony.call("remove_storage", pantry_id, BERRY, short_count)
 	# Only keep the hidden test stack during the negative case.
 	game.call("debug_remove_ground_items", hidden_ground, BERRY, need)
 	work_settings_unmark(hidden_ground)
