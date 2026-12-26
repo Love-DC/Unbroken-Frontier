@@ -182,6 +182,11 @@ static func tech_name(tech_id: String) -> String:
 static func job_label(row: Dictionary) -> String:
 	if str(row.get("state", "")) == "dead":
 		return _t("Dead")
+	match str(row.get("bed_recovery_phase", "")):
+		"travel":
+			return _t("Going to bed to recover")
+		"resting":
+			return _t("Recovering in bed")
 	# MVP-04B: resting outranks everything else. It is a personal activity, not a
 	# job, so it must not be described by the work target it does not have.
 	if bool(row.get("resting", false)):

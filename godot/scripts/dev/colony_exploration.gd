@@ -6118,6 +6118,9 @@ func work_report() -> Array:
 			"resting": resting,
 			"in_bed": bed_sleepers.has(id),
 			"going_to_bed": source in ["rest_travel", CHOSEN_BED_TRAVEL, RECOVERY_BED_TRAVEL] and has_move,
+			"bed_recovery_phase": "resting" if not dead and source == RECOVERY_BED_REST \
+				and resting and bed_sleepers.has(id) else ("travel" if not dead \
+				and source == RECOVERY_BED_TRAVEL and has_move and not resting else ""),
 			"energy": float(colony.call("energy_value", id)) if colony != null \
 				and colony.has_method("energy_value") else RestConfigScript.INITIAL_ENERGY,
 			"health": float(colony.call("health_value", id)) if colony != null \
