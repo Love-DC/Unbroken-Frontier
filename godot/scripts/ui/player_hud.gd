@@ -1030,15 +1030,13 @@ func _input(event: InputEvent) -> void:
 			_cancel_rename()
 			get_viewport().set_input_as_handled()
 		return
-	# The Architect build session owns Esc while it is open (placing -> menu,
-	# menu -> closed). This runs in _input, ahead of the template
-	# PauseMenuController's _unhandled_input, so backing out of a blueprint
-	# never also opens the pause menu.
-	if kb.keycode == KEY_ESCAPE and _controller != null \
-			and _controller.has_method("consume_architect_escape"):
-		if bool(_controller.call("consume_architect_escape")):
-			get_viewport().set_input_as_handled()
-			return
+	# A pending world tool consumes Escape before the template pause controller's
+	# _unhandled_input. Without an active tool Escape still opens pause.
+	if kb.keycode == KEY_ESCAPE and _controller != null:
+		for consume in ["consume_architect_escape", "consume_berry_escape"]:
+			if _controller.has_method(consume) and bool(_controller.call(consume)):
+				get_viewport().set_input_as_handled()
+				return
 	if kb.is_action_pressed("toggle_colonist_roster"):
 		toggle_roster()
 		get_viewport().set_input_as_handled()
