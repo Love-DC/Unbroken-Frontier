@@ -336,24 +336,7 @@ func _attach_plant_history_source(data: Object) -> void:
 ## A null extent selects the legacy unbounded policy.
 func rebind_disk_provider(provider: Object, generate_corruption: Variant = null,
 		world_bounds: BoundsScript.Finite = null) -> Dictionary:
-	var previous: Object = _disk_provider
-	var preserved: int = 0
-	if previous != null and previous.has_method("save_modified_chunk"):
-		for key in _cached.keys():
-			var cached_data: Object = _cached[key]
-			if _is_dirty(cached_data):
-				previous.call("save_modified_chunk", cached_data)
-				preserved += 1
-		for op in _ops:
-			var op_data: Object = op.get("data", null)
-			if _is_dirty(op_data):
-				previous.call("save_modified_chunk", op_data)
-				preserved += 1
-		for key in _active.keys():
-			var active_data: Object = _active[key]
-			if _is_dirty(active_data):
-				previous.call("save_modified_chunk", active_data)
-				preserved += 1
+	# Outgoing persistence is a caller decision. Rebinding only adopts the target.
 
 	# Reset old-slot visuals even when their pending erases no longer have active chunks.
 	for layer in [_view, _ore_view, _plant_view, _tree_view, _fauna_view]:
@@ -409,7 +392,6 @@ func rebind_disk_provider(provider: Object, generate_corruption: Variant = null,
 		_queue_apply(key, coord, next_data)
 
 	return {
-		"preserved_to_previous_session": preserved,
 		"dropped_ops": dropped_ops,
 		"dropped_cached": dropped_cached,
 		"dropped_outside_bounds": dropped_outside,

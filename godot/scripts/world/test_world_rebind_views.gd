@@ -19,11 +19,17 @@ class Slot:
 	var chunks := {}
 	var outgoing_view: Object
 	var staged_before_reset := true
+	var stages := 0
+	var refuse_stage := false
 
-	func save_modified_chunk(data: Object) -> void:
+	func save_modified_chunk(data: Object) -> bool:
+		stages += 1
+		if refuse_stage:
+			return false
 		if outgoing_view != null and outgoing_view.rendered_atlas(STAY) != 2:
 			staged_before_reset = false
 		chunks[data.key] = data
+		return true
 
 	func has_modified_chunk(key: String) -> bool:
 		return chunks.has(key)
@@ -55,8 +61,9 @@ func _chunk(tile: Vector2i, terrain: int) -> Object:
 
 func _init() -> void:
 	_run()
+	_test_discard_does_not_write_old_slot()
 	print("World rebind views: %d/%d" % [checks - failures, checks])
-	quit(0 if failures == 0 and checks == 18 else 1)
+	quit(0 if failures == 0 and checks == 20 else 1)
 
 
 func _run() -> void:
@@ -98,8 +105,9 @@ func _run() -> void:
 	var next := _chunk(STAY, 4)
 	next.modified = false
 	target.chunks[next.key] = next
+	var staged := world.stage_modified_chunks()
 	var report := world.rebind_disk_provider(target)
-	check(report.preserved_to_previous_session == 2 and previous.staged_before_reset,
+	check(staged.staged == 2 and previous.stages == 2 and previous.staged_before_reset,
 			"Old dirty chunks handed off before clearing visuals")
 	check(report.dropped_ops == 1 and report.restored_from_session == 1, "Dropped pending erase")
 	check(memory.serialize() == observed, "Session reset does not rewrite fog memory")
@@ -135,4 +143,23 @@ func _run() -> void:
 	check(world.get_tile_ops_stats().budget_exceeded == 0, "Queued repaints respect the budget")
 	view.free()
 	ore.free()
+	world.free()
+
+func _test_discard_does_not_write_old_slot() -> void:
+	var world := World.new()
+	var previous := Slot.new()
+	previous.refuse_stage = true
+	world.set_disk_provider(previous)
+	var dirty := _chunk(STAY, 2)
+	world._queue_apply(dirty.key, dirty.coord, dirty)
+	_drain(world)
+	var target := Slot.new()
+	var next := _chunk(STAY, 4)
+	next.modified = false
+	target.chunks[next.key] = next
+	world.rebind_disk_provider(target)
+	check(previous.stages == 0 and previous.chunks.is_empty(),
+		"Adoption without prior explicit persistence must not call the old provider")
+	check(world.get_active_chunk(next.coord) == next,
+		"Adoption restores only the target provider page")
 	world.free()
