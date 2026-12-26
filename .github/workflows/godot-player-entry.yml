@@ -26,6 +26,7 @@ on:
       - "godot/scenes/menus/main_menu/main_menu.tscn"
       - "godot/scenes/game/colony_world.tscn"
       - "godot/scripts/world/world_save.gd"
+      - "godot/scripts/world/simulation_clock.gd"
       - "godot/scripts/world/colony_state.gd"
       - "godot/scripts/ui/player_hud.gd"
       - "godot/scripts/dev/test_work_mouse_priorities.gd"

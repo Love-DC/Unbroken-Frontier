@@ -6,9 +6,8 @@ extends RefCounted
 ## The tree stays data-only. Prerequisite checks and unlock bookkeeping live in
 ## ColonyState; nothing here grants anything by itself.
 ##
-## Required work uses the same colony-day clock as food and rest. Actual
-## research time may be longer due to travel, survival, and work priorities.
-const Clock = preload("res://scripts/world/simulation_clock.gd")
+## Legacy nodes preserve actual simulated work seconds for existing saves.
+## Travel, survival, and priorities may increase elapsed time.
 
 const TECH_DEEP_DRILLING: String = "deep_drilling"
 const TECH_SCANNER: String = "ground_penetrating_scanner"
@@ -18,19 +17,19 @@ const SHELTERED_BENCH_FACTOR: float = 1.25
 const _NODES: Dictionary = {
 	"deep_drilling": {
 		"prereq": [],
-		"seconds": 4.0 * Clock.SECONDS_PER_COLONY_HOUR,
+		"seconds": 100.0,
 		"display": "Deep Drilling",
 	},
 	"stock_planning": {
 		"prereq": [],
-		"seconds": 2.0 * Clock.SECONDS_PER_COLONY_HOUR,
+		"seconds": 50.0,
 		"display": "Stock Planning",
 		"manual_only": true,
 		"reward": "Maintain a stock of at least four planks",
 	},
 	"ground_penetrating_scanner": {
 		"prereq": ["deep_drilling"],
-		"seconds": 6.0 * Clock.SECONDS_PER_COLONY_HOUR,
+		"seconds": 150.0,
 		"display": "Ground-penetrating Scanner",
 	},
 }

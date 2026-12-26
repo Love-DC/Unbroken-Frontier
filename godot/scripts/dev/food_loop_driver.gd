@@ -927,7 +927,7 @@ func _test_rate_config() -> void:
 	var cfg: Dictionary = FoodConfigScript.config()
 	_check("food_config_values",
 		float(cfg["initial"]) == 100.0 \
-			and is_equal_approx(float(cfg["drain_per_simulated_second"]) * 600.0, 80.0) \
+			and is_equal_approx(float(cfg["drain_per_simulated_second"]) * 1200.0, 80.0) \
 			and float(cfg["seek_threshold"]) == 30.0 \
 			and float(cfg["eat_restore"]) == 25.0,
 		JSON.stringify(cfg))
