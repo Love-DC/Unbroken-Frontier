@@ -1695,7 +1695,7 @@ func _test_plant_history_archive_pages() -> void:
 	var saved_event_count: int = int(chunk_manifest.get("count", -1))
 	var save_probe: Object = WorldSaveScript.new(SLOT_MAIN)
 	var validation: Dictionary = save_probe.call(
-		"_read_plant_history_archive_manifest_v3", archive_manifest, float(root.get("world_time", -1.0)))
+		"_read_plant_history_archive_manifest_v4", archive_manifest, float(root.get("world_time", -1.0)))
 	_check("history_archive_pagewise_validation",
 		bool(validation.get("ok", false))
 			and int(validation.get("chunk_count", -1)) == archive_chunks.size()
@@ -1704,8 +1704,8 @@ func _test_plant_history_archive_pages() -> void:
 			str(validation.get("ok", false)), str(validation.get("chunk_count", -1)),
 			str(validation.has("records"))])
 	_check("history_archive_root_marker",
-		int(root.get("plant_history_archive_version", -1)) == 3
-			and int(archive_manifest.get("version", -1)) == 3
+		int(root.get("plant_history_archive_version", -1)) == 4
+			and int(archive_manifest.get("version", -1)) == 4
 			and chunk_manifest.has("count") and saved_event_count >= EVENT_COUNT,
 		"version=%s manifest=%s chunk=%s" % [
 			str(root.get("plant_history_archive_version")), str(archive_manifest.keys()),
@@ -1812,7 +1812,7 @@ func _test_history_archive_cache_bound() -> void:
 	var cache_slot: String = "fauna_history_cache"
 	var cache_save: Object = WorldSaveScript.new(cache_slot)
 	DirAccess.make_dir_recursive_absolute(str(cache_save.call("slot_dir")))
-	var manifest: Dictionary = {"version": 3, "chunks": {}}
+	var manifest: Dictionary = {"version": 4, "chunks": {}}
 	var chunks: Dictionary = manifest["chunks"] as Dictionary
 	var written: Array[String] = []
 	var generation: int = Time.get_ticks_usec()

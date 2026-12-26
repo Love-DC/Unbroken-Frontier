@@ -63,7 +63,7 @@ const V3_VERSION: int = 3
 const ITEM_VERSION: int = 1
 ## Temporal plant mutations live in chronological compressed pages. The save
 ## slot owns one bounded decoded-page cache shared by all replay views.
-const PLANT_HISTORY_ARCHIVE_VERSION: int = 3
+const PLANT_HISTORY_ARCHIVE_VERSION: int = PlantHistoryArchiveSourceScript.VERSION
 const PLANT_HISTORY_ARCHIVE_V2_VERSION: int = 2
 const PLANT_HISTORY_ARCHIVE_LEGACY_VERSION: int = 1
 const PLANT_HISTORY_PAGE_EVENTS: int = 8192
@@ -95,6 +95,7 @@ var _last_save_error: String = ""
 var _last_save_path: String = ""
 var _last_saved_chunks: int = 0
 var _plant_history_archive_source: Object = null
+var _replay_checkpoints := preload("res://scripts/world/plant_replay_checkpoints.gd").new()
 var _format_bound: bool = false
 var _disk_authorized: bool = false
 # Exact bytes last read or committed by this session; empty means absent.
@@ -199,6 +200,10 @@ func get_official_mod_rules() -> Dictionary:
 
 
 ## --- Phase 1: staging (memory only) --------------------------------------
+
+func register_history_view(key: String, view: Object, target: float) -> void:
+	_replay_checkpoints.register_view(key, view, target)
+
 
 ## Hand a modified chunk to this session's in-memory dictionary. Returns false
 ## for a null/keyless object or one outside a finite world. Staging never
@@ -435,6 +440,7 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 		"item_version": ITEM_VERSION,
 		"plant_history_archive_version": PLANT_HISTORY_ARCHIVE_VERSION,
 		"plant_history_archive_manifest": history_archive_manifest,
+		"ecology_checkpoints": _replay_checkpoints.collect(history_archive_manifest.chunks),
 	}
 	if _uses_mod_snapshot(write_version):
 		data[OfficialModSaveScript.FIELD] = mods.get("payload")
@@ -497,6 +503,7 @@ func save_world(camera_chunk: Vector2i, world_time: float, ecs_snapshot: Diction
 	# arrays so existing views can remap their cursors without losing events.
 	if not _plant_history_archive_source.call("replace_manifest", history_archive_manifest):
 		return _fail("committed plant history manifest could not replace the in-memory source")
+	_replay_checkpoints.commit(data.ecology_checkpoints)
 	for key_v in _modified.keys():
 		var chunk_key: String = str(key_v)
 		var chunk: Object = _modified[key_v] as Object
@@ -586,7 +593,7 @@ func _verify_written(path: String, expected_chunks: int, expected_buildings: int
 		return {"ok": false, "error": "saved file has an invalid plant history archive manifest"}
 	# Verify the archive one page at a time; load_world() is the only caller
 	# that materializes legacy event arrays.
-	var archive_check: Dictionary = _read_plant_history_archive_manifest_v3(
+	var archive_check: Dictionary = _read_plant_history_archive_manifest_v4(
 		stored_manifest as Dictionary, float(d.get("world_time", -1.0)))
 	if not bool(archive_check.get("ok", false)):
 		return {"ok": false, "error": "saved plant history archive does not verify: " + str(archive_check.get("error", ""))}
@@ -776,7 +783,7 @@ func _write_plant_history_page(file_name: String, page: Array) -> Dictionary:
 		path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
 	if file == null:
 		return {"ok": false, "error": "cannot open history page for write (error=%d)" % FileAccess.get_open_error()}
-	file.store_var(page, false)
+	file.store_var(PlantHistoryArchiveSourceScript.pack_page(page), false)
 	file.flush()
 	var write_error: int = file.get_error()
 	file.close()
@@ -806,7 +813,7 @@ func _read_plant_history_page(file_name: String) -> Dictionary:
 	file.close()
 	if read_error != OK or not (raw is Array):
 		return {"ok": false, "error": "history page is not a readable event array"}
-	var events: Array = raw as Array
+	var events := PlantHistoryArchiveSourceScript.unpack_page(raw)
 	if events.is_empty() or events.size() > PLANT_HISTORY_PAGE_EVENTS:
 		return {"ok": false, "error": "history page exceeds its event bound"}
 	for event_v in events:
@@ -948,7 +955,7 @@ func _write_plant_history_archive(archive: Dictionary) -> Dictionary:
 			written_files.append(final_name)
 		chunk_manifest[key] = {"count": expected_count, "pages": pages}
 	manifest["chunks"] = chunk_manifest
-	var check: Dictionary = _read_plant_history_archive_manifest_v3(manifest)
+	var check: Dictionary = _read_plant_history_archive_manifest_v4(manifest)
 	if not bool(check.get("ok", false)):
 		_remove_plant_history_pages(written_files)
 		return {"ok": false, "error": "history archive manifest read-back failed: " + str(check.get("error", ""))}
@@ -978,14 +985,14 @@ func _history_page_descriptor(file_name: String, page: Array) -> Dictionary:
 		"max_unapplied_time": max_unapplied_time,
 	}
 
-func _read_plant_history_archive_manifest_v3(
+func _read_plant_history_archive_manifest_v4(
 		manifest: Dictionary, saved_world_time: float = -1.0) -> Dictionary:
 	var version_v: Variant = manifest.get("version", null)
 	if not _is_version_number(version_v) or int(version_v) != PLANT_HISTORY_ARCHIVE_VERSION:
-		return {"ok": false, "error": "unsupported plant history archive v3 manifest version"}
+		return {"ok": false, "error": "unsupported plant history archive v4 manifest version"}
 	var raw_chunks: Variant = manifest.get("chunks", null)
 	if not (raw_chunks is Dictionary):
-		return {"ok": false, "error": "plant history v3 manifest chunks is not an object"}
+		return {"ok": false, "error": "plant history v4 manifest chunks is not an object"}
 	var files_seen: Dictionary = {}
 	var chunk_count: int = 0
 	for key_v in (raw_chunks as Dictionary).keys():
@@ -1406,9 +1413,9 @@ func _decode_world(data: Dictionary, version: int, mods: Dictionary, extent: Dic
 		if archive_version == PLANT_HISTORY_ARCHIVE_VERSION:
 			var manifest_v: Variant = data.get("plant_history_archive_manifest", null)
 			if not (manifest_v is Dictionary) or has_history_archive_file:
-				return _load_fail("plant history archive v3 manifest is missing or ambiguous")
+				return _load_fail("plant history archive v4 manifest is missing or ambiguous")
 			page_backed_manifest = manifest_v as Dictionary
-			archive_result = _read_plant_history_archive_manifest_v3(page_backed_manifest, saved_world_time)
+			archive_result = _read_plant_history_archive_manifest_v4(page_backed_manifest, saved_world_time)
 			page_backed_history = true
 		elif archive_version == PLANT_HISTORY_ARCHIVE_V2_VERSION:
 			var v2_manifest_v: Variant = data.get("plant_history_archive_manifest", null)
@@ -1428,7 +1435,7 @@ func _decode_world(data: Dictionary, version: int, mods: Dictionary, extent: Dic
 			return failure
 		if page_backed_history:
 			if not staged_history_source.call("configure", slot_dir(), page_backed_manifest):
-				return _load_fail("plant history v3 page source could not be configured")
+				return _load_fail("plant history v4 page source could not be configured")
 		else:
 			history_archive_records = archive_result.get("records", {}) as Dictionary
 	var colony_check: Dictionary = _validate_colony_state(data, version)
@@ -1630,6 +1637,7 @@ func _decode_world(data: Dictionary, version: int, mods: Dictionary, extent: Dic
 
 	# Validation finished: only now replace the session's in-memory state.
 	_plant_history_archive_source = staged_history_source
+	_replay_checkpoints.reset(data.get("ecology_checkpoints"))
 	_modified = decoded
 	_official_mod_payload = mods.get("payload", {}) if _uses_mod_snapshot(version) else {}
 	_finite_payload = extent.get("payload", {})

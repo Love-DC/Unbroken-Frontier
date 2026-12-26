@@ -30,6 +30,7 @@ const BoundsScript := preload("res://scripts/world/world_chunk_bounds.gd")
 const ChunkDataScript = preload("res://scripts/world/chunk_data.gd")
 const ChunkGeneratorScript = preload("res://scripts/world/chunk_generator.gd")
 const PlantEcologyScript = preload("res://scripts/world/plant_ecology.gd")
+const Checkpoints := preload("res://scripts/world/plant_replay_checkpoints.gd")
 const TypesScript = preload("res://scripts/world/plant_types.gd")
 
 var _seed: int = 0
@@ -558,3 +559,91 @@ static func project_cell(chunk: ChunkDataScript, idx: int, at_time: float) -> Di
 
 func _empty_cell() -> Dictionary:
 	return {"species": TypesScript.NONE, "biomass": 0.0, "corrupted": false}
+
+
+# A replay checkpoint belongs to a complete neighbourhood. Individual live
+# chunks can have different clocks and cannot be substituted for these shadows.
+func _checkpoint_identity() -> String:
+	var inputs := [_seed, _generate_corruption, TypesScript.table()]
+	if _world_bounds != null:
+		inputs.append([_world_bounds._first, _world_bounds._stop])
+	var keys := _chunks.keys()
+	keys.sort()
+	for key in keys:
+		var origin: Object = _event_source_by_chunk[key]
+		inputs.append([key, origin.tiles, origin.plant_type, origin.plant_biomass,
+			origin.plant_updated, origin.plant_flags, origin.corruption])
+	return Checkpoints.digest(var_to_bytes(inputs))
+
+
+func export_checkpoint(manifest: Dictionary) -> Array:
+	if _advancing or _clock < 16 * PlantEcologyScript.SPREAD_INTERVAL or _chunks.is_empty():
+		return []
+	var rows := {}
+	for key in _chunks:
+		# A fauna read can settle a bite past the last spread boundary. Never
+		# publish that future state under the earlier boundary's clock.
+		if not _event_source_by_chunk.has(key) or _latest_applied_event_time[key] > _clock + 0.0001:
+			return []
+		_sync_archive_generation(key)
+		var total := int(manifest.get(key, {}).get("count", 0))
+		var events: Array = _events_by_chunk[key]
+		var cursor := int(_event_cursor_by_chunk[key])
+		var archive: Object = _archive_source_by_chunk.get(key)
+		var archived: int = archive.event_count(key) if archive != null else 0
+		var consumed := int(_archive_cursor_by_chunk[key])
+		if total != _event_sequence_max_by_chunk[key] or total != archived + events.size():
+			return []
+		if cursor < events.size() and events[cursor].time <= _clock + 0.0001:
+			return []
+		if consumed < archived and archive.event_at(key, consumed).get("time", -1.0) <= _clock + 0.0001:
+			return []
+		var data: Object = _chunks[key]
+		rows[key] = [total, consumed + cursor, _last_event_key_by_chunk[key],
+			data.plant_type, data.plant_biomass, data.plant_updated, data.plant_flags, data.corruption]
+	return [_clock, _checkpoint_identity(), rows]
+
+
+func restore_checkpoint(state: Variant, target: float) -> bool:
+	if _clock != 0.0:
+		return false
+	if not state is Array or state.size() != 3 or not state[0] is float or not state[2] is Dictionary:
+		return false
+	var at: float = state[0]
+	var rows: Dictionary = state[2]
+	if not is_finite(at) or at <= 0.0 or at > target or fmod(at, PlantEcologyScript.SPREAD_INTERVAL) != 0.0 \
+			or rows.size() != _chunks.size() \
+			or _event_source_by_chunk.size() != _chunks.size() or state[1] != _checkpoint_identity():
+		return false
+	# Check all neighbours before changing even one channel. A new event at
+	# or before the boundary may change seed sources across the whole window.
+	for key in _chunks:
+		var row: Variant = rows.get(key)
+		if not row is Array or row.size() != 8 or not row[0] is int or not row[1] is int \
+				or not row[2] is Dictionary or not row[3] is PackedByteArray \
+				or not row[4] is PackedFloat32Array or not row[5] is PackedFloat32Array \
+				or not row[6] is PackedByteArray or not row[7] is PackedByteArray:
+			return false
+		for i in range(3, 8):
+			if row[i].size() != CoordsScript.CHUNK_SIZE * CoordsScript.CHUNK_SIZE:
+				return false
+		var archive: Object = _archive_source_by_chunk.get(key)
+		var archived: int = archive.event_count(key) if archive != null else 0
+		var events: Array = _events_by_chunk[key]
+		if archived != row[0] or row[1] < 0 or row[1] > archived \
+				or (not events.is_empty() and events[0].time <= at + 0.0001):
+			return false
+	for key in _chunks:
+		var row: Array = rows[key]
+		var data: Object = _chunks[key]
+		_archive_cursor_by_chunk[key] = row[1]
+		_last_event_key_by_chunk[key] = row[2]
+		_latest_applied_event_time[key] = row[2].get("time", -1.0)
+		data.plant_type = row[3]
+		data.plant_biomass = row[4]
+		data.plant_updated = row[5]
+		data.plant_flags = row[6]
+		data.corruption = row[7]
+		data.plant_next_slice = at
+	_clock = at
+	return true
