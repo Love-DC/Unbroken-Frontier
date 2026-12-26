@@ -1,0 +1,30 @@
+name: Windows first meal stored and cold Continue
+
+on:
+  workflow_dispatch:
+    inputs:
+      verify_ingestion:
+        description: Also verify controlled appetite, click-to-eat, and cold Continue after eating
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  first-meal:
+    if: ${{ github.event.repository.private && github.repository == 'Love-DC/Unbroken-Frontier' }}
+    runs-on: windows-2022
+    timeout-minutes: 26
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Verify rendered opening then reload the same profile
+        env:
+          UF_VERIFY_INGESTION: ${{ inputs.verify_ingestion }}
+          UF_EXPECTED_SHA: ${{ github.sha }}
+        shell: pwsh
+        run: ./tools/Invoke-UfWindowsFirstMeal.ps1
