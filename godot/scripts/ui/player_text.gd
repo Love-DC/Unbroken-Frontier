@@ -386,6 +386,8 @@ static func reason_label(reason: String) -> String:
 		return _t("Cannot place harvested berries")
 	if text.contains("no reachable known food"):
 		return _t("no reachable known food")
+	if text == "drop failed: colonist carries nothing":
+		return _t("Nothing carried to drop.")
 	if text == "the workshop order was paused":
 		return _t("the workshop order is paused")
 	if text == "looking for food":
