@@ -1,0 +1,74 @@
+name: Godot Day Physiology and Cross-Build Research
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/godot-day-physiology.yml
+      - godot/scripts/world/simulation_clock.gd
+      - godot/scripts/world/research_tree.gd
+      - godot/scripts/world/test_health_state.gd
+      - godot/scripts/dev/test_day_physiology.gd
+      - godot/scripts/dev/test_day20_research_cold.gd
+      - godot/scripts/dev/food_loop_driver.gd
+      - godot/scripts/dev/rest_loop_driver.gd
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  clock:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      OLD_SHA: 638b4a9e65b37f8a930658ddfee343993388f2a9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          path: candidate
+          submodules: recursive
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.OLD_SHA }}
+          path: baseline
+          submodules: recursive
+      - name: Install Godot 4.7.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo install /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot
+          godot --version | grep -F '4.7.2.stable'
+      - name: Verify source and import the two Godot projects
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C candidate rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git -C baseline rev-parse HEAD)" = "$OLD_SHA"
+          file=godot/scripts/dev/test_day20_research_cold.gd
+          cp "candidate/$file" "baseline/$file"
+          cmp "candidate/$file" "baseline/$file"
+          for tree in candidate baseline; do
+            timeout 4m godot --headless --audio-driver Dummy --editor --path "$tree/godot" --import --quit
+          done
+      - name: Physiology at different frame rates and speeds; old save in a new process
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XDG_DATA_HOME="$(mktemp -d /tmp/uf-day20-physiology.XXXXXX)"
+          run_checked() {
+            local log="$1" marker="$2" tree="$3" script="$4"
+            shift 4
+            timeout 2m godot --headless --audio-driver Dummy --path "$tree/godot" \
+              --script "res://scripts/dev/$script.gd" "$@" 2>&1 | tee "$RUNNER_TEMP/$log"
+            grep -Fx "$marker" "$RUNNER_TEMP/$log"
+            if grep -E '^(SCRIPT ERROR:|ERROR:)' "$RUNNER_TEMP/$log"; then exit 1; fi
+          }
+          run_checked physiology.log 'UF_DAY_PHYSIOLOGY 30/30' candidate test_day_physiology
+          export XDG_DATA_HOME="$(mktemp -d /tmp/uf-day20-research.XXXXXX)"
+          run_checked old-write.log 'DAY20_RESEARCH_COLD PASS --prepare' baseline test_day20_research_cold -- --prepare
+          run_checked new-read.log 'DAY20_RESEARCH_COLD PASS --verify' candidate test_day20_research_cold -- --verify
