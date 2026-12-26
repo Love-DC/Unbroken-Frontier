@@ -6787,7 +6787,7 @@ func _handle_architect_key(kb: InputEventKey) -> bool:
 		architect.call("move_selection", 1)
 		return true
 	if kb.keycode == KEY_ENTER or kb.keycode == KEY_KP_ENTER:
-		architect.call("choose_selected")
+		consume_architect_confirmation()
 		return true
 	var digit: int = _architect_digit_index(kb)
 	if digit < 0:
@@ -12523,6 +12523,15 @@ func toggle_architect_mouse_batch() -> bool:
 
 
 ## Everything the HUD and a test need to describe the current session without
+## Give the open building list the same confirmation from either input path.
+func consume_architect_confirmation() -> bool:
+	if architect == null or not bool(architect.call("menu_open")) \
+			or (architect.call("selected_row") as Dictionary).is_empty():
+		return false
+	architect.call("choose_selected")
+	return true
+
+
 ## Consumes one Esc on behalf of the build session. The HUD calls this from its
 ## earlier _input pass so the template PauseMenuController (also listening for
 ## ui_cancel in _unhandled_input) never opens the pause menu while the player
