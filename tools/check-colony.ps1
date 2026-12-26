@@ -39,7 +39,9 @@ function Invoke-ColonyCheck([string]$Name, [string]$Profile, [string[]]$Flags, [
     $issues = @($log -split '\r?\n' | Where-Object { $_ -match '^(SCRIPT ERROR|ERROR|WARNING):' })
     # The HUD deliberately loads one nonexistent slot to check that the active clock survives.
     $missing = 'ERROR: [WorldSave:mvp03c_ux02b_missing_target] load failed: save file missing: user://saves/mvp03c_ux02b_missing_target/world.json'
-    $negativeCase = $Name -eq 'hud_full' -and $log.Contains('[PASS] failed_pre_adoption_load_preserves_player_clock ') -and
+    $isWindowHud = $Tag -eq 'HUD_FULL' -and $Name -in 'hud_window_900x600','hud_window_1280x720'
+    $negativeCase = ($Name -eq 'hud_full' -or $isWindowHud) -and
+        $log.Contains('[PASS] failed_pre_adoption_load_preserves_player_clock ') -and
         @($issues | Where-Object { $_ -ceq $missing }).Count -eq 1
     $fatal = @($issues | Where-Object {
         !($negativeCase -and $_ -ceq $missing) -and
@@ -47,6 +49,15 @@ function Invoke-ColonyCheck([string]$Name, [string]$Profile, [string[]]$Flags, [
         $_ -notmatch '^WARNING:'
     })
     $passed = !$timeout -and $proc.ExitCode -eq 0 -and !$fatal.Count
+    # The driver skips window assertions in headless mode. A green suite
+    # result alone does not prove the requested viewport was exercised.
+    if ($isWindowHud) {
+        $dimensions = $Name.Substring('hud_window_'.Length).Split('x')
+        $viewport = "($($dimensions[0]), $($dimensions[1]))"
+        $prefix = "[PASS] gui_viewport_matches_requested_size actual=$viewport requested=$viewport "
+        $witnesses = @($log -split '\r?\n' | Where-Object { $_.StartsWith($prefix, [StringComparison]::Ordinal) })
+        if ($witnesses.Count -ne 1) { $passed = $false }
+    }
     $total = 0
     if ($Tag) {
         $marker = if ($Tag -eq 'HUD_FULL') { 'MVP03_HUD_RESULT' } else { $Tag }
@@ -110,6 +121,15 @@ try {
         $flags = @('--headless','--quit-after','10000','res://scenes/dev/readability_test.tscn',
             '--',"--uf-head=$head")
         Invoke-ColonyCheck 'readability' 'readability' $flags 'READ_RESULT'
+        if ($Gui) {
+            foreach ($size in '900x600','1280x720') {
+                $name = "hud_window_$size"
+                $flags = @('--windowed','--resolution',$size,'--rendering-method','gl_compatibility',
+                    '--quit-after','10000','res://scenes/dev/player_hud_test.tscn',
+                    '--','--uf-hud-mode=full',"--uf-hud-window=$size","--uf-head=$head")
+                Invoke-ColonyCheck $name $name $flags 'HUD_FULL'
+            }
+        }
     }
     if ($Suite -in 'All','Food') {
         foreach ($name in 'farming','growing','cooking','dining','recovery') {
