@@ -35,6 +35,8 @@ var prove_iron_source := false
 var prove_iron_depot := false
 var prove_iron_supply := false
 var prove_iron_smelter := false
+var prove_reinforced := false
+var reinforced_workshop := ""
 
 
 func _initialize() -> void:
@@ -43,6 +45,9 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
+	prove_reinforced = args in [PackedStringArray(["--prepare-reinforced"]), PackedStringArray(["--verify-reinforced"])]
+	if prove_reinforced:
+		args = PackedStringArray(["--prepare-iron-smelter" if args[0] == "--prepare-reinforced" else "--verify"])
 	if args in [PackedStringArray(["--prepare-iron-source"]), PackedStringArray(["--prepare-iron-depot"]),
 			PackedStringArray(["--prepare-iron-supply"]), PackedStringArray(["--prepare-iron-smelter"])]:
 		prove_iron_smelter = args[0] == "--prepare-iron-smelter"
@@ -84,6 +89,10 @@ func _run() -> void:
 			_finish()
 			return
 		witness = decoded
+		if bool(witness.get("reinforced", false)) != prove_reinforced:
+			_check(false, "matching reinforced witness mode")
+			_finish()
+			return
 		if bool(witness.get("build_storehouse", false)) != build_storehouse:
 			_check(false, "matching storehouse witness mode")
 			_finish()
@@ -119,7 +128,9 @@ func _run() -> void:
 			_finish()
 			return
 	if reading:
-		if pending_order:
+		if prove_reinforced:
+			await _verify_reinforced(world, witness)
+		elif pending_order:
 			await _verify_pending(world, witness)
 		else:
 			_verify(world, witness)
@@ -265,6 +276,8 @@ func _produce(world: Node) -> void:
 		if not _check(_closed_with_one_plank(colony, workshop, storage, batch_size), "%d plank(s) and finite batch closed" % batch_size):
 			return
 	if prove_iron_source:
+		if prove_reinforced:
+			reinforced_workshop = workshop
 		await _prove_iron_source(world, colony, hud, scout, storage)
 		return
 	var storehouse := ""
@@ -601,7 +614,122 @@ func _prove_iron_smelter(world: Node, colony: Object, hud: Node, scout: Node, st
 				and int(colony.call("cargo_total", IRON)) == 0 and int(colony.call("cargo_total", INGOT)) == 0,
 				"each closed order consumes exactly two ore with no extra stored or carried output", str(output_count)):
 			return
-	_check(int(colony.call("storage_total", storage, PLANK)) == 4, "smelting leaves the original four boards in stock")
+	if not _check(int(colony.call("storage_total", storage, PLANK)) == 4, "smelting leaves the original four boards in stock"):
+		return
+	if prove_reinforced:
+		await _build_reinforced(world, colony, hud, storage, depot, smelter, mined_total - 8)
+
+
+func _build_reinforced(world: Node, colony: Object, hud: Node, storage: String,
+		depot: String, smelter: String, ore_left: int) -> void:
+	const TYPE := "reinforced_storehouse"
+	const INGOT := "metal.iron"
+	var pause: Rect2 = hud.call("time_control_button_rect", "pause")
+	if not world.call("is_simulation_paused"):
+		await _click(pause.get_center())
+	if not _check(bool(world.call("is_simulation_paused")), "pause before planning the reinforced storehouse"):
+		return
+	for id in world.call("colonist_ids"):
+		world.call("set_work_priority", id, "production", 0)
+	await _key(KEY_B)
+	var row := await ArchitectInput.find_row(world, TYPE, _key)
+	if not _check(row >= 0, "Architect offers reinforced storehouse"):
+		return
+	await ArchitectInput.choose(world, row, _key)
+	var center: Vector2i = colony.call("building_origin", smelter)
+	var fog: Object = world.get("fog")
+	var candidates: Array[Vector2i] = []
+	for key in fog.state.visible_keys():
+		var tile := Memory.tile_from_key(key)
+		if (tile - center).length_squared() <= 100:
+			candidates.append(tile)
+	candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		var da := (a - center).length_squared()
+		var db := (b - center).length_squared()
+		return da < db if da != db else (a.y < b.y or (a.y == b.y and a.x < b.x)))
+	var origin := Vector2i(32767, 32767)
+	for tile in candidates:
+		if BuildingTypes.footprint_cells(TYPE, tile).all(
+				func(cell: Vector2i) -> bool: return fog.state.is_visible(cell)) \
+				and fog.state.is_visible(tile + Vector2i.DOWN) \
+				and bool(world.call("is_tile_walkable", tile + Vector2i.DOWN)) \
+				and bool(world.call("blueprint_preview_at", tile).get("valid", false)):
+			origin = tile
+			break
+	if not _check(origin != Vector2i(32767, 32767), "visible legal reinforced footprint"):
+		return
+	await _center(world, origin)
+	await _click(_point(origin))
+	var site := str(world.call("architect_status").get("last_placed_id", ""))
+	if not _check(not site.is_empty() and world.call("building_record", site).get("type") == TYPE
+			and world.call("building_state_of", site) == "blueprint"
+			and colony.call("missing_materials", site) == {PLANK: 4, INGOT: 2}
+			and int(colony.call("storage_total", storage, PLANK)) == 4
+			and int(colony.call("storage_total", depot, INGOT)) == 2,
+			"real blueprint owes four original boards and two original ingots without debiting placement"):
+		return
+	await _key(KEY_B)
+	await _click(pause.get_center())
+	if not _check(await _wait(func() -> bool: return bool(world.call("is_building_complete", site)), 120),
+			"same reinforced storehouse really completes"):
+		return
+	if not world.call("is_simulation_paused"):
+		await _click(pause.get_center())
+	var witness := {"pid": OS.get_process_id(), "slot": "colony_1", "reinforced": true,
+			"site": site, "depot": depot, "smelter": smelter, "storage": storage,
+			"workshop": reinforced_workshop, "ore_left": ore_left}
+	if not _check(_reinforced_ledger(world, witness), "paid 4 boards and 2 ingots, capacity 360, conserved ore and closed orders"):
+		return
+	var save_path := WorldSave.new("colony_1").save_path()
+	var prior := FileAccess.get_sha256(save_path) if FileAccess.file_exists(save_path) else ""
+	await _key(KEY_F5)
+	if not _check(await _wait(func() -> bool:
+		return FileAccess.file_exists(save_path) \
+			and not FileAccess.get_sha256(save_path).is_empty() \
+			and FileAccess.get_sha256(save_path) != prior, 20), "F5 writes the reinforced checkpoint"):
+		return
+	witness["save_sha"] = FileAccess.get_sha256(save_path)
+	var file := FileAccess.open(WITNESS, FileAccess.WRITE)
+	if _check(file != null, "write separate-process reinforced witness"):
+		file.store_string(JSON.stringify(witness))
+		file.close()
+
+
+func _reinforced_ledger(world: Node, witness: Dictionary) -> bool:
+	var colony: Object = world.call("colony_object")
+	var site := str(witness.get("site", ""))
+	var ore_left := int(witness.get("ore_left", -1))
+	if site.is_empty() or ore_left < 0 or world.call("building_record", site).get("type") != "reinforced_storehouse" \
+			or not world.call("is_building_complete", site) or int(colony.call("storage_capacity", site)) != 360 \
+			or colony.call("delivered_of", site) != {PLANK: 4, "metal.iron": 2}:
+		return false
+	var expected := {"depot": "mineral_depot", "smelter": "iron_smelter", "storage": STORE, "workshop": WORKSHOP}
+	for role in expected:
+		var id := str(witness.get(role, ""))
+		if id.is_empty() or world.call("building_record", id).get("type") != expected[role] \
+				or not world.call("is_building_complete", id):
+			return false
+		if role in ["smelter", "workshop"] and (bool(colony.call("production_enabled", id))
+				or int(colony.call("production_remaining", id)) != 0):
+			return false
+	return int(colony.call("storage_total", str(witness.depot), "ore.iron")) == ore_left \
+		and int(colony.call("storage_total_all", "ore.iron")) == ore_left \
+		and int(colony.call("cargo_total", "ore.iron")) == 0 \
+		and int(colony.call("storage_total_all", PLANK)) == 0 and int(colony.call("cargo_total", PLANK)) == 0 \
+		and int(colony.call("storage_total_all", "metal.iron")) == 0 and int(colony.call("cargo_total", "metal.iron")) == 0
+
+
+func _verify_reinforced(world: Node, witness: Dictionary) -> void:
+	if not _check(_reinforced_ledger(world, witness), "Continue restores same completed site, bill, ore balance and closed orders"):
+		return
+	var save_path := WorldSave.new("colony_1").save_path()
+	_check(FileAccess.get_sha256(save_path) == str(witness.get("save_sha", "")), "Continue preserves original save bytes")
+	world.call("set_simulation_paused", false)
+	var until := float(world.call("simulation_time")) + 12.0
+	if not _check(await _wait(func() -> bool: return float(world.call("simulation_time")) >= until, 40),
+			"resumed simulation advances past one iron order duration"):
+		return
+	_check(_reinforced_ledger(world, witness), "subsequent simulation does not repeat settlement or material delivery")
 
 
 func _order_single_iron(world: Node, colony: Object, hud: Node, smelter: String, origin: Vector2i) -> bool:
@@ -835,6 +963,8 @@ func _check(ok: bool, label: String, detail: String = "") -> bool:
 
 func _finish() -> void:
 	var phase := "iron-smelter" if prove_iron_smelter else ("iron-supply" if prove_iron_supply else ("iron-depot" if prove_iron_depot else ("iron-source" if prove_iron_source else ("verify" if reading else "prepare"))))
+	if prove_reinforced:
+		phase = "reinforced-verify" if reading else "reinforced-prepare"
 	print("UF_FRESH_PLANK phase=", phase, " passed=", checks - failures,
 		" total=", checks, " failed=", failures)
 	quit(0 if failures == 0 and checks > 0 else 1)
