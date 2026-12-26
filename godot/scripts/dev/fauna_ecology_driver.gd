@@ -114,6 +114,9 @@ func _dispatch() -> void:
 		"door":
 			_active_report_path = DOOR_REPORT_PATH
 			await _run_door()
+		"birth_barriers":
+			_active_report_path = "user://fauna_birth_barrier_report.json"
+			_run_birth_barriers()
 		"graze_barriers":
 			_active_report_path = GRAZE_BARRIER_REPORT_PATH
 			await _run_graze_barriers()
@@ -137,6 +140,95 @@ func _dispatch() -> void:
 # --------------------------------------------------------------------------
 # Focused chronological grazing review suite
 # --------------------------------------------------------------------------
+
+func _run_birth_barriers() -> void:
+	_freeze_automatic_world_ticks()
+	_check("birth_does_not_cross_closed_gate", _birth_barrier_case(
+		Vector2i(2, 0), [], false))
+	_check("birth_uses_far_site_with_open_gate", _birth_barrier_case(
+		Vector2i(2, 0), [Vector2i.RIGHT], true))
+	_check("birth_does_not_cut_a_diagonal_corner", _birth_barrier_case(
+		Vector2i(1, 1), [Vector2i.RIGHT], false))
+	_check("birth_uses_diagonal_site_with_both_sides_open", _birth_barrier_case(
+		Vector2i(1, 1), [Vector2i.RIGHT, Vector2i.DOWN], true))
+	_finish(_active_report_path, "FAUNA_BIRTH_BARRIERS")
+
+
+func _birth_barrier_case(offset: Vector2i, gaps: Array, expect_birth: bool) -> bool:
+	var data: Object = GeneratorScript.generate(Vector2i.ZERO, CoordsScript.SEED)
+	data.call("fauna_clear")
+	data.set("fauna_next_update", 0.0)
+	var mother := Vector2i(12, 12)
+	var father := mother + Vector2i.LEFT * 2
+	var site: Vector2i = mother + offset
+	var open: Dictionary = {site: true}
+	for gap: Vector2i in gaps:
+		open[mother + gap] = true
+	for tile: Vector2i in [mother, father, site]:
+		data.tiles[FaunaEcologyScript.cell_index(tile)] = FaunaTypesScript.TERRAIN_GRASS
+	# An adjacent gap can be walked through but is not a birth habitat.
+	for gap: Vector2i in gaps:
+		data.tiles[FaunaEcologyScript.cell_index(mother + gap)] = FaunaTypesScript.TERRAIN_STONE
+	# Only the two parents' own plants have food. Field values are real; merely
+	# hold regenerated supply constant so unrelated starvation cannot abort this cycle.
+	var ctx: Dictionary = {
+		"terrain_at": _ctx_terrain,
+		"blocked": _birth_fixture_blocked.bind(open),
+		"plant_at": _birth_fixture_plant.bind(mother, father),
+		"graze_at": _birth_fixture_graze.bind(mother, father),
+	}
+	# The father's ID sorts before the mother's. His local prospects may never
+	# be used as a fallback for a closed site.
+	_add_standalone_animal(data, father, 1, FaunaTypesScript.SEX_MALE, 1000.0, 0.0)
+	_add_standalone_animal(data, mother, 2, FaunaTypesScript.SEX_FEMALE, 1000.0, 0.0)
+	var slice_seconds: float = FaunaEcologyScript.SLICE_SECONDS
+	var seed: int = CoordsScript.SEED
+	var now: float = slice_seconds
+	var started: Dictionary = FaunaEcologyScript.advance(data, now, seed, ctx, 1)
+	var active: Dictionary = FaunaEcologyScript.animal_at(data, mother)
+	var sire: Dictionary = FaunaEcologyScript.animal_at(data, father)
+	var mother_id: String = str(active.get("id", ""))
+	var father_id: String = str(sire.get("id", ""))
+	if int(started.get("paired", 0)) != 1 or not (father_id < mother_id) \
+			or int(active.get("phase", 0)) != FaunaTypesScript.PHASE_BREEDING \
+			or str(active.get("partner", "")) != father_id or str(sire.get("partner", "")) != mother_id:
+		return false
+	while now < slice_seconds + FaunaTypesScript.gestation(FaunaTypesScript.HERBIVORE):
+		now += slice_seconds
+		var stats: Dictionary = FaunaEcologyScript.advance(data, now, seed, ctx, 1)
+		if int(stats.get("born", 0)) != 0 or int(stats.get("aborted", 0)) != 0:
+			if now < slice_seconds + FaunaTypesScript.gestation(FaunaTypesScript.HERBIVORE):
+				return false
+			var resident: Dictionary = FaunaEcologyScript.animal_at(data, site)
+			for position: Vector2i in [father, mother]:
+				var parent: Dictionary = FaunaEcologyScript.animal_at(data, position)
+				var expected_id: String = father_id if position == father else mother_id
+				if str(parent.get("id", "")) != expected_id or not str(parent.get("partner", "")).is_empty() \
+						or int(parent.get("phase", -1)) != FaunaTypesScript.PHASE_IDLE \
+						or float(parent.get("cooldown_until", 0.0)) <= now:
+					return false
+			if expect_birth:
+				return int(stats.get("born", 0)) == 1 and FaunaEcologyScript.count(data) == 3 \
+					and not resident.is_empty() and float(resident.get("age", -1.0)) == 0.0
+			return int(stats.get("born", 0)) == 0 and FaunaEcologyScript.count(data) == 2 \
+				and str(stats.get("abort_reason", "")) == "site" and resident.is_empty()
+	return false
+
+
+func _birth_fixture_blocked(tile: Vector2i, open: Dictionary) -> bool:
+	return not open.has(tile)
+
+
+func _birth_fixture_plant(tile: Vector2i, mother: Vector2i, father: Vector2i) -> Dictionary:
+	return _ctx_full_food(tile) if tile == mother or tile == father else {
+		"species": PlantTypesScript.NONE, "biomass": 0.0, "corrupted": false,
+	}
+
+
+func _birth_fixture_graze(tile: Vector2i, _amount: float, _time: float,
+		mother: Vector2i, father: Vector2i) -> bool:
+	return tile == mother or tile == father
+
 
 func _run_graze_barriers() -> void:
 	await _wait_frames(3)
@@ -659,8 +751,10 @@ func _test_fauna_historic_corruption_view() -> void:
 				baseline_corrupted_tiles.append(candidate_tile)
 			else:
 				candidate_tiles.append(candidate_tile)
-	var mother: Dictionary = {"id": "historic-corruption-mother", "pos": [tile.x, tile.y]}
+	var mother: Dictionary = {"id": "historic-corruption-mother",
+		"pos": [tile.x, tile.y], "species": FaunaTypesScript.HERBIVORE}
 	var birth_ctx: Dictionary = {
+		"terrain_at": Callable(streamer, "_fauna_terrain_at"),
 		"plant_at_at_time": Callable(self, "_ctx_birth_corruption").bind(
 			candidate_tiles, baseline_corrupted_tiles, 40.0),
 	}
