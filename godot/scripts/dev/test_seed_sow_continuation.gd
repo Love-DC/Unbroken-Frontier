@@ -3,7 +3,7 @@ extends "res://scripts/dev/test_fresh_first_meal.gd"
 ## Headless Linux integration fixture, one fresh profile per mode:
 ## XDG_DATA_HOME=$(mktemp -d /tmp/uf-seed-sow.XXXXXXXX) godot --headless --path godot \
 ##   --script res://scripts/dev/test_seed_sow_continuation.gd -- storage
-## Modes: storage, ground, pause, manual, unmark, save-reload, sleep, reject-sow.
+## Modes: storage, ground, pause, manual, unmark, save-reload, sleep, reject-sow, blocked-route.
 ## For a cold reload, run prepare-cold then verify-cold as separate Godot
 ## processes in the same fresh profile. Each exact SHA gets its own profile.
 ## Only initial stock (and energy in sleep mode) is a fixture, not routes, work tickets, cargo at handoff,
@@ -21,7 +21,7 @@ func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var reading: bool = args == PackedStringArray(["verify-cold"])
 	if args.size() != 1 or args[0] not in [
-			"storage", "ground", "pause", "manual", "unmark", "save-reload", "sleep", "prepare-cold", "verify-cold", "reject-sow"] \
+			"storage", "ground", "pause", "manual", "unmark", "save-reload", "sleep", "prepare-cold", "verify-cold", "reject-sow", "blocked-route"] \
 			or OS.get_name() != "Linux" or DisplayServer.get_name() not in ["headless", "X11"] \
 			or Guard.exact_home("uf-seed-sow.") == "" or reading != FileAccess.file_exists(COLD_WITNESS) \
 			or (not reading and DirAccess.dir_exists_absolute("user://saves")):
@@ -142,8 +142,13 @@ func _exercise(world: Node) -> void:
 	var deadline := Time.get_ticks_msec() + 80000
 	while Time.get_ticks_msec() < deadline:
 		var phase := str(worker.get("work_kind"))
-		if phase == "sow_fetch" and scheduler.call("owner_of", key) == worker_id:
+		if not saw_fetch and phase == "sow_fetch" and scheduler.call("owner_of", key) == worker_id:
 			saw_fetch = true
+			if mode == "blocked-route":
+				if not _check(_cargo(colony, worker_id) == 0, "owned first leg has not taken the seed"):
+					return
+				if not _block_plot_approach(world, plot, worker.call("world_tile")):
+					return
 		if _cargo(colony, worker_id) == 1:
 			break
 		await process_frame
@@ -151,6 +156,16 @@ func _exercise(world: Node) -> void:
 			and _source_count(world, colony, bin, source) == 0, "automatic first leg physically transfers one berry"):
 		return
 	var assignment: Dictionary = world.get("_auto_assignments").get(worker_id, {})
+	if mode == "blocked-route":
+		world.call("set_simulation_paused", true)
+		var failed_route: Dictionary = world.call("_plan_adjacent", worker.call("world_tile"), plot, 8, 4096, {}, {}, true)
+		_check(bool(failed_route.get("confirmed_refused", false)) and scheduler.call("owner_of", key) == ""
+				and not str(assignment.get("key", "")).begins_with("sow:") and _sow_count(world, plot) == 0
+				and int(colony.call("cargo_total", BERRY)) == 1
+				and bool(world.call("work_note_contains", worker_id, "Seed order unavailable")),
+				"confirmed second-leg path refusal preserves picked seed and releases the first claim",
+				str(failed_route))
+		return
 	if not _check(str(worker.get("work_kind")) == "sow" and str(worker.get("work_source")) == "auto"
 			and worker.get("work_tile") == plot and str(worker.get("work_building_id")).is_empty()
 			and scheduler.call("owner_of", key) == worker_id and str(assignment.get("key", "")) == key
@@ -345,6 +360,8 @@ func _pick_plot(world: Node, here: Vector2i, source: Vector2i) -> Vector2i:
 		visible_count += 1
 		if (pos - source).length_squared() < 9 or not bool(world.call("_plantable_farm_tile", pos)):
 			continue
+		if mode == "blocked-route" and not _can_block_plot_approach(world, here, pos):
+			continue
 		allowed_count += 1
 		legal.append(pos)
 	legal.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
@@ -358,6 +375,47 @@ func _pick_plot(world: Node, here: Vector2i, source: Vector2i) -> Vector2i:
 	print("[SEED_SOW_PLOT_DIAG] visible_near=", visible_count, " plantable_apart=", allowed_count,
 		" actor=", here, " source=", source)
 	return NO_TILE
+
+func _can_block_plot_approach(world: Node, here: Vector2i, plot: Vector2i) -> bool:
+	if maxi(absi(here.x - plot.x), absi(here.y - plot.y)) < 3:
+		return false
+	var colony: Object = world.call("colony_object")
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			if dx == 0 and dy == 0:
+				continue
+			var tile := plot + Vector2i(dx, dy)
+			if bool(world.call("is_tile_walkable", tile)) and not bool(
+					colony.call("can_place", BuildingTypes.TYPE_WOOD_WALL, tile).get("ok", false)):
+				return false
+	return true
+
+
+func _block_plot_approach(world: Node, plot: Vector2i, from_tile: Vector2i) -> bool:
+	world.call("set_simulation_paused", true)
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			if dx == 0 and dy == 0:
+				continue
+			var tile := plot + Vector2i(dx, dy)
+			if bool(world.call("is_tile_walkable", tile)):
+				var wall: Dictionary = world.call("place_building", BuildingTypes.TYPE_WOOD_WALL, tile)
+				if not bool(wall.get("ok", false)):
+					return _check(false, "controlled closure of the approach ring", "%s: %s" % [tile, wall])
+			if bool(world.call("is_tile_walkable", tile)):
+				return _check(false, "approach cell remains blocked in actual navigation", str(tile))
+	var refusal: Dictionary = world.call("_plan_adjacent", from_tile, plot, 8, 4096, {}, {}, true)
+	var streamer: Object = world.get("_streamer")
+	var plot_state: int = int(world.call("tile_state", plot))
+	var still_eligible: bool = plot_state == Memory.EXPLORED \
+		or (plot_state == Memory.VISIBLE and bool(world.call("_plantable_farm_tile", plot)))
+	if not _check(bool(refusal.get("confirmed_refused", false)) and still_eligible
+			and bool(streamer.call("can_sow_berry", plot)),
+			"soil remains valid but all eight real approach cells refuse entry", str(refusal)):
+		return false
+	world.call("set_simulation_paused", false)
+	return true
+
 
 func _cargo(colony: Object, id: String) -> int:
 	var held: Dictionary = colony.call("cargo_of", id)
