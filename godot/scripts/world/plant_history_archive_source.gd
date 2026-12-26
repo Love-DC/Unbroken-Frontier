@@ -9,6 +9,9 @@ const TIME_EPSILON: float = 0.0001
 var _slot_dir: String = ""
 var _manifest: Dictionary = {"version": 3, "chunks": {}}
 var _page_starts_by_chunk: Dictionary = {}
+# Rebuilt atomically with the page index. Keep simulation times in doubles.
+var _latest_applied: Dictionary = {}
+var _latest_pending: Dictionary = {}
 var _page_cache: Dictionary = {}
 var _cache_order: Array[String] = []
 var _generation: int = 0
@@ -31,6 +34,8 @@ func replace_manifest(manifest: Dictionary) -> bool:
 	if not (version_v is int or version_v is float) or int(version_v) != 3 \
 			or not (chunks_v is Dictionary):
 		return false
+	var applied := {}
+	var pending := {}
 	var starts_by_chunk: Dictionary = {}
 	for key_v in (chunks_v as Dictionary).keys():
 		if not (key_v is String) or str(key_v) == "":
@@ -44,6 +49,8 @@ func replace_manifest(manifest: Dictionary) -> bool:
 			return false
 		var starts: Array = []
 		var offset: int = 0
+		var latest_applied := -1.0
+		var latest_pending := -1.0
 		for page_v in pages_v as Array:
 			if not (page_v is Dictionary):
 				return false
@@ -54,11 +61,17 @@ func replace_manifest(manifest: Dictionary) -> bool:
 			var page_count: int = int(page_count_v)
 			if page_count <= 0 or page_count > 8192:
 				return false
+			latest_applied = maxf(latest_applied, float(descriptor.get("max_applied_time", -1.0)))
+			latest_pending = maxf(latest_pending, float(descriptor.get("max_unapplied_time", -1.0)))
 			starts.append(offset)
 			offset += page_count
 		if offset != int(count_v):
 			return false
 		starts_by_chunk[str(key_v)] = starts
+		applied[key_v] = latest_applied
+		pending[key_v] = latest_pending
+	_latest_applied = applied
+	_latest_pending = pending
 	_manifest = manifest.duplicate(true)
 	_page_starts_by_chunk = starts_by_chunk
 	_page_cache.clear()
@@ -142,22 +155,14 @@ func upper_bound(chunk_key: String, time: float, sequence: int) -> int:
 
 
 func has_unapplied_events(chunk_key: String, checkpoint_time: float) -> bool:
-	var descriptor: Dictionary = _chunk_descriptor(chunk_key)
-	for page_v in descriptor.get("pages", []) as Array:
-		var page: Dictionary = page_v as Dictionary
-		var maximum: float = float(page.get("max_unapplied_time", -1.0))
-		if maximum >= 0.0 and maximum > checkpoint_time + TIME_EPSILON:
-			return true
-	return false
+	var maximum := float(_latest_pending.get(chunk_key, -1.0))
+	return maximum >= 0.0 and maximum > checkpoint_time + TIME_EPSILON
 
 
 func has_applied_event_after(chunk_key: String, time: float,
 		checkpoint_time: float) -> bool:
-	var descriptor: Dictionary = _chunk_descriptor(chunk_key)
-	for page_v in descriptor.get("pages", []) as Array:
-		var page: Dictionary = page_v as Dictionary
-		if float(page.get("max_applied_time", -1.0)) > time + TIME_EPSILON:
-			return true
+	if float(_latest_applied.get(chunk_key, -1.0)) > time + TIME_EPSILON:
+		return true
 	# Checkpoint overlays can make old pages applied without mutating the
 	# immutable page file. Inspect only the first event after this time instead
 	# of keeping an unbounded per-event index in memory.
@@ -242,7 +247,7 @@ func _load_page(file_name: String, expected_count: int) -> Array:
 		var sequence: int = int(sequence_v)
 		if not is_finite(time) or time < 0.0 or sequence <= 0:
 			return []
-		if not previous.is_empty() and not _event_before(previous, event):
+		if not previous.is_empty() and not event_before(previous, event):
 			return []
 		previous = event
 	_page_cache[file_name] = events
@@ -258,16 +263,14 @@ func _touch_page(file_name: String) -> void:
 	_cache_order.append(file_name)
 
 
-func _event_before(a: Dictionary, b: Dictionary) -> bool:
-	var at: float = float(a.get("time", 0.0))
-	var bt: float = float(b.get("time", 0.0))
-	if not is_equal_approx(at, bt):
-		return at < bt
-	return int(a.get("sequence", 0)) < int(b.get("sequence", 0))
+# A relative tolerance grows with world age and can reverse distinct slices.
+# Keep time tolerances at simulation boundaries, never in the sort order.
+static func event_before(a: Dictionary, b: Dictionary) -> bool:
+	return _key_before(float(a["time"]), int(a["sequence"]), b)
 
 
-func _key_before(time: float, sequence: int, event: Dictionary) -> bool:
+static func _key_before(time: float, sequence: int, event: Dictionary) -> bool:
 	var event_time: float = float(event.get("time", 0.0))
-	if not is_equal_approx(time, event_time):
+	if time != event_time:
 		return time < event_time
 	return sequence < int(event.get("sequence", 0))

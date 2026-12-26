@@ -25,6 +25,7 @@ extends RefCounted
 ## only answers "what did this neighbour look like at time T?" for the
 ## historical provider.
 
+const PlantHistoryArchiveSourceScript := preload("res://scripts/world/plant_history_archive_source.gd")
 const CoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const BoundsScript := preload("res://scripts/world/world_chunk_bounds.gd")
 const ChunkDataScript = preload("res://scripts/world/chunk_data.gd")
@@ -149,7 +150,7 @@ func add_chunk(data: Object, start_time: float = 0.0,
 					if include_applied_events or not is_applied:
 						events.append(event)
 				maximum_sequence = maxi(maximum_sequence, int(event.get("sequence", 0)))
-		events.sort_custom(_event_before)
+		events.sort_custom(PlantHistoryArchiveSourceScript.event_before)
 		_event_source_by_chunk.erase(key)
 	_events_by_chunk[key] = events
 	_event_sequence_max_by_chunk[key] = maximum_sequence
@@ -310,7 +311,10 @@ func _advance_one_slice() -> void:
 		PlantEcologyScript.catch_up(data, slice_time)
 		PlantEcologyScript.run_spread_slice(data, slice_index, slice_time, _seed, provider)
 		data.plant_next_slice = slice_time
-		_apply_events_up_to(key, data, slice_time, true)
+	# Fauna act after plants across the whole neighbourhood. A boundary bite
+	# in an earlier key must not remove a seed source for a later key.
+	for key in keys:
+		_apply_events_up_to(key, _chunks[key], slice_time, true)
 	_clock = slice_time
 	_advancing = false
 
@@ -367,7 +371,7 @@ func record_event(coord: Vector2i, event: Dictionary) -> bool:
 		insert_at = shared_event_index
 		if insert_at < cursor:
 			return false
-	elif not events.is_empty() and _event_before(event, events[events.size() - 1] as Dictionary):
+	elif not events.is_empty() and PlantHistoryArchiveSourceScript.event_before(event, events[events.size() - 1] as Dictionary):
 		insert_at = _event_insert_index(events, event, cursor)
 		# Entries before cursor have already been replayed. Never splice a new
 		# event into that prefix; the caller will rebuild the view instead.
@@ -392,7 +396,7 @@ func record_event(coord: Vector2i, event: Dictionary) -> bool:
 			var next_archived: Dictionary = archive_source.call(
 				"event_at", archive_key, archive_cursor,
 				float(data.get("plant_history_checkpoint_time"))) as Dictionary
-			archived_event_precedes = not next_archived.is_empty() and _event_before(next_archived, event)
+			archived_event_precedes = not next_archived.is_empty() and PlantHistoryArchiveSourceScript.event_before(next_archived, event)
 	if (time <= _clock + 0.0001 or time < next_boundary - 0.0001) \
 			and insert_at == cursor and not archived_event_precedes:
 		# Remember an event already projected into this view before a save swaps
@@ -410,19 +414,11 @@ func _event_insert_index(events: Array, event: Dictionary, start_index: int) -> 
 	var high: int = events.size()
 	while low < high:
 		var middle: int = (low + high) / 2
-		if _event_before(events[middle] as Dictionary, event):
+		if PlantHistoryArchiveSourceScript.event_before(events[middle] as Dictionary, event):
 			low = middle + 1
 		else:
 			high = middle
 	return low
-
-
-func _event_before(a: Dictionary, b: Dictionary) -> bool:
-	var at: float = float(a.get("time", 0.0))
-	var bt: float = float(b.get("time", 0.0))
-	if not is_equal_approx(at, bt):
-		return at < bt
-	return int(a.get("sequence", 0)) < int(b.get("sequence", 0))
 
 
 func _apply_one_event(data: Object, event: Dictionary) -> bool:
@@ -491,7 +487,7 @@ func _apply_events_up_to(key: String, data: Object, time: float, include_equal: 
 			archived_event = archive_source.call("event_at", archive_key, archive_cursor,
 				float(data.get("plant_history_checkpoint_time"))) as Dictionary
 		var use_archive: bool = not archived_event.is_empty() and (
-			pending_event.is_empty() or _event_before(archived_event, pending_event))
+			pending_event.is_empty() or PlantHistoryArchiveSourceScript.event_before(archived_event, pending_event))
 		var event: Dictionary = archived_event if use_archive else pending_event
 		if event.is_empty():
 			break

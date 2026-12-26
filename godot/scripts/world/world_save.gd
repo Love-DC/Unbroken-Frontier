@@ -732,7 +732,7 @@ func _split_plant_history_records(records: Array) -> Dictionary:
 		for event_v in pending:
 			if not (event_v is Dictionary):
 				return {"ok": false, "error": "pending plant history contains an invalid event: " + key}
-		pending.sort_custom(_history_event_before)
+		pending.sort_custom(PlantHistoryArchiveSourceScript.event_before)
 		var archived_count: int = int(_plant_history_archive_source.call("event_count", key))
 		var total_count: int = archived_count + pending.size()
 		var next_sequence: int = int(ecology.get("plant_history_next_sequence", -1))
@@ -751,13 +751,6 @@ func _split_plant_history_records(records: Array) -> Dictionary:
 		records[record_index] = record
 	return {"ok": true, "records": archive}
 
-
-func _history_event_before(a: Dictionary, b: Dictionary) -> bool:
-	var at: float = float(a.get("time", 0.0))
-	var bt: float = float(b.get("time", 0.0))
-	if not is_equal_approx(at, bt):
-		return at < bt
-	return int(a.get("sequence", 0)) < int(b.get("sequence", 0))
 
 func _valid_history_archive_filename(file_name: String) -> bool:
 	return file_name.begins_with(PLANT_HISTORY_ARCHIVE_PREFIX) \
@@ -910,7 +903,7 @@ func _write_plant_history_archive(archive: Dictionary) -> Dictionary:
 			if pending_index < pending.size():
 				pending_event = pending[pending_index] as Dictionary
 			var take_old: bool = not old_event.is_empty() and (
-				pending_event.is_empty() or _history_event_before(old_event, pending_event))
+				pending_event.is_empty() or PlantHistoryArchiveSourceScript.event_before(old_event, pending_event))
 			if take_old:
 				page.append(old_event.duplicate(true))
 				old_index += 1
@@ -1062,13 +1055,13 @@ func _read_plant_history_archive_manifest_v3(
 					return {"ok": false, "error": "plant removal history event has no positive amount"}
 				if int(kind_v) > 2 and not is_equal_approx(amount, 0.0):
 					return {"ok": false, "error": "non-removal history event has an amount"}
-				if not previous_event.is_empty() and not _history_event_before(previous_event, event):
+				if not previous_event.is_empty() and not PlantHistoryArchiveSourceScript.event_before(previous_event, event):
 					return {"ok": false, "error": "history page events are not strictly chronological"}
 				previous_event = event
 			var page_summary: Dictionary = _history_page_descriptor(file_name, page_events)
 			var first_event: Dictionary = page_events[0] as Dictionary
 			var last_event: Dictionary = page_events[page_events.size() - 1] as Dictionary
-			if not previous_last.is_empty() and not _history_event_before(previous_last, first_event):
+			if not previous_last.is_empty() and not PlantHistoryArchiveSourceScript.event_before(previous_last, first_event):
 				return {"ok": false, "error": "history pages are not globally chronological"}
 			for field in ["first_time", "last_time", "max_applied_time", "max_unapplied_time"]:
 				if not _history_archive_number_matches(

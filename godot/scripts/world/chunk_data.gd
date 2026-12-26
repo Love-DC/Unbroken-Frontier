@@ -1,6 +1,7 @@
 class_name ChunkData
 extends RefCounted
 
+const PlantHistoryArchiveSourceScript := preload("res://scripts/world/plant_history_archive_source.gd")
 const ChunkCoordsScript = preload("res://scripts/world/chunk_coords.gd")
 const SurfaceOreScript = preload("res://scripts/world/surface_ore.gd")
 const PlantTypesScript = preload("res://scripts/world/plant_types.gd")
@@ -58,7 +59,16 @@ var plant_updated: PackedFloat32Array = PackedFloat32Array()
 ## Ordered external plant mutations. The biomass arrays remain the live projection;
 ## this journal lets historical ecology replay player/animal changes at their
 ## original simulation times instead of reading a future live cell.
-var plant_history_events: Array[Dictionary] = []
+var plant_history_events: Array[Dictionary] = []:
+	set(value):
+		plant_history_events = value
+		_history_bounds_count = -1
+		_plant_history_events_by_time_dirty = true
+# Derived only. The journal owns the records. A shared origin observes
+# mutations from another owner, so it cannot reuse these local bounds.
+var _history_bounds_count: int = 0
+var _latest_applied_time: float = -1.0
+var _first_pending_index: int = -1
 var plant_history_next_sequence: int = 0
 ## Views share this time-sorted index instead of retaining per-view deep copies.
 ## Its entries reference the authoritative event dictionaries above.
@@ -952,6 +962,7 @@ func reset_ecology() -> void:
 	else:
 		plant_history_events.clear()
 		_plant_history_events_by_time.clear()
+	_reset_history_bounds()
 	_plant_history_events_are_shared = false
 	_plant_history_archive_source = null
 	_plant_history_archive_key = ""
@@ -1020,7 +1031,7 @@ func plant_history_events_in_time_order() -> Array[Dictionary]:
 	_plant_history_events_by_time.clear()
 	for event in plant_history_events:
 		_plant_history_events_by_time.append(event)
-	_plant_history_events_by_time.sort_custom(_plant_history_event_before)
+	_plant_history_events_by_time.sort_custom(PlantHistoryArchiveSourceScript.event_before)
 	_plant_history_events_by_time_dirty = false
 	_plant_history_events_by_time_count = plant_history_events.size()
 	_plant_history_events_by_time_sequence = plant_history_next_sequence
@@ -1068,18 +1079,38 @@ func commit_plant_history_archive(source: Object, chunk_key: String) -> void:
 	else:
 		plant_history_events.clear()
 		_plant_history_events_by_time.clear()
+	_reset_history_bounds()
 	_plant_history_events_are_shared = false
 	_plant_history_events_by_time_dirty = false
 	_plant_history_events_by_time_count = 0
 	_plant_history_events_by_time_sequence = plant_history_next_sequence
 
 
-func _plant_history_event_before(a: Dictionary, b: Dictionary) -> bool:
-	var at: float = float(a.get("time", 0.0))
-	var bt: float = float(b.get("time", 0.0))
-	if not is_equal_approx(at, bt):
-		return at < bt
-	return int(a.get("sequence", 0)) < int(b.get("sequence", 0))
+func _reset_history_bounds() -> void:
+	_history_bounds_count = 0
+	_latest_applied_time = -1.0
+	_first_pending_index = -1
+
+
+func _note_history_event(index: int, event: Dictionary) -> void:
+	_history_bounds_count = index + 1
+	if bool(event.get("projection_applied", true)):
+		_latest_applied_time = maxf(_latest_applied_time, float(event["time"]))
+	elif _first_pending_index < 0:
+		_first_pending_index = index
+
+
+func _ensure_history_bounds() -> void:
+	# Fixtures can clear the array in place. Shared origins can also observe
+	# a checkpoint without a length change, so never cache their answers.
+	if _plant_history_events_are_shared or _history_bounds_count != plant_history_events.size():
+		_rebuild_history_bounds()
+
+
+func _rebuild_history_bounds() -> void:
+	_reset_history_bounds()
+	for i in plant_history_events.size():
+		_note_history_event(i, plant_history_events[i])
 
 
 func has_unapplied_plant_history_events() -> bool:
@@ -1088,10 +1119,8 @@ func has_unapplied_plant_history_events() -> bool:
 			if bool(_plant_history_archive_source.call("has_unapplied_events",
 					_plant_history_archive_key, plant_history_checkpoint_time)):
 				return true
-	for event in plant_history_events:
-		if not bool(event.get("projection_applied", true)):
-			return true
-	return false
+	_ensure_history_bounds()
+	return _first_pending_index >= 0
 
 
 ## True when the live plant arrays already include an event later than a
@@ -1104,18 +1133,24 @@ func has_applied_plant_history_event_after(at_time: float) -> bool:
 			if bool(_plant_history_archive_source.call("has_applied_event_after",
 					_plant_history_archive_key, at_time, plant_history_checkpoint_time)):
 				return true
-	for event in plant_history_events:
-		if bool(event.get("projection_applied", true)) and float(event.get("time", 0.0)) > at_time + 0.0001:
-			return true
-	return false
+	_ensure_history_bounds()
+	return _latest_applied_time > at_time + 0.0001
 
 
 func mark_plant_history_projection_applied(up_to_time: float = INF) -> void:
 	if not is_finite(up_to_time) and up_to_time != INF:
 		return
-	for event in plant_history_events:
-		if float(event.get("time", INF)) <= up_to_time + 0.0001:
-			event["projection_applied"] = true
+	# Entries arrive in sequence order, so a late bite can follow a future
+	# one. Recheck the suffix only, without assuming timestamps are sorted.
+	_ensure_history_bounds()
+	if _first_pending_index >= 0:
+		var start := _first_pending_index
+		_first_pending_index = -1
+		for i in range(start, plant_history_events.size()):
+			var event := plant_history_events[i]
+			if float(event["time"]) <= up_to_time + 0.0001:
+				event["projection_applied"] = true
+			_note_history_event(i, event)
 	# The default INF argument means "mark all pending events", not a world
 	# checkpoint at infinity. Only finite simulation time advances this marker.
 	if is_finite(up_to_time):
@@ -1157,9 +1192,11 @@ func record_plant_history_event(
 		# folded into this chunk's future live projection.
 		"projection_applied": projection_applied,
 	}
+	_ensure_history_bounds()
 	plant_history_events.append(event)
+	_note_history_event(plant_history_events.size() - 1, event)
 	if event_cache_current and (_plant_history_events_by_time.is_empty() \
-			or not _plant_history_event_before(event,
+			or not PlantHistoryArchiveSourceScript.event_before(event,
 				_plant_history_events_by_time[_plant_history_events_by_time.size() - 1])):
 		# Most live mutations arrive in simulation-time order. Keep the shared
 		# index hot with an O(1) append instead of sorting the entire journal.
@@ -1511,6 +1548,7 @@ func deserialize_ecology(record: Variant, legacy_trees: Variant = null,
 	plant_next_slice = next_slice
 	var history_index_was_shared: bool = _plant_history_events_are_shared
 	plant_history_events = staged_plant_events
+	_rebuild_history_bounds()
 	plant_history_next_sequence = staged_plant_event_sequence
 	_plant_history_events_are_shared = false
 	_plant_history_archive_source = null
