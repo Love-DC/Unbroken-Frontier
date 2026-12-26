@@ -16,6 +16,9 @@ on:
       - "godot/scripts/world/architect_mode.gd"
       - "godot/scripts/dev/entry_smoke.gd"
       - "godot/scripts/dev/test_fresh_plank_and_cold.gd"
+      - "godot/scripts/dev/test_fresh_first_meal.gd"
+      - "godot/scripts/dev/test_first_meal_cold_restore.gd"
+      - "godot/scripts/dev/test_named_cook_visible_source_window.gd"
       - "godot/scripts/dev/test_cross_chunk_wood_cold.gd"
       - "godot/scripts/dev/test_marked_plank_input_report.gd"
       - "godot/scripts/ui/test_inspection_actions.gd"
@@ -179,6 +182,47 @@ jobs:
               --script res://scripts/dev/test_marked_plank_input_report.gd -- --uf-marked-plank-source \
               | tee "$RUNNER_TEMP/marked-plank.log"
           grep -Fx 'UF1022_RESULT 75/75' "$RUNNER_TEMP/marked-plank.log"
+
+      - name: Natural first meal and independent Continue
+        shell: bash
+        run: |
+          set -euo pipefail
+          profile="$(mktemp -d /tmp/uf-first-meal.XXXXXXXX)"
+          export HOME="$profile" XDG_DATA_HOME="$profile" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache"
+          run_first_meal() {
+            local script="$1" flag="$2" log="$3"
+            timeout 10m xvfb-run -a -s "-screen 0 1600x900x24" \
+              godot --audio-driver Dummy --path godot --fixed-fps 60 --resolution 1280x720 --rendering-method gl_compatibility \
+                --script "res://scripts/dev/$script.gd" -- "$flag" | tee "$log"
+          }
+          writer="$RUNNER_TEMP/natural-first-meal.log"
+          reader="$RUNNER_TEMP/natural-first-meal-cold.log"
+          run_first_meal test_fresh_first_meal --uf-first-meal "$writer"
+          grep -Fx 'UF_FIRST_MEAL_STOCKED' "$writer"
+          grep -E '^UF_FIRST_MEAL_RESULT passed=([1-9][0-9]*) total=\1 failed=0$' "$writer"
+          run_first_meal test_first_meal_cold_restore --uf-first-meal-cold-restore-only "$reader"
+          grep -Fx 'UF_FIRST_MEAL_COLD_RESTORED' "$reader"
+          grep -E '^UF_FIRST_MEAL_COLD_RESTORE_RESULT passed=([1-9][0-9]*) total=\1 failed=0$' "$reader"
+
+      - name: Whole berry batch from pantry and marked ground
+        shell: bash
+        run: |
+          set -euo pipefail
+          for mode in pantry visible-ground; do
+            profile="$(mktemp -d /tmp/uf-named-cook-visible-source.XXXXXXXX)"
+            args=()
+            checks=18
+            if [[ "$mode" == visible-ground ]]; then
+              args+=(--visible-ground-only)
+              checks=7
+            fi
+            env HOME="$profile" XDG_DATA_HOME="$profile" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache" \
+              timeout 4m xvfb-run -a -s "-screen 0 1600x900x24" \
+              godot --audio-driver Dummy --path godot --fixed-fps 60 --resolution 900x600 --rendering-method gl_compatibility \
+                --script res://scripts/dev/test_named_cook_visible_source_window.gd -- "${args[@]}" \
+                | tee "$RUNNER_TEMP/named-cook-$mode.log"
+            grep -Fx "UF_NAMED_COOK_VISIBLE_SOURCE passed=$checks total=$checks" "$RUNNER_TEMP/named-cook-$mode.log"
+          done
 
       - name: Natural workshop operation and cold Continue
         shell: bash

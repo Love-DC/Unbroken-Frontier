@@ -33,7 +33,7 @@ func ck(value: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_NAMED_COOK_VISIBLE_SOURCE passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == (5 if "--visible-ground-only" in OS.get_cmdline_user_args() else 17) else 1)
+	quit(0 if passed == total and total == (7 if "--visible-ground-only" in OS.get_cmdline_user_args() else 18) else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -285,6 +285,15 @@ func run() -> void:
 		and int(game.call("ground_item_count", hidden_ground, BERRY)) == need and idle(worker),
 		"even marked outdoor berries are not a legal sole source after loss of sight")
 	hud.call("close_context_menu")
+	# A registered source is still ineligible when it is one item short.
+	var short_count := need - 1
+	var added_short: Dictionary = colony.call("add_storage", pantry_id, BERRY, short_count)
+	ck(need == 10 and added_short.get("ok", false) and stock(pantry_id) == 9 \
+		and row_index(await open_site(stove_tile), ACTION) < 0 \
+		and game.call("preview_selected_meal_trip", stove_id, worker).is_empty() and idle(worker),
+		"nine berries cannot enable or reserve the ten-berry meal")
+	hud.call("close_context_menu")
+	colony.call("remove_storage", pantry_id, BERRY, short_count)
 	# Only keep the hidden test stack during the negative case.
 	game.call("debug_remove_ground_items", hidden_ground, BERRY, need)
 	work_settings_unmark(hidden_ground)
@@ -397,10 +406,20 @@ var entry: Vector2i
 var need: int
 
 
-func visible_ground_case(here: Vector2i, output: int) -> void:
-	var visible_ground := ground_near(here, [Vector2i(-2, 0), Vector2i(2, 0), Vector2i(0, 2),
-		Vector2i(0, -2), Vector2i(1, -1)])
-	if not ck(visible_ground != here and add_marked_ground(visible_ground), "seed visible marked berries with an empty pantry"):
+func visible_ground_case(_here: Vector2i, output: int) -> void:
+	var short_tile := ground_near(entry, [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN,
+		Vector2i(-2, 0), Vector2i(2, 0), Vector2i(0, -2), Vector2i(0, 2)])
+	if not ck(need == 10 and short_tile != entry and stock(pantry_id) == 0 \
+			and add_marked_ground(short_tile, 9), "near marked ground has only nine berries"):
+		return
+	var short_key: String = game.call("_ground_pickup_key", short_tile)
+	ck(row_index(await open_site(stove_tile), ACTION) < 0 \
+		and game.call("preview_selected_meal_trip", stove_id, worker).is_empty() \
+		and owner(short_key).is_empty() and idle(worker), "one short pile offers no order or claim")
+	hud.call("close_context_menu")
+	var visible_ground := ground_near(entry, [Vector2i(-4, 0), Vector2i(4, 0), Vector2i(0, 4),
+		Vector2i(0, -4), Vector2i(4, 1), Vector2i(-4, 1), Vector2i(1, 4), Vector2i(1, -4)])
+	if not ck(visible_ground != entry and add_marked_ground(visible_ground), "seed visible marked berries with an empty pantry"):
 		return
 	var rows := await open_site(stove_tile)
 	var ground_key: String = game.call("_ground_pickup_key", visible_ground)
@@ -409,10 +428,12 @@ func visible_ground_case(here: Vector2i, output: int) -> void:
 	if row >= 0:
 		await click_row(row)
 	ck(row >= 0 and ground_plan.get("tile") == visible_ground and owner(ground_key) == worker \
-		and owner(cook_key()) == worker and stock(pantry_id) == 0, "visible marked ground remains a legal real menu order")
+		and owner(cook_key()) == worker and owner(short_key).is_empty() and stock(pantry_id) == 0, "visible marked ground remains a legal real menu order")
 	var ground_output := await wait_for_meals(entry, output)
 	ck(ground_output and int(game.call("ground_item_count", visible_ground, BERRY)) == 0 \
-		and owner(ground_key).is_empty() and idle(worker), "visible ground berries yield exactly one meal and release both claims")
+		and owner(ground_key).is_empty() and owner(short_key).is_empty() and idle(worker) \
+		and meals_near(entry) == output and int(game.call("ground_item_count", short_tile, BERRY)) == 9,
+		"only the farther pile is spent and exactly one meal is made")
 	game.call("mark_stockpile_rect", visible_ground, visible_ground, true)
 
 
@@ -464,8 +485,8 @@ func ground_near(origin: Vector2i, offsets: Array) -> Vector2i:
 	return origin
 
 
-func add_marked_ground(tile: Vector2i) -> bool:
-	return bool(game.call("_add_ground_items", tile, BERRY, need).get("ok", false)) \
+func add_marked_ground(tile: Vector2i, count: int = -1) -> bool:
+	return bool(game.call("_add_ground_items", tile, BERRY, need if count < 0 else count).get("ok", false)) \
 		and int(game.call("mark_stockpile_rect", tile, tile, false)) == 1
 
 

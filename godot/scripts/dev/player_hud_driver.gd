@@ -1184,17 +1184,21 @@ func _run_input_wait_world_check() -> void:
 		if str(entry.get("id", "")) == stove_id:
 			row = entry
 			break
-	_check("input_wait_report_status", str(row.get("status", "")) == "waiting for input",
+	var recipes := preload("res://scripts/world/recipe_types.gd")
+	var expected_batch: int = recipes.input_count(recipes.RECIPE_BERRY_MEAL)
+	var wait_text := "waiting for berries: 0 in storage, %d needed per batch" % expected_batch
+	_check("input_wait_report_status", str(row.get("status", "")) == "waiting for input" \
+		and int(row.get("input_count", 0)) == expected_batch,
 		JSON.stringify(row))
 	_hud.call("refresh_now")
 	var sites: String = str(_hud.call("visible_text"))
 	_check("input_wait_live_names_stock_and_batch",
-		sites.contains("waiting for berries: 0 in storage, 1 needed per batch"),
+		sites.contains(wait_text),
 		sites.substr(0, 260))
 	LocaleScript.set_locale(LocaleScript.ZH, false)
 	_hud.call("refresh_now")
 	_check("input_wait_live_localizes_chinese",
-		str(_hud.call("visible_text")).contains("等待 浆果：库存 0，每批需 1"),
+		str(_hud.call("visible_text")).contains("等待 浆果：库存 0，每批需 %d" % expected_batch),
 		str(_hud.call("visible_text")).substr(0, 260))
 	LocaleScript.set_locale(LocaleScript.EN, false)
 	# Pausing the batch must switch to the pause wording, not the wait detail.
@@ -1203,7 +1207,7 @@ func _run_input_wait_world_check() -> void:
 	sites = str(_hud.call("visible_text"))
 	_check("input_wait_live_pause_keeps_semantics",
 		sites.contains("Batch paused · 1 left")
-			and not sites.contains("in storage, 1 needed per batch"),
+			and not sites.contains(wait_text),
 		sites.substr(0, 260))
 
 

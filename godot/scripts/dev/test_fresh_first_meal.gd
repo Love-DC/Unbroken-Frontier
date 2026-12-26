@@ -10,6 +10,7 @@ const WorldSave = preload("res://scripts/world/world_save.gd")
 const BuildingTypes = preload("res://scripts/world/building_types.gd")
 const WITNESS := "user://first-meal-witness.json"
 const FoodConfig = preload("res://scripts/world/food_config.gd")
+const Recipes := preload("res://scripts/world/recipe_types.gd")
 const STOVE := "wood_cookstove"
 const BIN := "wood_food_bin"
 const FOOD := "food.meal"
@@ -141,6 +142,7 @@ func _cook(world: Node, slot: String) -> void:
 			return
 
 	var center: Vector2i = actor.call("world_tile")
+	var batch := Recipes.input_count(Recipes.RECIPE_BERRY_MEAL)
 	var possible := 0.0
 	for radius in range(0, 12):
 		for y in range(-radius, radius + 1):
@@ -154,14 +156,14 @@ func _cook(world: Node, slot: String) -> void:
 				# Same designation action as player overlay; no plant/resource write.
 				if world.call("mark_berry_rect", tile, tile, false) == 1:
 					possible += float(b.get("biomass", 0.0))
-			if possible >= 8.0:
+			if possible >= float(2 * batch):
 				break
-		if possible >= 8.0:
+		if possible >= float(2 * batch):
 			break
-	if not _check(possible >= 4.0, "naturally visible marked berries", str(possible)):
+	if not _check(possible >= float(batch), "naturally visible marked berries", str(possible)):
 		return
 	var bin: String = buildings[BIN]
-	if not _check(await _wait(func(): return int(colony.call("storage_total", bin, BERRY)) >= 4, 150),
+	if not _check(await _wait(func(): return int(colony.call("storage_total", bin, BERRY)) >= batch, 150),
 			"autonomous harvested berries reach bin"):
 		return
 	var stove: String = buildings[STOVE]
@@ -230,13 +232,13 @@ func _cook(world: Node, slot: String) -> void:
 			saw_stove = true
 			var offered: Dictionary = world.call("context_actions_for_target", hit)
 			for action: Dictionary in offered.get("actions", []):
-				saw_offer = saw_offer or (action.get("id") == "production_4" and action.get("building_id") == stove)
+				saw_offer = saw_offer or (action.get("id") == "production_1" and action.get("building_id") == stove)
 			await _click(point, MOUSE_BUTTON_RIGHT)
 			var menu_target: Dictionary = world.call("context_target")
 			if bool(hud.call("context_menu_open")) and menu_target.get("kind") == "building" and menu_target.get("id") == stove:
 				var rows: Array = hud.call("context_menu_actions")
 				for i in rows.size():
-					if rows[i].get("id") == "production_4":
+					if rows[i].get("id") == "production_1":
 						menu_row = i
 						break
 			if menu_row >= 0:
@@ -253,12 +255,13 @@ func _cook(world: Node, slot: String) -> void:
 			state = "stove_occluded"
 		print("UF_FIRST_MEAL_COOK_DETAIL phase=", state)
 		return
-	if not _check(menu_row >= 0, "real cook four context action"):
+	if not _check(menu_row >= 0, "real cook one context action"):
 		print("UF_FIRST_MEAL_COOK_DETAIL phase=", "menu_not_delivered" if saw_offer else "menu_not_offered")
 		return
 
 	await _click((hud.call("context_menu_row_rect", menu_row) as Rect2).get_center())
-	if not _check(bool(colony.call("production_enabled", stove)), "real order enqueued"):
+	if not _check(bool(colony.call("production_enabled", stove)) \
+			and int(colony.call("production_remaining", stove)) == 1, "one real meal order enqueued"):
 		print("UF_FIRST_MEAL_COOK_DETAIL phase=order_not_enabled")
 		return
 	var resume: Rect2 = hud.call("time_control_button_rect", "pause")
@@ -273,7 +276,8 @@ func _cook(world: Node, slot: String) -> void:
 	var initial_remaining: int = int(colony.call("production_remaining", stove))
 	var stocked := func() -> bool:
 		_observe_cooking(world, colony, stove, initial_remaining, observed)
-		return int(colony.call("storage_total", bin, FOOD)) > 0
+		return int(colony.call("storage_total", bin, FOOD)) == 1 \
+			and int(colony.call("production_remaining", stove)) == 0
 	if not _check(await _wait(stocked, 180), "autonomous cooking puts a meal in the pantry"):
 		var state := "no_worker_observed"
 		if bool(observed.worked):
