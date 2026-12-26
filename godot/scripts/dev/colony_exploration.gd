@@ -6786,16 +6786,15 @@ func _handle_architect_key(kb: InputEventKey) -> bool:
 	if kb.keycode == KEY_DOWN:
 		architect.call("move_selection", 1)
 		return true
-	if kb.keycode == KEY_ENTER or kb.keycode == KEY_KP_ENTER:
-		architect.call("choose_selected")
-		return true
-	var digit: int = _architect_digit_index(kb)
-	if digit < 0:
-		return false
-	# A digit both moves the cursor and confirms: one key press picks a building,
-	# which is exactly what the menu row advertises.
-	if bool(architect.call("select_index", digit)):
-		architect.call("choose_selected")
+	if kb.keycode not in [KEY_ENTER, KEY_KP_ENTER]:
+		var digit := _architect_digit_index(kb)
+		if digit < 0:
+			return false
+		if not bool(architect.call("select_index", digit)):
+			return true
+	var choice: Dictionary = architect.call("choose_selected")
+	if choice.get("ok", false) and _hud != null:
+		_hud.call("refresh_now")
 	return true
 
 
