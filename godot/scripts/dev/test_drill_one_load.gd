@@ -3,6 +3,7 @@ extends SceneTree
 const Launch := preload("res://scripts/rules/world_launch.gd")
 const Buildings := preload("res://scripts/world/building_types.gd")
 const Items := preload("res://scripts/world/item_types.gd")
+const Research := preload("res://scripts/world/research_tree.gd")
 const World := preload("res://scripts/world/exploration_state.gd")
 const OFFSETS := [Vector2i(0, -1), Vector2i(1, -1), Vector2i(-1, 0), Vector2i(-1, 1),
 	Vector2i(2, 0), Vector2i(2, 1), Vector2i(0, 2), Vector2i(1, 2)]
@@ -63,7 +64,7 @@ func run() -> void:
 	if ids.is_empty():
 		finish()
 		return
-	game.call("debug_credit_research", "deep_drilling", 3.0)
+	game.call("debug_credit_research", Research.TECH_DEEP_DRILLING, Research.required_seconds(Research.TECH_DEEP_DRILLING))
 	var resident: Node = game.call("_colonist_by_id", str(ids[0]))
 	var here: Vector2i = resident.call("world_tile")
 	var origin := here

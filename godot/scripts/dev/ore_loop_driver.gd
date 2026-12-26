@@ -176,22 +176,26 @@ func _clear_slot(slot: String) -> void:
 		DirAccess.remove_absolute(path)
 
 
+## Simulate a blocked save without losing the disk revision the live
+## session loaded. A retry must start from exactly that revision.
 func _block_save_path(slot: String) -> bool:
-	var world_json: String = _slot_path(slot)
-	DirAccess.make_dir_recursive_absolute(_slot_dir(slot))
-	if FileAccess.file_exists(world_json):
-		DirAccess.remove_absolute(world_json)
-	if DirAccess.dir_exists_absolute(world_json):
-		DirAccess.remove_absolute(world_json)
-	if not FileAccess.file_exists(world_json):
-		DirAccess.make_dir_absolute(world_json)
-	return DirAccess.dir_exists_absolute(world_json) and not FileAccess.file_exists(world_json)
+	var world_json := _slot_path(slot)
+	var backup := world_json + ".ore_test"
+	if not FileAccess.file_exists(world_json) or FileAccess.file_exists(backup):
+		return false
+	if DirAccess.rename_absolute(world_json, backup) != OK:
+		return false
+	if DirAccess.make_dir_absolute(world_json) == OK:
+		return true
+	DirAccess.rename_absolute(backup, world_json)
+	return false
 
 
-func _unblock_save_path(slot: String) -> void:
-	var world_json: String = _slot_path(slot)
-	if DirAccess.dir_exists_absolute(world_json):
-		DirAccess.remove_absolute(world_json)
+func _unblock_save_path(slot: String) -> bool:
+	var world_json := _slot_path(slot)
+	if DirAccess.remove_absolute(world_json) != OK:
+		return false
+	return DirAccess.rename_absolute(world_json + ".ore_test", world_json) == OK
 
 
 func _write_raw_slot(slot: String, data: Dictionary) -> bool:
@@ -550,16 +554,17 @@ func _run_exploration_checks() -> void:
 	var live := ExplorationScript.new()
 	live.call("mark_visible", Vector2i(3, 4), 2, {"ore_id": 1, "remaining": 2, "ground_id": 1, "ground_count": 1})
 	var payload: Dictionary = live.call("serialize")
-	# Issue #21 raised the exploration schema from v2 to v3 (a plant snapshot was
-	# appended as the 8th field). Issue #82 appended the fauna memory as the 9th
-	# field, so the current writer is v4. A current record must still be a
-	# fixed-width row and the accepted-version window must stay tight: v3 is
-	# readable for migration, current+1 is not readable at all.
+	# Ordinary cells stay at v4. Only extended plant codes require v5.
 	_check("explore_current_serialize_version",
-		int(payload.get("version", -1)) == ExplorationScript.STATE_VERSION
+		int(payload.get("version", -1)) == ExplorationScript.V4_STATE_VERSION
 		and (payload.get("cells", []) as Array).size() == 1,
-		"version=%d expected=%d" % [int(payload.get("version", -1)),
-			ExplorationScript.STATE_VERSION])
+		"version=%d expected=%d" % [int(payload.get("version", -1)), ExplorationScript.V4_STATE_VERSION])
+	var extended := ExplorationScript.new()
+	var code := ExplorationScript.encode_plant(ExplorationScript.PLANT_SPECIES_MASK + 1, true, false)
+	extended.mark_visible(Vector2i.ZERO, 2, null, code)
+	var extended_data := extended.serialize()
+	_check("explore_extended_plant_version", extended_data.version == ExplorationScript.STATE_VERSION
+		and extended_data.cells[0][7] == code, "version=%d" % extended_data.version)
 	_check("explore_current_record_shape",
 		((payload.get("cells", []) as Array)[0] as Array).size() == 9, "9 fields")
 	var roundtrip: Object = ExplorationScript.new()
@@ -743,7 +748,11 @@ func _run_persistence_checks() -> void:
 	_check("save_pile_in_file", int(file_ore.get("ground_id", -1)) == SurfaceOreScript.ORE_IRON and int(file_ore.get("ground_count", -1)) == 3, str(file_ore))
 	_check("save_terrain_hash_preserved", _record_terrain_hash(record) == _terrain_hash_of(ChunkGeneratorScript.generate(chunk_coord)), "terrain unchanged by mining")
 
-	# Unload / reload through the cache.
+	# Move residents outside the origin chunk as well as moving the camera.
+	# Otherwise simulation pins keep it active throughout the cache and LRU checks.
+	var positions: Array = _controller.call("colonist_positions")
+	for index in positions.size():
+		_controller.call("teleport_colonist", index, _center(Vector2i(-1 - index, 1)))
 	var stats_before: Dictionary = _controller.call("get_streamer_stats")
 	_move_camera(Vector2i(220, 220))
 	var left_active: bool = await _wait_until(func(): return not bool(_controller.call("chunk_active", chunk_coord)), 700)
@@ -765,6 +774,9 @@ func _run_persistence_checks() -> void:
 	_check("lru_chunk_evicted_from_cache", not bool(_controller.call("chunk_cached", chunk_coord)), "evicted")
 	_move_camera(Vector2i(0, 0))
 	var back_active: bool = await _wait_until(func(): return bool(_controller.call("chunk_active", chunk_coord)), 700)
+	for index in positions.size():
+		_controller.call("teleport_colonist", index, positions[index])
+	await _wait_frames(4)
 	var after_lru: Dictionary = _live_ore(IRON_TILE)
 	_check("lru_reload_depleted", back_active and int(after_lru.get("ore_id", -1)) == 0 and int(after_lru.get("ground_count", -1)) == 3, str(after_lru))
 	_check("lru_reload_rendered_as_pile", str(_controller.call("rendered_ore_kind", IRON_TILE)) == "iron_pile", str(_controller.call("rendered_ore_kind", IRON_TILE)))
@@ -780,6 +792,11 @@ func _run_persistence_checks() -> void:
 	var cleared: bool = bool(_controller.call("apply_exploration", {"version": ExplorationScript.STATE_VERSION, "cells": []}))
 	var loaded_result: Dictionary = _controller.call("load_slot", slot)
 	var restored_cell_count: int = int((_controller.call("get_fog_stats") as Dictionary).get("explored_tiles", 0))
+	# Loading restores saved positions after their chunks stream in. Wait for
+	# that handoff before teleporting the miners to the next fixture.
+	var ready := await _wait_until(func(): return not _controller.call("actor_location_restore_pending"), 700)
+	_check("load_slot_residents_restored", ready and not _controller.call("save_blocked")
+		and _controller.call("colonist_positions") == positions, "saved residents restored")
 	_check("load_slot_clear_precondition", cleared and restored_cell_count >= 0, "cleared")
 	_check("load_slot_restores_exploration", bool(loaded_result.get("ok", false)) and saved_cell_count > 0 and restored_cell_count >= saved_cell_count, "saved=%d restored=%d" % [saved_cell_count, restored_cell_count])
 
@@ -832,17 +849,16 @@ func _run_migration_checks() -> void:
 	var migrated_exploration: Dictionary = loaded.get("exploration", {})
 	_check("migrate_keeps_v1_exploration", int(migrated_exploration.get("version", -1)) == 1 and (migrated_exploration.get("cells", []) as Array).size() == 2, "v1 triples returned")
 
-	# Next save must write the current root version (v3 since MVP-02C-A) while the
-	# 02B surface channels stay exactly as they are. A v2 exploration payload that
-	# was migrated in memory is re-emitted at the current schema version (v3 since
-	# Issue #21), never downgraded back to the version it arrived in.
+	# The original terrain-only cells migrate to nine-field compact rows.
 	var saved: bool = bool(ws.call("save_world", coord, 0.0, {}, [], migrated_exploration))
 	_check("migrate_save_ok", saved, str(ws.call("last_save_error")))
 	var raw: Dictionary = _read_raw_slot(MIGRATE_SLOT)
 	_check("migrate_save_is_current", int(raw.get("version", -1)) == WorldSaveScript.VERSION and int(raw.get("surface_resource_generator_version", -1)) == 1, "version=%d surface=1" % int(raw.get("version", -1)))
+	var written: Dictionary = raw.get("exploration", {})
 	_check("migrate_save_exploration_v2",
-		int((raw.get("exploration", {}) as Dictionary).get("version", -1)) == ExplorationScript.STATE_VERSION,
-		"exploration version=%d (migrated from v2)" % ExplorationScript.STATE_VERSION)
+		int(written.get("version", -1)) == ExplorationScript.V4_STATE_VERSION
+		and written.cells.size() == 2 and written.cells[0].size() == 9 and written.cells[1].size() == 9,
+		"migrated exploration version=%d" % int(written.get("version", -1)))
 	var saved_record: Dictionary = _find_chunk_record(raw, coord)
 	_check("migrate_save_has_item_stacks", saved_record.has("item_stacks") and not saved_record.has("ground_ore_counts_b64"), "v4 stacks only")
 	var reloaded: Object = WorldSaveScript.new(MIGRATE_SLOT)
@@ -997,13 +1013,19 @@ func _run_cluster_checks() -> void:
 		_controller.call("command_selected_move", _center(fail_tile + Vector2i(3, 0)))
 		_check("save_failure_precondition", mined and int(_live_ore(fail_tile).get("ground_count", -1)) == 1, str(_live_ore(fail_tile)))
 		var slot: String = str(_controller.call("session_slot"))
-		_check("save_failure_blocked", _block_save_path(slot), "world.json is a directory")
+		var blocked := _block_save_path(slot)
+		_check("save_failure_blocked", blocked, "world.json is a directory")
+		if not blocked:
+			return
 		print("[EXPECTED_FAILURE_INJECTION] slot " + slot + " world.json replaced by a directory; the next save error is deliberate")
 		var blocked_save: bool = bool(_controller.call("save_slot", slot))
 		_check("save_failure_returns_false", not blocked_save, str(_controller.call("last_save_error")))
 		_check("save_failure_keeps_memory", int(_live_ore(fail_tile).get("remaining", -1)) == 2 and int(_live_ore(fail_tile).get("ground_count", -1)) == 1, str(_live_ore(fail_tile)))
 		_check("save_failure_keeps_dirty", (_controller.call("collect_modified_keys") as Array).has(ChunkCoordsScript.chunk_key(ChunkCoordsScript.world_to_chunk(fail_tile))), str(_controller.call("collect_modified_keys")))
-		_unblock_save_path(slot)
+		var restored := _unblock_save_path(slot)
+		_check("restore_disk_before_retry", restored, "original world.json restored")
+		if not restored:
+			return
 		await _wait_frames(2)
 		_check("save_retry_ok", bool(_controller.call("save_slot", slot)), str(_controller.call("last_save_error")))
 		var retried: Dictionary = _ore_in_file(slot, fail_tile)

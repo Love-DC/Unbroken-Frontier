@@ -50,6 +50,52 @@ func valid() -> bool:
 	return error.is_empty()
 
 
+static func iron_input_valid(colony: Object, scheduler: Object,
+		fixed: Dictionary, id: String, workshop: String) -> bool:
+	if str(fixed.get("actor_id", "")) != id or str(fixed.get("workshop", "")) != workshop \
+			or scheduler == null or str(scheduler.call("owner_of", "produce:" + workshop)) != id \
+			or colony == null or not colony.production_enabled(workshop) \
+			or int(colony.call("production_remaining", workshop)) != int(fixed.get("remaining", -1)) \
+			or str(colony.call("production_recipe_of", workshop)) != str(fixed.get("recipe", "")) \
+			or not colony.is_complete(workshop):
+		return false
+	var cargo: Dictionary = colony.call("cargo_of", id)
+	return str(cargo.get("cargo_id", "")) == str(fixed.get("cargo_id", "")) \
+		and int(cargo.get("count", 0)) == int(fixed.get("carried", -1)) \
+		and (cargo.is_empty() or str(cargo.get("item_type_id", "")) == Recipes.input_item(str(fixed.recipe)))
+
+
+## Recheck the named order before any progress or cargo changes. Progress
+## belongs to the original offer only until this resident starts its batch.
+func confirm_named_order(scheduler: Object) -> bool:
+	if not valid():
+		return false
+	var meal: Dictionary = _trip.get("named_alternate_meal", {})
+	if not meal.is_empty():
+		if not _matches_offer(meal, "named_alternate_started"):
+			return _reject_offer("Personal cooking target changed. Open the menu again.")
+		_trip["named_alternate_started"] = true
+	var iron: Dictionary = _trip.get("named_iron", {})
+	if not iron.is_empty() and not iron_input_valid(_ledger, scheduler, iron, _worker, _workshop):
+		return _reject_offer("Iron ingot order or available ore changed. Open the menu again.")
+	var authored: Dictionary = _trip.get("named_authored_batch", {})
+	if not authored.is_empty():
+		if not _matches_offer(authored, "named_authored_started") or int(cargo.get("count", 0)) != int(authored.carried):
+			return _reject_offer("The batch or its carried materials changed. Open the menu again.")
+		_trip["named_authored_started"] = true
+	return true
+
+
+func _matches_offer(offer: Dictionary, started: String) -> bool:
+	return recipe == offer.recipe 		and int(_ledger.production_remaining(_workshop)) == int(offer.remaining) 		and cargo.get("cargo_id", "") == offer.cargo_id 		and (bool(_trip.get(started, false)) or float(_ledger.production_progress(_workshop)) == float(offer.progress))
+
+
+func _reject_offer(message: String) -> bool:
+	error = message
+	charge = false
+	return false
+
+
 ## False with no error means that the assignment is still in progress.
 func advance(seconds: float) -> bool:
 	if _advanced or not valid():

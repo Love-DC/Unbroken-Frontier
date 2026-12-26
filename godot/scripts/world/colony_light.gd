@@ -22,10 +22,11 @@ var _powered_lamps: Array[Vector2i] = []
 var _grid_dirty := false
 var _night := 0.0
 var _glow := GradientTexture2D.new()
-var _lamp_layer := Node2D.new()
+var _lamp_layer: Node2D
 
 
 func _ready() -> void:
+	_lamp_layer = Node2D.new()
 	var world := get_parent()
 	_ground = world.get_node("TileMapLayer")
 	for layer in ["PlantLayer", "TreeLayer"]:

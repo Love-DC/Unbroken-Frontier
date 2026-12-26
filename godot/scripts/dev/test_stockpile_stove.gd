@@ -516,11 +516,20 @@ func _wait_selected_meal_condition(predicate: Callable, limit: int) -> bool:
 	return bool(predicate.call())
 
 
+## The worker can occupy the interaction tile between preview and output.
+## Count the whole footprint so a duplicate on a different cell also fails.
+func _meals_at_stove(cells: Array) -> int:
+	var count := 0
+	for tile: Vector2i in cells:
+		count += ground(tile, Food.MEAL_ITEM_ID)
+	return count
+
+
 func _test_selected_meal_lifecycle(colony: Object, target: String, pantry: String, selected: String, other: String) -> void:
 	var scheduler: Object = game.get("scheduler")
 	var ledger: Array = colony.call("production_report_as_array")
-	var output: Vector2i = game.call("_production_output_tile", target, colony.call("building_interact_tile", target))
-	var before := ground(output, "food.meal")
+	var output: Array = game.call("_production_output_cells", colony.call("building_interact_tile", target))
+	var before := _meals_at_stove(output)
 	var start: bool = game.call("_begin_selected_meal_trip", target, selected)
 	ck(start and not bool(game.call("_begin_selected_meal_trip", target, other))
 		and not bool((game.call("command_set_production", target, true, 1) as Dictionary).get("ok", false))
@@ -543,12 +552,12 @@ func _test_selected_meal_lifecycle(colony: Object, target: String, pantry: Strin
 	actor.call("stop")
 	game.call("_detach_auto", actor, "test interruption after fetch")
 	ck(scheduler.call("owner_of", "produce:" + target) == "" and game.call("_selected_meal_at", target) == ""
-		and ground(output, "food.meal") == before and colony.call("production_report_as_array") == ledger,
+		and _meals_at_stove(output) == before and colony.call("production_report_as_array") == ledger,
 		"interruption releases the stove, and neither shared bill nor meal appears")
 	var retry: bool = game.call("_begin_selected_meal_trip", target, selected)
 	var finished := false
 	if retry:
-		finished = await _wait_selected_meal_condition(func() -> bool: return ground(output, "food.meal") == before + 1, 580)
+		finished = await _wait_selected_meal_condition(func() -> bool: return _meals_at_stove(output) == before + 1, 580)
 	ck(finished and (colony.call("cargo_of", selected) as Dictionary).is_empty()
 		and scheduler.call("owner_of", "produce:" + target) == ""
 		and colony.call("production_report_as_array") == ledger,
@@ -568,7 +577,7 @@ func _test_selected_meal_lifecycle(colony: Object, target: String, pantry: Strin
 		and restored.call("production_report_as_array") == ledger,
 		"load clears the transient request and never turns it into an active general bill")
 	var transferred := await _wait_selected_meal_condition(func() -> bool:
-		return (ground(output, "food.meal") != before + 1
+		return (_meals_at_stove(output) != before + 1
 			or not str(game.call("_selected_meal_at", target)).is_empty()
 			or int(restored.call("storage_total", pantry, Food.FOOD_ITEM_ID)) != 1), 95)
 	ck(not transferred and (restored.call("cargo_of", other) as Dictionary).is_empty(),

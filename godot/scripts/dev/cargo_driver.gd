@@ -619,6 +619,11 @@ func _run_scene() -> void:
 		"%d vs %d" % [_type_total(_ground(TILE_A), ItemTypesScript.ID_IRON_ORE), iron_at_a + 6])
 
 	# --- chunk unload / reload keeps the ground stack ---
+	# Living residents pin their standing chunks even when the camera leaves.
+	# The carrier is at TILE_CROSS. Keep the second resident within sight of
+	# TILE_A from the neighboring negative chunk until both unloads finish.
+	var previous_position: Vector2 = _controller.call("colonist_positions")[1]
+	_controller.call("teleport_colonist", 1, ExplorationScript.tile_center_world(TILE_NEG))
 	var iron_before_reload: int = _type_total(_ground(TILE_A), ItemTypesScript.ID_IRON_ORE)
 	var copper_before_reload: int = _type_total(_ground(TILE_A), ItemTypesScript.ID_COPPER_ORE)
 	_controller.call("debug_move_camera", Vector2(220 * 16, 220 * 16))
@@ -638,11 +643,14 @@ func _run_scene() -> void:
 	var carry_pick: Dictionary = _controller.call("pickup_from_tile", c0, TILE_A, 5)
 	_check("pickup_before_unload", bool(carry_pick.get("ok", false)), str(carry_pick))
 	_controller.call("debug_move_camera", Vector2(220 * 16, 220 * 16))
-	await _wait_until(func(): return not bool(_controller.call("chunk_active", Vector2i.ZERO)), 900)
-	_check("cargo_survives_chunk_unload", _carried(c0) == 5, "carried=%d" % _carried(c0))
+	left = await _wait_until(func(): return not bool(_controller.call("chunk_active", Vector2i.ZERO)), 900)
+	_check("cargo_survives_chunk_unload", left and _carried(c0) == 5,
+		"unloaded=%s carried=%d" % [str(left), _carried(c0)])
 	_controller.call("debug_move_camera", ExplorationScript.tile_center_world(TILE_A))
 	await _wait_until(func(): return bool(_controller.call("chunk_active", Vector2i.ZERO)), 900)
 	await _wait_frames(4)
+
+	_controller.call("teleport_colonist", 1, previous_position)
 
 	# --- inactive chunk refuses both directions ---
 	var far_tile := Vector2i(4000, 4000)

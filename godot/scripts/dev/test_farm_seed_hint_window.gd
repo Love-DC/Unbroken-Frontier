@@ -59,7 +59,7 @@ func check(ok: bool, label: String) -> bool:
 
 func finish() -> void:
 	print("UF_FARM_SEED_HINT passed=%d total=%d" % [passed, total])
-	quit(0 if total == 4 and passed == total else 1)
+	quit(0 if total == 5 and passed == total else 1)
 
 
 func exact_home() -> bool:
@@ -107,6 +107,30 @@ func sow_offered(entries: Array) -> bool:
 		if entry.get("id") == "sow_berry":
 			return true
 	return false
+
+## A nearby ripe bush permits an empty-handed order. Reserve each available
+## bush on the live scheduler to exercise the missing-seed hint separately.
+func check_seed_sources(id: String, tile: Vector2i, spec: Dictionary) -> void:
+	var other := str(game.get_node("Colonists").get_child(1).get("stable_id"))
+	var scheduler: Object = game.get("scheduler")
+	var keys: Array[String] = []
+	var offered: Dictionary = game.call("_farm_seed_trip_offer", id, tile)
+	var before: Dictionary = game.call("context_actions_for_target", spec)
+	var has_fetch: bool = before.actions.any(func(entry): return entry.id == "fetch_seed_and_sow")
+	check(has_fetch == (not offered.is_empty()) and (not has_fetch or not before.notes.has(NEED)),
+		"a reachable seed trip suppresses the missing-seed hint")
+	while offered.has("plant_key"):
+		var key := str(offered.plant_key)
+		if key in keys or not scheduler.claim(key, other):
+			break
+		keys.append(key)
+		offered = game.call("_farm_seed_trip_offer", id, tile)
+	var empty: Dictionary = game.call("context_actions_for_target", spec)
+	check(offered.is_empty() and (empty.notes as Array).has(NEED) and not (empty.notes as Array).has(PAUSED)
+		and not sow_offered(empty.actions), "marked farm explains exact missing carried seed")
+	for key in keys:
+		scheduler.release(key, other)
+
 
 func run() -> void:
 	if OS.get_cmdline_user_args() != PackedStringArray(["--uf-farm-seed-hint"]) \
@@ -160,9 +184,7 @@ func run() -> void:
 	check(not (premark.notes as Array).has(NEED)
 		and int(game.call("mark_farm_rect", tile, tile, false)) == 1,
 		"ordinary ground is unchanged and actual berry farm can be marked")
-	var empty: Dictionary = game.call("context_actions_for_target", spec)
-	check((empty.notes as Array).has(NEED) and not (empty.notes as Array).has(PAUSED)
-		and not sow_offered(empty.actions), "marked farm explains exact missing carried seed")
+	check_seed_sources(id, tile, spec)
 	game.call("set_sowing_paused", true)
 	if not bool(colony.call("add_cargo", id, Food.FOOD_ITEM_ID, 1).get("ok", false)):
 		finish()

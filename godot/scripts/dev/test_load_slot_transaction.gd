@@ -84,17 +84,66 @@ func run() -> void:
 	expect(int(stream.get("_generation_epoch")) == epoch and not stream.get("_generate_corruption"), "OFF stream epoch and policy unchanged")
 	expect(digest != "" and digest == FileAccess.get_sha256(original) and refused_hash != "" \
 		and refused_hash == FileAccess.get_sha256(refused.save_path()), "neither actual save was rewritten")
-	# save_slot intentionally flushes the source file before it reads the target.
-	# The still-invalid target must nevertheless leave the live work intact.
+	# A changed source clock would be written if the target were checked too late.
+	world.call("_apply_saved_world_time", 123.5)
 	expect(not world.save_slot("bad_target") and str(world.last_switch_error()).contains("work settings"),
 		"cross-slot save also rejects target roster mismatch")
 	expect(not actor.get("incapacitated") and actor.get("has_move_target")
 		and world.debug_claim_owner(CLAIM) == id and world.get("_session") == old_session
+		and digest == FileAccess.get_sha256(original)
 		and refused_hash == FileAccess.get_sha256(refused.save_path()),
-		"cross-slot refusal preserves live actor, claim, held world and target bytes")
+		"cross-slot refusal preserves actor, claim, held world and both files")
+	check_finite_retry(world, actor, id, old_session)
 	var accepted: Dictionary = world.load_slot("valid_target")
 	expect(accepted.ok and world.session_slot() == "valid_target", "same fixture with valid roster loads")
 	expect(actor.get("incapacitated") and not world.get("colony").is_alive(id) \
 		and world.debug_claim_owner(CLAIM).is_empty() and stream.get("_generate_corruption"), "successful adoption applies actor death, clears claim and switches to ON")
 	print("Load-slot transaction: %d/%d" % [checks - failures, checks])
 	quit(0 if failures == 0 else 1)
+
+
+func check_finite_retry(world: Node, actor: Node, id: String, source: Object) -> void:
+	var target := Saves.new("finite_retry")
+	var configured := target.configure_new_world_mods({"uf.finite_world": true})
+	if not expect(configured.ok and target.world_extent_policy() != null, "detached finite target"):
+		return
+	target.set_actor_locations({id: actor.world_tile()})
+	if not expect(target.save_world(Vector2i.ZERO, 52.0, {}, [], {},
+			world.colony_object(), world.work_settings_object()), "target has its own clock and positions"):
+		return
+	var stream := world.get_node("ChunkStreamer")
+	var epoch: int = stream.get_debug_stats().generation_epoch
+	var pin := Vector2i(5, 0)
+	stream.set_simulation_chunks([pin])
+	# A second real writer wins the race after target preflight. Use the
+	# source capture boundary to reproduce the interleaving without timers.
+	var manager: Object = world.get("_saves")
+	var capture: Callable = manager.get("_capture")
+	var witness := {}
+	manager.set("_capture", func() -> Dictionary:
+		var snapshot: Dictionary = capture.call()
+		if target.save_world(Vector2i.ZERO, 63.0, {}, [], {},
+				world.colony_object(), world.work_settings_object()):
+			witness.digest = FileAccess.get_sha256(target.save_path())
+		return snapshot)
+	var switched: bool = world.save_slot("finite_retry")
+	manager.set("_capture", capture)
+	expect(not switched and "target slot" in world.last_switch_error()
+		and "changed on disk" in world.last_switch_error(), "refuse a stale finite target after source commit")
+	var saved: Dictionary = Saves.new(source.slot).load_world()
+	expect(saved.ok and saved.world_time == 123.5 and not witness.is_empty()
+		and witness.digest == FileAccess.get_sha256(target.save_path()),
+		"source changes reached disk while the competing target bytes survived")
+	expect(world.get("_session") == source and world.simulation_time() == 123.5
+		and stream.is_pinned_chunk(pin) and stream.get_debug_stats().generation_epoch == epoch
+		and actor.get("has_move_target") and world.debug_claim_owner(CLAIM) == id
+		and not world.save_blocked(), "failed switch preserves source claim, clock, movement and pin")
+	if not expect(world.save_slot("finite_retry"), "retry after reading the newer target"):
+		return
+	expect(world.last_switch_error().is_empty() and world.session_slot() == "finite_retry"
+		and world.simulation_time() == 63.0 and world.debug_claim_owner(CLAIM).is_empty()
+		and not actor.get("has_move_target"), "retry adopts only the target clock and stops old orders")
+	var committed := FileAccess.get_sha256(target.save_path())
+	expect(world.actor_location_restore_pending() and not world.save_slot(source.slot)
+		and committed == FileAccess.get_sha256(target.save_path()),
+		"pending positions block a new cross-slot save before either world is written")

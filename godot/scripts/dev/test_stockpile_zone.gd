@@ -75,15 +75,28 @@ func check(ok: bool, label: String) -> bool:
 	print("STOCKPILE_ENTRY %s %s" % ["PASS" if ok else "FAIL", label])
 	return ok
 
+func expected_checks() -> int:
+	if OS.get_cmdline_user_args() == PackedStringArray(["--uf-stockpile-farm-feedback"]):
+		return 9
+	if occupied_rejection_probe:
+		return 16
+	if capacity_race_probe:
+		return 9
+	if blocked_route_probe or dispatch_rules_probe:
+		return 10
+	if read_only:
+		return 4
+	if priority_edges_probe or priority_probe or farm_overlap_probe:
+		return 19
+	if building_overlap_probe:
+		return 18
+	return 15
+
+
 func finish() -> void:
 	print("UF_STOCKPILE_ZONE passed=%d total=%d" % [passed, total])
-	if OS.get_cmdline_user_args() == PackedStringArray(["--uf-stockpile-farm-feedback"]):
-		quit(0 if passed == 9 and total == 9 else 1)
-		return
-	if occupied_rejection_probe:
-		quit(0 if passed == total and total == 16 else 1)
-		return
-	quit(0 if passed == total and total == (9 if capacity_race_probe else (10 if blocked_route_probe or dispatch_rules_probe else (4 if read_only else (18 if priority_edges_probe else (15 if priority_probe else (17 if farm_overlap_probe or building_overlap_probe else 14)))))) else 1)
+	quit(0 if passed == total and total == expected_checks() else 1)
+
 
 func point(world: Vector2) -> Vector2:
 	return root.get_canvas_transform() * world
@@ -341,9 +354,17 @@ func run() -> void:
 			and int(game.call("_stockpile_room", zone)) > 0, "unobstructed designation uses the active visual and accepts logs")
 		game.call("begin_farm_order", false)
 		await drag_tile(zone)
-		check(settings.stockpile_tiles.has(zone) and settings.farm_marks.has(zone)
-			and bool(overlay.call("stockpile_paused_by_farm", zone)) and int(game.call("_stockpile_room", zone)) == 0,
-			"farming via mouse drag retains the designation with an inactive visual and rejects intake")
+		check(settings.stockpile_tiles.has(zone) and not settings.farm_marks.has(zone)
+			and not bool(overlay.call("stockpile_paused_by_farm", zone)) and int(game.call("_stockpile_room", zone)) > 0,
+			"ordinary farm paint cannot overwrite an existing stockpile")
+		# New orders require explicit conversion. Previously stored overlapping
+		# marks must still pause intake until the player clears the farm.
+		var previous: Dictionary = settings.call("serialize")
+		previous.berries.farms.append([zone.x, zone.y])
+		check(settings.call("deserialize", previous) and settings.stockpile_tiles.has(zone)
+			and settings.farm_marks.has(zone) and bool(overlay.call("stockpile_paused_by_farm", zone))
+			and int(game.call("_stockpile_room", zone)) == 0,
+			"a restored farm overlap retains the stockpile, pauses its visual and blocks intake")
 		game.call("begin_farm_order", true)
 		await drag_tile(zone)
 		check(settings.stockpile_tiles.has(zone) and not settings.farm_marks.has(zone)

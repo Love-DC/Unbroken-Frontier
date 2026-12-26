@@ -62,8 +62,26 @@ func _initialize() -> void:
 	check(not missing.valid() and not missing.advance(1.0), "no input")
 	var cargo := ledger.add_cargo("a", Items.ID_WOOD_LOG, 1)
 	var duration := ledger.production_seconds(bench)
+	var offer := {"recipe": ledger.production_recipe_of(bench), "remaining": 1,
+		"cargo_id": ledger.cargo_of("a").cargo_id, "progress": 0.0, "carried": 1}
+	for field: String in ["recipe", "remaining", "cargo_id", "progress", "carried"]:
+		var stale := offer.duplicate()
+		stale[field] = "changed" if field in ["recipe", "cargo_id"] else 9
+		var rejected := Batch.new(ledger, bench, "a", {"named_authored_batch": stale})
+		check(not rejected.confirm_named_order(null) and not rejected.charge and not rejected.advance(duration),
+			"reject changed " + field)
+	check(ledger.production_progress(bench) == 0 and ledger.cargo_of("a").cargo_id == offer.cargo_id,
+		"no mutation on stale order")
+	var meal_trip := {"named_alternate_meal": offer}
+	var meal := Batch.new(ledger, bench, "a", meal_trip)
+	check(meal.confirm_named_order(null) and meal_trip.named_alternate_started, "first named tick")
 	var first_tick := Batch.new(ledger, bench, "a", {})
 	check(not first_tick.advance(duration / 2) and first_tick.error.is_empty(), "in progress")
+	check(Batch.new(ledger, bench, "a", meal_trip).confirm_named_order(null), "own progress accepted")
+	check(not Batch.new(ledger, bench, "a", {"named_alternate_meal": offer}).confirm_named_order(null),
+		"changed progress rejected on fresh offer")
+	check(not Batch.new(ledger, bench, "a", {"named_iron": {"actor_id": "a", "workshop": bench}}).confirm_named_order(null),
+		"missing claim rejected")
 	check(not first_tick.commit(ground, Vector2i.ZERO), "no early output")
 	for fault in ["produce_output", "produce_input"]:
 		var attempt := Batch.new(ledger, bench, "a", {})

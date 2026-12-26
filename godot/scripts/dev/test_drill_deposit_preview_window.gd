@@ -2,6 +2,7 @@ extends SceneTree
 
 ## Controlled scan fixture; right click and confirm through the real Architect.
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
+const Research := preload("res://scripts/world/research_tree.gd")
 const World := preload("res://scripts/world/exploration_state.gd")
 const Settings := preload("res://scripts/world/work_settings.gd")
 var game: Node
@@ -152,8 +153,8 @@ func run() -> void:
 	var actor: Node2D = game.call("_colonist_by_id", id)
 	var here: Vector2i = actor.call("world_tile")
 	var colony: Object = game.call("colony_object")
-	game.call("debug_credit_research", "deep_drilling", 3.0)
-	game.call("debug_credit_research", "ground_penetrating_scanner", 4.0)
+	game.call("debug_credit_research", Research.TECH_DEEP_DRILLING, Research.required_seconds(Research.TECH_DEEP_DRILLING))
+	game.call("debug_credit_research", Research.TECH_SCANNER, Research.required_seconds(Research.TECH_SCANNER))
 	var scanner := nearest_building(colony, Buildings.TYPE_UNDERGROUND_SCANNER, here, Vector2i.LEFT)
 	if scanner.is_empty():
 		finish()

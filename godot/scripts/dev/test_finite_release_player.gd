@@ -197,34 +197,56 @@ func check_refusals(world: Node, finite: Dictionary) -> void:
 			"finite/incompatible target refused without writes: " + variant)
 
 
+## A load may be waiting for resident chunks. Exercise the actual commit
+## path only after that guard has lifted.
+func placement_ready(world: Node) -> bool:
+	for _i in 600:
+		if not world.actor_location_restore_pending():
+			return check(not world.save_blocked(), "slot is ready to save")
+		await process_frame
+	return check(false, "resident placement did not finish")
+
+
 func check_io_failure(world: Node, finite: Dictionary) -> void:
-	var source := Save.new("colony_2")
-	var target := Save.new("colony_5")
-	copy_sidecars(Save.new("colony_1").slot_dir(), target.slot_dir())
+	var source := Save.new("colony_5")
+	var target := Save.new("colony_2")
+	copy_sidecars(Save.new("colony_1").slot_dir(), source.slot_dir())
 	write_probe("colony_5", finite)
-	check(target.load_world().ok, "detached target valid before I/O failure")
-	var temp := target.save_path() + ".tmp"
-	check(DirAccess.make_dir_absolute(temp) == OK, "force actual target temp-file open failure")
+	if not check(source.load_world().ok and world.save_slot("colony_5") and mode(world, true),
+			"detached finite target commits and binds"):
+		return
+	if not await placement_ready(world):
+		return
+
+	# Temporary files have unique names. Block the actual final path on
+	# the return trip and keep the disposable target's original bytes.
 	var before_target := deep_hashes(target.slot_dir())
+	var held := target.save_path() + ".held"
+	if not check(DirAccess.rename_absolute(target.save_path(), held) == OK,
+			"hold the original unbounded save"):
+		return
+	if not check(DirAccess.make_dir_absolute(target.save_path()) == OK,
+			"force a real rename failure"):
+		DirAccess.rename_absolute(held, target.save_path())
+		return
 	var before_source := deep_hashes(source.slot_dir())
 	var stream := world.get_node("ChunkStreamer")
-	var pin := Vector2i(5, 0)
-	# Sentinel for an outstanding pin owned by the source world; this is the
-	# actual streamer API, not a physics or file-write mock.
+	var pin := Vector2i(3, 0)
 	stream.set_simulation_chunks([pin])
 	var epoch: int = stream.get_debug_stats().generation_epoch
 	var session: Object = world.get("_session")
 	world.call("_apply_saved_world_time", 258.0)
-	check(not world.save_slot("colony_5") and "could not be saved" in world.last_switch_error(),
-		"valid finite target cannot write over an actual .tmp directory")
+	check(not world.save_slot("colony_2") and "target slot" in world.last_switch_error()
+		and "cannot replace" in world.last_switch_error(), "detached commit cannot replace a directory")
+	if not check(DirAccess.remove_absolute(target.save_path()) == OK
+			and DirAccess.rename_absolute(held, target.save_path()) == OK, "restore the held target"):
+		return
 	check(deep_hashes(target.slot_dir()) == before_target and deep_hashes(source.slot_dir()) != before_source,
-		"target stays unchanged; source explicitly already committed (not a dual-slot transaction)")
-	check(world.get("_session") == session and mode(world, false) and stream.is_pinned_chunk(pin)
+		"only the source committed and target files are intact")
+	check(world.get("_session") == session and mode(world, true) and stream.is_pinned_chunk(pin)
 		and stream.get_debug_stats().generation_epoch == epoch,
-		"failed target write preserves live infinite provider, pin and epoch")
-	check(DirAccess.remove_absolute(temp) == OK and world.save_slot("colony_5") and mode(world, true),
-		"successful retry commits detached finite target and adopts it")
-	check(world.save_slot("colony_2") and mode(world, false), "successful detached return to infinite")
+		"failed target write preserves live finite provider, pin and epoch")
+	check(world.save_slot("colony_2") and mode(world, false), "successful detached retry into infinite")
 
 
 func write_case() -> void:
@@ -287,8 +309,10 @@ func write_case() -> void:
 	check(world.load_slot("colony_1").ok and mode(world, true), "same process adopts finite target")
 	check(world.load_slot("colony_2").ok and mode(world, false), "same process restores unbounded target")
 	check(bytes("colony_1") == before, "switching does not write finite source")
+	if not await placement_ready(world):
+		return
 	check_refusals(world, finite)
-	check_io_failure(world, finite)
+	await check_io_failure(world, finite)
 	finished = true
 
 func cold_case() -> void:
