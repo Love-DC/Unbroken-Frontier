@@ -3637,24 +3637,26 @@ func _sleeping_bed_id(actor: Object) -> String:
 	return str(colony.call("building_at_tile", tile).get("id", ""))
 
 
-func _resume_interrupted_bed(actor: Node, id: String, bed: String) -> void:
+func _resume_interrupted_bed(actor: Node, id: String, bed: String) -> bool:
 	var record: Dictionary = colony.call("get_building", bed)
 	if str(record.get("type", "")) != BuildingTypesScript.TYPE_WOOD_BED \
 			or not bool(colony.call("is_complete", bed)):
-		return
+		return false
 	var tile: Vector2i = colony.call("building_origin", bed)
 	if _occupied_bed_tiles(actor).has(tile):
-		return
+		return false
 	var here: Vector2i = actor.call("world_tile")
 	if here == tile:
 		actor.call("start_rest")
 		_note(id, "")
-		return
+		return true
 	var plan := _plan_direct(here, tile, MOVE_PATH_BUDGET)
 	if bool(plan.get("ok", false)) and bool(actor.call("command_path", plan.get("path", []),
 			ExplorationScript.tile_center_world(tile), tile, MOVE_PATH_BUDGET)):
 		_mark_chosen_bed_trip(actor)
 		_note(id, "Going to bed")
+		return true
+	return false
 
 
 func _finish_eat_cycle(actor: Node, id: String, reason: String) -> void:
@@ -3676,9 +3678,9 @@ func _finish_eat_cycle(actor: Node, id: String, reason: String) -> void:
 			_bed_resume_after_more_food[id] = rest_bed
 		return
 	_bed_resume_after_more_food.erase(id)
-	if not pending_bed.is_empty():
-		_resume_interrupted_bed(actor, id, pending_bed)
-	elif resume_rest:
+	if not pending_bed.is_empty() and _resume_interrupted_bed(actor, id, pending_bed):
+		return
+	if resume_rest or not pending_bed.is_empty():
 		_start_rest(actor)
 
 
