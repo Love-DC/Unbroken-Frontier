@@ -77,13 +77,14 @@ func _cook(world: Node, _slot: String) -> void:
 	if not _check(planted != NO_TILE, "normal designation creates one empty field"):
 		return
 	var sow_key := str(world.call("_sow_key", planted))
+	var designated_at := float(world.call("simulation_time"))
 	var offer_seen := _report_sow_stage(world, colony, planted, sow_key, "after_designation")
 	if not _check(offer_seen, "automatic farm provider offers a candidate for the designated plot", str(planted)):
-		_report_sow_timeout(world, colony, bin, planted)
+		_report_sow_timeout(world, colony, bin, planted, designated_at)
 		return
 	if not _check(await _wait(func(): return _events(world, planted, CropEcology.HISTORY_SOW_BERRY).size() == 1, 90),
 			"resident really collects and sows one seed"):
-		_report_sow_timeout(world, colony, bin, planted)
+		_report_sow_timeout(world, colony, bin, planted, designated_at)
 		return
 	world.call("set_sowing_paused", true)
 	var expected := seed_stock - 1
@@ -130,7 +131,7 @@ func _report_sow_stage(world: Node, colony: Object, planted: Vector2i, key: Stri
 	return exact_offer
 
 
-func _report_sow_timeout(world: Node, colony: Object, bin: String, planted: Vector2i) -> void:
+func _report_sow_timeout(world: Node, colony: Object, bin: String, planted: Vector2i, designated_at: float) -> void:
 	_report_sow_stage(world, colony, planted, str(world.call("_sow_key", planted)), "failure")
 	var fog: Object = world.get("fog")
 	print("UF_BERRY_SOW_DIAG plot=", planted, " visible=", fog.state.is_visible(planted),
@@ -143,6 +144,14 @@ func _report_sow_timeout(world: Node, colony: Object, bin: String, planted: Vect
 		print("UF_BERRY_SOW_DIAG actor=", id, " tile=", worker.call("world_tile"),
 			" job=", worker.get("work_kind"), " source=", worker.get("work_source"),
 			" target=", worker.get("work_tile"), " cargo=", colony.call("cargo_of", id))
+		var since_designation: Array = []
+		for note: Dictionary in world.call("work_note_history", id):
+			if float(note.get("t", -1.0)) >= designated_at:
+				since_designation.append(note)
+		var sample_from := maxi(0, since_designation.size() - 12)
+		print("UF_BERRY_SOW_NOTE actor=", id, " latest=", world.call("debug_work_note", id),
+			" notes_since_designation=", since_designation.size(), " recent=", since_designation.slice(sample_from))
+	print("UF_BERRY_SOW_NOTE target_failures=", world.call("debug_failures_for", str(world.call("_sow_key", planted))))
 
 
 func _nearby_visible(world: Node, around: Vector2i) -> Array[Vector2i]:
