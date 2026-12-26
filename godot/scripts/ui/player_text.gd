@@ -525,6 +525,7 @@ static func help_lines() -> Array:
 			_shortcut("toggle_selected_hauling", "H"),
 			_shortcut("toggle_selected_construction", "C")],
 		_t("%s: colonist roster and shared work identities") % _shortcut("toggle_colonist_roster", "P"),
+		"    %s / %s" % [_t("Mark berry harvest"), _t("Cancel berry harvest")],
 		_t("%s: drop the carried stack at the colonist's tile") % _shortcut("drop_carried_stack", "G"),
 		_t("%s: focus the selected colonist once") % _shortcut("focus_selected_colonist", "F"),
 		_t("%s: pan up; %s: pan left; %s: pan down; %s: pan right; arrow keys also pan; middle drag pans; wheel zooms") % [
