@@ -86,7 +86,7 @@ try {
     Invoke-ColonyCheck 'import' 'editor' $import ''
     $common = @('--headless','--fixed-fps','30','--quit-after','16000')
     if ($Suite -in 'All','Core') {
-        foreach ($name in 'health_state','underground_ledger','power_grid','power_grid_integration','industrial_survival') {
+        foreach ($name in 'health_state','underground_ledger','power_grid','power_grid_integration','progress_units','tech_catalog','industrial_survival') {
             $tag = switch ($name) {
                 'underground_ledger' { 'UNDERGROUND_RESULT' }
                 'industrial_survival' { 'INTEGRATION_RESULT' }
