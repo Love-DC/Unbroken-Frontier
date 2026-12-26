@@ -5209,7 +5209,8 @@ func _production_candidates(ids: Array, only_dormant: String = "", visible_sourc
 ## Deliberately only the existing one-batch berry stove. A player's cargo or
 ## the usual warehouse offer has already had its chance before this fallback.
 func _is_zoned_berry_recipe(workshop: String, item: String, count: int) -> bool:
-	return item == FoodConfigScript.FOOD_ITEM_ID and count == 1 \
+	return item == FoodConfigScript.FOOD_ITEM_ID and count > 0 \
+		and count == RecipeTypesScript.input_count(RecipeTypesScript.RECIPE_BERRY_MEAL) \
 		and colony.call("production_recipe_of", workshop) == RecipeTypesScript.RECIPE_BERRY_MEAL \
 		and colony.call("get_building", workshop).get("type") == BuildingTypesScript.TYPE_WOOD_COOKSTOVE
 
@@ -5257,22 +5258,22 @@ func _shared_smelter_stockpile_offer(workshop: String, key: String, item: String
 		"marked_input_recipe": str(colony.call("production_recipe_of", workshop)), "bounded_smelter_source": true}
 
 
-## Both ground scanners already disregard empty stacks. The standard stove
-## needs one berry, so the picker never rereads a cell's entire item ledger.
-## The live reserving/picking path still verifies actual count at arrival.
+## Ground scanners already disregard empty stacks. A larger batch must also
+## skip short stacks before a route is offered. Arrival still rechecks the count.
 func _zoned_berry_source_allowed(tile: Vector2i) -> bool:
 	return work_settings.stockpile_tiles.has(tile) and _stockpile_ground(tile) \
 		and scheduler.owner_of(_food_target_key(tile)) == ""
 
 
-func _zoned_berry_unclaimed(tile: Vector2i, item: String = FoodConfigScript.FOOD_ITEM_ID) -> bool:
+func _zoned_berry_unclaimed(tile: Vector2i, item: String, minimum: int) -> bool:
 	return _zoned_berry_source_allowed(tile) and not _stockpile_rejects_nonwood(tile, item) \
 		and scheduler.owner_of(_ground_pickup_key(tile)) == "" \
-		and (item == FoodConfigScript.FOOD_ITEM_ID or not _ground_food_reserved_for_item(tile, item))
+		and (item == FoodConfigScript.FOOD_ITEM_ID or not _ground_food_reserved_for_item(tile, item)) \
+		and (minimum <= 1 or ground_item_count(tile, item) >= minimum)
 
 
 func _zoned_berry_page_entry(tile: Vector2i, item: String, center_chunk: Vector2i, after: Variant,
-		requested_item: String) -> bool:
+		requested_item: String, minimum: int) -> bool:
 	if item != requested_item:
 		return false
 	if after is Vector2i and (tile.y < after.y or (tile.y == after.y and tile.x <= after.x)):
@@ -5280,7 +5281,7 @@ func _zoned_berry_page_entry(tile: Vector2i, item: String, center_chunk: Vector2
 	var chunk: Vector2i = ChunkCoordsScript.world_to_chunk(tile)
 	if maxi(absi(chunk.x - center_chunk.x), absi(chunk.y - center_chunk.y)) > HAUL_SEARCH_CHUNK_RADIUS:
 		return false
-	return _zoned_berry_unclaimed(tile, item)
+	return _zoned_berry_unclaimed(tile, item, minimum)
 
 
 func _ground_pickup_key(tile: Vector2i) -> String:
@@ -5295,7 +5296,7 @@ func _zoned_berry_fetch_candidate(workshop: String, key: String, count: int,
 	var stack: Dictionary = {}
 	if not _zoned_berry_after.has(workshop):
 		stack = _streamer.call("find_ground_stack", item, destination, HAUL_SEARCH_CHUNK_RADIUS, [],
-			Callable(self, "_zoned_berry_unclaimed").bind(item))
+			Callable(self, "_zoned_berry_unclaimed").bind(item, count))
 	else:
 		# One offer, two ordinary route legs, unchanged A* budget. Only a
 		# measured refusal advances the cursor to the next row/column on the
@@ -5303,9 +5304,9 @@ func _zoned_berry_fetch_candidate(workshop: String, key: String, count: int,
 		var center_chunk: Vector2i = ChunkCoordsScript.world_to_chunk(destination)
 		var accept := Callable(self, "_zoned_berry_page_entry")
 		var page: Array = _streamer.call("active_ground_stacks", 1,
-			accept.bind(center_chunk, _zoned_berry_after[workshop], item))
+			accept.bind(center_chunk, _zoned_berry_after[workshop], item, count))
 		if page.is_empty():
-			page = _streamer.call("active_ground_stacks", 1, accept.bind(center_chunk, null, item))
+			page = _streamer.call("active_ground_stacks", 1, accept.bind(center_chunk, null, item, count))
 		if not page.is_empty():
 			stack = page[0]
 	if stack.is_empty():
@@ -5332,7 +5333,9 @@ func _named_farm_berry_fetch_candidate(workshop: String, key: String, count: int
 	var destination: Vector2i = colony.call("building_interact_tile", workshop)
 	var item := FoodConfigScript.FOOD_ITEM_ID
 	var stack: Dictionary = _streamer.call("find_ground_stack", item, destination,
-		HAUL_SEARCH_CHUNK_RADIUS, excluded, Callable(self, "_named_farm_berry_source_allowed"))
+		HAUL_SEARCH_CHUNK_RADIUS, excluded, func(tile: Vector2i) -> bool:
+			return _named_farm_berry_source_allowed(tile) \
+				and (count <= 1 or ground_item_count(tile, item) >= count))
 	if stack.is_empty():
 		return {}
 	var source: Vector2i = stack.tile
@@ -16620,7 +16623,7 @@ func _may_probe_named_farm_berry_fallback(candidate: Dictionary, probe: Dictiona
 		and remaining >= 2 and cargo.is_empty() \
 		and candidate.get("work_kind") == "produce_fetch" \
 		and candidate.get("item") == FoodConfigScript.FOOD_ITEM_ID \
-		and int(candidate.get("count", 0)) == 1 \
+		and int(candidate.get("count", 0)) == RecipeTypesScript.input_count(RecipeTypesScript.RECIPE_BERRY_MEAL) \
 		and not candidate.has("alternate_fetch") \
 		and route_status in [NavigationServiceScript.STATUS_NO_PATH, NavigationServiceScript.STATUS_TARGET_BLOCKED]
 
