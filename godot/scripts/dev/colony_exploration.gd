@@ -9423,7 +9423,8 @@ func context_actions_for_target(target: Dictionary) -> Dictionary:
 				actions.append({"id": "pickup_cooked_meal", "label": tr("Pick up 1 cooked meal"),
 					"tile": tile, "actor_id": actor_id})
 			if painted_types.size() > 1 and painted_types.has(ItemTypesScript.ID_IRON_INGOT) \
-					and pickup_item_type_at(tile) != ItemTypesScript.ID_IRON_INGOT:
+					and pickup_item != ItemTypesScript.ID_IRON_INGOT \
+					and _exact_iron_ground_pickup_error(tile, actor_id).is_empty():
 				actions.append({"id": "pickup_iron_ingots", "label": tr("Pick up iron ingots"),
 					"tile": tile, "actor_id": actor_id})
 			var ingredient := _cooking_pickup_offer(tile, actor_id)
@@ -15201,6 +15202,22 @@ func _pickup_claimed_by_other(tile: Vector2i, id: String) -> bool:
 		and (_manual_claims.has(owner) or not _named_smelter_ground_owner(tile).is_empty())
 
 
+## Shared eligibility for the explicit iron option on a mixed ground pile.
+## The ordinary pickup and the arrival transaction retain their own behavior.
+func _exact_iron_ground_pickup_error(tile: Vector2i, id: String) -> String:
+	if colony == null or selected_colonist_ids() != [id] \
+			or not bool(colony.call("is_alive", id)) \
+			or ground_item_count(tile, ItemTypesScript.ID_IRON_INGOT) <= 0:
+		return tr("Pickup order changed. Open the menu again.")
+	var smelter_owner := _named_smelter_ground_owner(tile)
+	if not smelter_owner.is_empty() and smelter_owner != id:
+		return tr("This ore pile is reserved for a named smelting batch")
+	var capacity: Dictionary = colony.call("can_accept_cargo", id, ItemTypesScript.ID_IRON_INGOT, 1)
+	if int(capacity.get("accepted", 0)) <= 0:
+		return str(capacity.get("error", "cargo refused"))
+	return ""
+
+
 func command_selected_pickup(world_tile: Vector2i, exact_cooked_meal: bool = false,
 		exact_iron_ingots: bool = false, ingredient: Dictionary = {}) -> Dictionary:
 	if _selected == null:
@@ -15212,7 +15229,7 @@ func command_selected_pickup(world_tile: Vector2i, exact_cooked_meal: bool = fal
 	var pickup_item := pickup_item_type_at(world_tile)
 	var holder := _named_reserved_ground_log_owner(world_tile, pickup_item)
 	var smelter_owner := _named_smelter_ground_owner(world_tile)
-	if not smelter_owner.is_empty() and smelter_owner != colonist_id:
+	if not exact_iron_ingots and not smelter_owner.is_empty() and smelter_owner != colonist_id:
 		return {"ok": false, "error": tr("This ore pile is reserved for a named smelting batch")}
 	if not ingredient.is_empty() and (ingredient.get("tile") != world_tile \
 			or ingredient.get("actor") != colonist_id or _cooking_pickup_offer(world_tile, colonist_id) != ingredient):
@@ -15233,13 +15250,9 @@ func command_selected_pickup(world_tile: Vector2i, exact_cooked_meal: bool = fal
 		if not bool(capacity.get("ok", false)) or int(capacity.get("accepted", 0)) < 1:
 			return {"ok": false, "error": str(capacity.get("error", "cargo refused"))}
 	if exact_iron_ingots:
-		if colony == null or selected_colonist_ids() != [colonist_id] \
-				or not bool(colony.call("is_alive", colonist_id)) \
-				or ground_item_count(world_tile, ItemTypesScript.ID_IRON_INGOT) <= 0:
-			return {"ok": false, "error": tr("Pickup order changed. Open the menu again.")}
-		var capacity: Dictionary = colony.call("can_accept_cargo", colonist_id, ItemTypesScript.ID_IRON_INGOT, 1)
-		if int(capacity.get("accepted", 0)) <= 0:
-			return {"ok": false, "error": str(capacity.get("error", "cargo refused"))}
+		var error := _exact_iron_ground_pickup_error(world_tile, colonist_id)
+		if not error.is_empty():
+			return {"ok": false, "error": error}
 	if _pickup_claimed_by_other(world_tile, colonist_id):
 		return {"ok": false, "error": "target already ordered by another colonist"}
 	var from_tile: Vector2i = colonist.call("world_tile")

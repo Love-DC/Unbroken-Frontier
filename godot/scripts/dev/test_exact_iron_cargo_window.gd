@@ -6,6 +6,7 @@ const World := preload("res://scripts/world/exploration_state.gd")
 const Work := preload("res://scripts/world/work_settings.gd")
 const Buildings := preload("res://scripts/world/building_types.gd")
 const LOG := "wood.log"
+const GROUND_MODE := "--uf-exact-iron-ground-eligibility"
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 var game: Node
 var hud: Node
@@ -73,6 +74,10 @@ func check(ok: bool, label: String) -> bool:
 func finish() -> void:
 	print("EXACT_IRON_CARGO_SETUP menu=%d world=%d eligible=%d" % [int(menu_ok), int(world_ok), int(eligible)])
 	print("EXACT_IRON_CARGO_PREFLIGHT step=%d" % witness_step)
+	if GROUND_MODE in OS.get_cmdline_user_args():
+		print("UF_EXACT_IRON_GROUND_ELIGIBILITY passed=%d total=%d" % [passed, total])
+		quit(0 if total == 8 and passed == total else 1)
+		return
 	print("UF_EXACT_IRON_CARGO passed=%d total=%d" % [passed, total])
 	quit(0 if total == 5 and passed == total else 1)
 
@@ -206,7 +211,59 @@ func run() -> void:
 		and int(colony.call("storage_total", depot, IRON)) == 3
 		and (colony.call("cargo_of", other) as Dictionary).is_empty(),
 		"mixed ore and the other resident are unchanged")
+	if GROUND_MODE in OS.get_cmdline_user_args():
+		await check_ground_eligibility(colony, founder, actor)
 	finish()
+
+
+
+func check_ground_eligibility(colony: Object, founder: String, actor: Node2D) -> void:
+	const INGOT := "metal.iron"
+	var here: Vector2i = actor.call("world_tile")
+	var source := here
+	for offset in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		var candidate: Vector2i = here + offset
+		if int(game.call("tile_state", candidate)) == World.VISIBLE \
+				and bool(game.call("is_tile_walkable", candidate)) \
+				and not bool(game.call("has_ground_items", candidate)) \
+				and game.call("_colonist_on_tile", candidate) == null \
+				and (game.call("building_at", candidate) as Dictionary).is_empty():
+			source = candidate
+			break
+	if source == here:
+		return
+	colony.call("remove_cargo", founder, 2)
+	var added: Dictionary = colony.call("add_cargo", founder, LOG, 1)
+	var raw: Dictionary = game.call("_add_ground_items", source, IRON, 3)
+	var product: Dictionary = game.call("_add_ground_items", source, INGOT, 2)
+	var cargo: Dictionary = colony.call("cargo_of", founder)
+	hud.call("close_context_menu")
+	await open_tile(source)
+	var actions: Array = hud.call("context_menu_actions")
+	if not check(bool(added.get("ok", false)) and bool(raw.get("ok", false)) and bool(product.get("ok", false))
+			and game.call("pickup_item_type_at", source) == IRON and hud.call("context_menu_open")
+			and actions.any(func(a: Dictionary) -> bool: return a.get("id") == "pickup")
+			and not actions.any(func(a: Dictionary) -> bool: return a.get("id") == "pickup_iron_ingots")
+			and colony.call("cargo_of", founder) == cargo,
+			"mixed pile does not offer exact iron pickup while the selected resident holds wood"):
+		return
+	var emptied: Dictionary = colony.call("remove_cargo", founder, 1)
+	hud.call("close_context_menu")
+	await open_tile(source)
+	if not check(bool(emptied.get("ok", false)) and await click_option("pickup_iron_ingots", "Pick up iron ingots"),
+			"the exact iron action appears and can be assigned after emptying cargo"):
+		return
+	game.call("set_simulation_paused", false)
+	for frame in 900:
+		if int((colony.call("cargo_of", founder) as Dictionary).get("count", 0)) == 2:
+			break
+		await process_frame
+	game.call("set_simulation_paused", true)
+	cargo = colony.call("cargo_of", founder)
+	check(str(cargo.get("item_type_id", "")) == INGOT and int(cargo.get("count", 0)) == 2
+		and int(game.call("ground_item_count", source, INGOT)) == 0
+		and int(game.call("ground_item_count", source, IRON)) == 3,
+		"actual pickup moves only the iron ingots from the same pile into cargo")
 
 
 func depot_site(colony: Object) -> Vector2i:
