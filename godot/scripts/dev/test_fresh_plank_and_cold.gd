@@ -367,11 +367,13 @@ func _prove_iron_supply(world: Node, colony: Object, hud: Node, scout: Node, sto
 	var rejected_moves := 0
 	var rejected_veins := 0
 	var timed_out := 0
+	var fallback_moves := 0
 
 	while Time.get_ticks_msec() + 1000 <= deadline:
 		var here: Vector2i = scout.call("world_tile")
 		var targets: Array[Vector2i] = []
 		var frontier: Array[Vector2i] = []
+		var sight_edge: Array[Vector2i] = []
 		# Test navigation has no terrain or ore oracle: only read live visible cells.
 		for key in fog.state.visible_keys():
 			var tile := Memory.tile_from_key(key)
@@ -383,10 +385,15 @@ func _prove_iron_supply(world: Node, colony: Object, hud: Node, scout: Node, sto
 				targets.append(tile)
 			if tile == here or tried_moves.has(tile) or not bool(world.call("is_tile_walkable", tile)):
 				continue
+			var borders_lost_sight := false
 			for d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				if not fog.state.is_visible(tile + d):
+					borders_lost_sight = true
 				if not fog.state.is_explored(tile + d):
 					frontier.append(tile)
 					break
+			if borders_lost_sight:
+				sight_edge.append(tile)
 		var nearer := func(a: Vector2i, b: Vector2i) -> bool:
 			var da := (a - here).length_squared()
 			var db := (b - here).length_squared()
@@ -425,8 +432,19 @@ func _prove_iron_supply(world: Node, colony: Object, hud: Node, scout: Node, sto
 				return
 			continue
 
-		if frontier.is_empty() or tried_moves.size() >= 16:
+		if tried_moves.size() >= 16:
 			break
+		# Woodworking has already explored the starting neighborhood. Move to a
+		# currently visible edge to refresh sight before looking for new frontier.
+		if frontier.is_empty():
+			if sight_edge.is_empty():
+				break
+			sight_edge.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+				var da := (a - start).length_squared()
+				var db := (b - start).length_squared()
+				return da > db if da != db else nearer.call(a, b))
+			frontier = sight_edge
+			fallback_moves += 1
 		var waypoint := frontier[0]
 		tried_moves[waypoint] = true
 		if not bool(world.call("command_selected_move", Memory.tile_center_world(waypoint))):
@@ -442,8 +460,8 @@ func _prove_iron_supply(world: Node, colony: Object, hud: Node, scout: Node, sto
 			timed_out += 1
 
 	_check(false, "bounded visible exploration supplies eight natural iron",
-			"mined=%d arrivals=%d rejected_moves=%d move_timeouts=%d veins_tried=%d rejected_veins=%d"
-			% [mined_total, arrived, rejected_moves, timed_out, tried_veins.size(), rejected_veins])
+			"mined=%d arrivals=%d rejected_moves=%d move_timeouts=%d veins_tried=%d rejected_veins=%d fallback_moves=%d"
+			% [mined_total, arrived, rejected_moves, timed_out, tried_veins.size(), rejected_veins, fallback_moves])
 
 
 func _prove_iron_depot(world: Node, colony: Object, hud: Node, scout: Node, storage: String,
