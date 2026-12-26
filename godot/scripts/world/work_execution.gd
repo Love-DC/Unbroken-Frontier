@@ -81,3 +81,17 @@ static func assignment(sample: Dictionary, ground_pickup: String) -> Dictionary:
 		trip.merge({
 			"storage": sample.storage, "item": sample.item, "reserved": sample.count})
 	return trip
+
+
+## The plot is encoded in the single sow claim, not in the pickup leg's tile.
+## Return only the accepted onward leg fields so spent source reservations
+## aren't counted as pantry stock or held as loose-item claims during travel.
+static func seed_sow_continuation(trip: Dictionary) -> Dictionary:
+	var key := str(trip.get("key", ""))
+	if not key.begins_with("sow:") or trip.get("job", "") != Jobs.JOB_FORAGING:
+		return {}
+	var coords := key.substr(4).split(",")
+	if coords.size() != 2 or not coords[0].is_valid_int() or not coords[1].is_valid_int():
+		return {}
+	return {"key": key, "job": trip.job, "tile": Grid.tile_from_key(key.substr(4)),
+		"cost": trip.get("cost", 0.0), "work_kind": "sow"}

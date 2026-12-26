@@ -14729,13 +14729,18 @@ func _apply_manual_farm_seed_fetch(actor: Node, tile: Vector2i) -> void:
 
 func _apply_seed_fetch_cycle(actor: Node, tile: Vector2i) -> void:
 	var id: String = str(actor.get("stable_id"))
-	var key: String = _auto_key_of(actor)
+	var trip: Dictionary = _auto_assignments.get(id, {})
+	var key: String = str(trip.get("key", ""))
 	if work_settings.sowing_paused:
 		actor.call("stop")
 		if key.begins_with("sow:"):
 			_release_auto_by_id(id, key)
 		return
 	if not key.begins_with("sow:") or scheduler.owner_of(key) != id or not colony.call("cargo_of", id).is_empty():
+		_fail_work_target(actor, "Seed order unavailable", false)
+		return
+	var sow := WorkExecution.seed_sow_continuation(trip)
+	if sow.is_empty():
 		_fail_work_target(actor, "Seed order unavailable", false)
 		return
 	var here: Vector2i = actor.call("world_tile")
@@ -14745,6 +14750,7 @@ func _apply_seed_fetch_cycle(actor: Node, tile: Vector2i) -> void:
 	fog.refresh_visible()
 	var item: String = FoodConfigScript.FOOD_ITEM_ID
 	var storage: String = str(actor.get("work_building_id"))
+	var reserved_ground: String = str(trip.get("ground_pickup", ""))
 	if storage != "":
 		if not bool(colony.call("is_complete", storage)) or colony.call("building_interact_tile", storage) != tile \
 				or not _named_ingredient_storage_visible(storage) or _free_stock(storage, item, id) <= 0:
@@ -14759,7 +14765,6 @@ func _apply_seed_fetch_cycle(actor: Node, tile: Vector2i) -> void:
 			_fail_work_target(actor, "Seed order unavailable", false)
 			return
 	else:
-		var reserved_ground: String = str(_auto_assignments.get(id, {}).get("ground_pickup", ""))
 		if reserved_ground != _ground_pickup_key(tile) or not _ground_seed_is_available(tile, id):
 			_fail_work_target(actor, "Seed order unavailable", false)
 			return
@@ -14773,8 +14778,28 @@ func _apply_seed_fetch_cycle(actor: Node, tile: Vector2i) -> void:
 			_fail_work_target(actor, "Seed order unavailable", false)
 			return
 	_sync_cargo_visuals()
-	actor.call("cancel_work")
-	_release_auto(actor, "Seed collected")
+	# Reuse the plot claim; there is no second dispatch between pickup and sow.
+	var plot: Vector2i = sow.tile
+	var plot_state: int = tile_state(plot)
+	var plot_ok := plot_state == ExplorationScript.EXPLORED \
+			or (plot_state == ExplorationScript.VISIBLE and _plantable_farm_tile(plot))
+	if not work_settings.farm_marks.has(plot) or not plot_ok \
+			or work_settings.farm_pause_active(plot, WorkSettings.FARM_PAUSE_SOW) \
+			or work_settings.job_priority(id, WorkSettings.JOB_FORAGING) <= 0:
+		_fail_work_target(actor, "Seed order unavailable", false)
+		return
+	var plan := _plan_adjacent(here, plot, WORK_APPROACH_PROBES, MOVE_PATH_BUDGET)
+	if not plan.get("ok", false):
+		_fail_work_target(actor, "Seed order unavailable", false)
+		return
+	var goal: Vector2i = plan.goal
+	if not bool(actor.call("command_work_path", plan.path, ExplorationScript.tile_center_world(goal),
+			goal, sow.work_kind, plot, "", "", MOVE_PATH_BUDGET, "auto")):
+		_fail_work_target(actor, "Seed order unavailable", false)
+		return
+	if storage.is_empty():
+		scheduler.call("release", reserved_ground, id)
+	_auto_assignments[id] = sow
 
 
 func _apply_sow_cycle(actor: Node, tile: Vector2i) -> void:
