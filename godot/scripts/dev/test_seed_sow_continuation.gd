@@ -3,38 +3,54 @@ extends "res://scripts/dev/test_fresh_first_meal.gd"
 ## Headless Linux integration fixture, one fresh profile per mode:
 ## XDG_DATA_HOME=$(mktemp -d /tmp/uf-seed-sow.XXXXXXXX) godot --headless --path godot \
 ##   --script res://scripts/dev/test_seed_sow_continuation.gd -- storage
-## Modes: storage, ground, pause, manual, unmark, save-reload.
-## Only initial stock is a fixture, not routes, work tickets, cargo at handoff,
+## Modes: storage, ground, pause, manual, unmark, save-reload, sleep.
+## For a cold reload, run prepare-cold then verify-cold as separate Godot
+## processes in the same fresh profile. Each exact SHA gets its own profile.
+## Only initial stock (and energy in sleep mode) is a fixture, not routes, work tickets, cargo at handoff,
 ## or crop results. Auto hauling remains eligible on the observed worker.
 const Coords = preload("res://scripts/world/chunk_coords.gd")
 const Ecology = preload("res://scripts/world/plant_ecology.gd")
+const Rest = preload("res://scripts/world/rest_config.gd")
+const COLD_WITNESS := "user://seed-sow-cold-witness.json"
 const NO_TILE := Vector2i(32767, 32767)
 var mode := ""
 
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() != 1 or args[0] not in ["storage", "ground", "pause", "manual", "unmark", "save-reload"] \
+	var reading: bool = args == PackedStringArray(["verify-cold"])
+	if args.size() != 1 or args[0] not in [
+			"storage", "ground", "pause", "manual", "unmark", "save-reload", "sleep", "prepare-cold", "verify-cold"] \
 			or OS.get_name() != "Linux" or DisplayServer.get_name() not in ["headless", "X11"] \
-			or Guard.exact_home("uf-seed-sow.") == "" or DirAccess.dir_exists_absolute("user://saves"):
-		printerr("[SEED_SOW_REFUSED] use a fresh Linux profile and select one test mode")
+			or Guard.exact_home("uf-seed-sow.") == "" or reading != FileAccess.file_exists(COLD_WITNESS) \
+			or (not reading and DirAccess.dir_exists_absolute("user://saves")):
+		printerr("[SEED_SOW_REFUSED] use an isolated Linux profile and select one test mode")
 		quit(2)
 		return
 	mode = args[0]
+	var witness := {}
+	if reading:
+		witness = _read_cold_witness()
+		if not _check(not witness.is_empty(), "separately launched reader and unchanged one-slot save"):
+			_finish()
+			return
 	root.size = Vector2i(1280, 720)
 	if not _check(change_scene_to_file(MENU) == OK, "official menu"):
 		_finish()
 		return
 	for _frame in 18:
 		await process_frame
-	if not await _click_new_colony_button("ColoniesButton") or not await _click_new_colony_button("CreateColony"):
+	var button: String = "Load_" + str(witness.slot) if reading else "CreateColony"
+	if not await _click_new_colony_button("ColoniesButton") or not await _click_new_colony_button(button):
 		_finish()
 		return
-	if not _check(await _wait(_fresh_world_ready, 45), "new colony initialized"):
+	if not _check(await _wait(_fresh_world_ready, 45), "colony initialized"):
 		_finish()
 		return
 	var world := current_scene
-	if _check(not bool(world.call("load_failed")) and world.call("building_ids").is_empty(),
+	if reading:
+		await _verify_cold(world, witness)
+	elif _check(not bool(world.call("load_failed")) and world.call("building_ids").is_empty(),
 			"unmodified fresh slot"):
 		await _exercise(world)
 	_finish()
@@ -142,6 +158,12 @@ func _exercise(world: Node) -> void:
 			"same plot owner at first cargo frame; pickup claim is no longer needed",
 			"mode=%s owner=%s active=%s" % [mode, scheduler.call("owner_of", key), assignment]):
 		return
+	if mode == "prepare-cold":
+		_write_cold_witness(world, worker_id, bin, plot)
+		return
+	if mode == "sleep":
+		await _interrupt_for_sleep(world, colony, worker, worker_id, scheduler, key, bin, source, plot)
+		return
 	if mode in ["pause", "manual", "unmark"]:
 		if mode == "pause":
 			world.call("set_sowing_paused", true)
@@ -181,6 +203,94 @@ func _exercise(world: Node) -> void:
 	_check(bool(plant.get("roots", false)) and _cargo(colony, worker_id) == 0
 			and _source_count(world, colony, bin, source) == 0 and scheduler.call("owner_of", key) == "",
 			"one rooted plant, zero extra berries and released claim")
+
+
+func _write_cold_witness(world: Node, resident: String, bin: String, plot: Vector2i) -> void:
+	world.call("set_simulation_paused", true)
+	var slot := str(world.call("session_slot"))
+	if not _check(slot == "colony_1" and bool(world.call("save_slot", slot)), "save while seed is in transit"):
+		return
+	var path: String = WorldSave.new(slot).save_path()
+	var digest := FileAccess.get_sha256(path)
+	if not _check(digest.length() == 64, "on-disk world snapshot has a digest"):
+		return
+	var out := FileAccess.open(COLD_WITNESS, FileAccess.WRITE)
+	if not _check(out != null, "write independent-process descriptor"):
+		return
+	out.store_string(JSON.stringify({
+		"slot": slot, "pid": OS.get_process_id(), "digest": digest, "worker": resident,
+		"bin": bin, "plot": [plot.x, plot.y]
+	}))
+	out.close()
+
+
+func _read_cold_witness() -> Dictionary:
+	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(COLD_WITNESS))
+	if not raw is Dictionary or str(raw.get("slot", "")) != "colony_1":
+		return {}
+	var pid: int = int(raw.get("pid", 0))
+	if pid <= 0 or pid == OS.get_process_id() or str(raw.get("worker", "")).is_empty() \
+			or str(raw.get("bin", "")).is_empty():
+		return {}
+	var plot: Variant = raw.get("plot")
+	if not plot is Array or plot.size() != 2:
+		return {}
+	var path: String = WorldSave.new("colony_1").save_path()
+	var digest := str(raw.get("digest", ""))
+	if digest.length() != 64 or FileAccess.get_sha256(path) != digest:
+		return {}
+	return raw
+
+
+func _verify_cold(world: Node, witness: Dictionary) -> void:
+	world.call("set_simulation_paused", true)
+	if not _check(str(world.call("session_slot")) == witness.slot and not bool(world.call("load_failed")),
+			"official menu Continue opened the checkpoint"):
+		return
+	var resident := str(witness.worker)
+	var bin := str(witness.bin)
+	var plot := Vector2i(int(witness.plot[0]), int(witness.plot[1]))
+	var colony: Object = world.call("colony_object")
+	var scheduler: Object = world.get("scheduler")
+	var settings: Object = world.get("work_settings")
+	var key: String = world.call("_sow_key", plot)
+	if not _check(resident in world.call("colonist_ids") and bool(colony.call("is_complete", bin))
+			and settings.get("farm_marks").has(plot) and _cargo(colony, resident) == 1
+			and int(colony.call("cargo_total", BERRY)) == 1 and int(colony.call("storage_total_all", BERRY)) == 0
+			and _sow_count(world, plot) == 0, "one carried berry, real field and no duplicate at adoption"):
+		return
+	if not _check(scheduler.call("owner_of", key) == "" and world.get("_auto_assignments").is_empty(),
+			"cold adoption did not deserialize an old runtime ticket"):
+		return
+	world.call("set_player_simulation_speed", 3.0)
+	world.call("set_simulation_paused", false)
+	if not _check(await _wait(func(): return _sow_count(world, plot) == 1, 90),
+			"fresh automatic dispatch continues from the carried berry"):
+		return
+	for _frame in 30:
+		await process_frame
+	var plant: Dictionary = world.call("plant_info", plot)
+	_check(bool(plant.get("roots", false)) and _sow_count(world, plot) == 1
+			and scheduler.call("owner_of", key) == "" and int(colony.call("cargo_total", BERRY)) == 0
+			and int(colony.call("storage_total_all", BERRY)) == 0,
+			"one real sow commit after Continue, no phantom stock or leftover claim")
+
+
+func _interrupt_for_sleep(world: Node, colony: Object, worker: Node, resident: String,
+		scheduler: Object, key: String, bin: String, source: Vector2i, plot: Vector2i) -> void:
+	# Controlled need input only. The live clock must cross the threshold;
+	# the fixture does not call stop, release, rest, or a game tick directly.
+	var just_above: float = Rest.REST_START_THRESHOLD + Rest.DRAIN_PER_SIMULATED_SECOND * 0.05
+	colony.call("set_energy_value", resident, just_above)
+	if not _check(not bool(colony.call("should_rest", resident)) and not bool(worker.get("is_resting")),
+			"resident at work just above normal rest threshold"):
+		return
+	if not _check(await _wait(func(): return bool(worker.get("is_resting")), 10),
+			"live needs update triggers ordinary sleep"):
+		return
+	_check(scheduler.call("owner_of", key) == "" and _cargo(colony, resident) == 1
+			and _source_count(world, colony, bin, source) == 0 and _sow_count(world, plot) == 0,
+			"sleep releases the plot ticket without consuming the carried seed")
 
 
 func _pick_plot(world: Node, here: Vector2i, source: Vector2i) -> Vector2i:
