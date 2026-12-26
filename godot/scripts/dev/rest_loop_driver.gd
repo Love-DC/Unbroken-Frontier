@@ -164,8 +164,8 @@ func _test_config_and_defaults() -> void:
 		float(cfg["initial"]) == 100.0 \
 			and float(cfg["min"]) == 0.0 \
 			and float(cfg["max"]) == 100.0 \
-			and is_equal_approx(float(cfg["drain_per_simulated_second"]) * 25.0, 3.75) \
-			and is_equal_approx(float(cfg["restore_per_simulated_second"]) * 25.0, 5.0) \
+			and is_equal_approx(float(cfg["drain_per_simulated_second"]) * 50.0, 3.75) \
+			and is_equal_approx(float(cfg["restore_per_simulated_second"]) * 50.0, 5.0) \
 			and float(cfg["rest_start_threshold"]) == 25.0 \
 			and float(cfg["rest_end_threshold"]) == 85.0,
 		JSON.stringify(cfg))
@@ -220,17 +220,17 @@ func _test_energy_ledger_bounds() -> void:
 		"energy=%.4f" % float(probe.call("energy_value", "probe-a")))
 
 
-## One colony hour is 25 simulated seconds; two half steps must drain the same energy.
+## One colony hour is 50 simulated seconds; two half steps must drain the same energy.
 func _test_awake_drain() -> void:
 	_set_energy_all(100.0)
 	_hold_food(100.0)
-	_advance(1, 25.0)
+	_advance(1, 50.0)
 	var one_hour: float = _energy(_id0())
 	_check("awake_drain_matches_config",
 		absf(one_hour - 96.25) < 0.001,
 		"energy=%.4f expected=96.25 (one colony hour)" % one_hour)
 	_set_energy_all(100.0)
-	_advance(2, 12.5)
+	_advance(2, 25.0)
 	var two_halves: float = _energy(_id0())
 	_check("drain_is_linear_in_simulation_delta",
 		absf(two_halves - 96.25) < 0.001,
@@ -256,11 +256,11 @@ func _test_rest_restore() -> void:
 	_check("rest_holds_no_work_claim", (_controller.call("work_claims") as Dictionary).is_empty(),
 		JSON.stringify(_controller.call("work_claims")))
 	var before: float = _energy(_id0())
-	_advance(50, 0.5)
+	_advance(100, 0.5)
 	var after: float = _energy(_id0())
 	_check("rest_restores_matches_config",
 		absf((after - before) - 5.0) < 0.01,
-		"delta=%.4f expected=5.0 in 25s on ground" % (after - before))
+		"delta=%.4f expected=5.0 in 50s on ground" % (after - before))
 	_check("rest_is_kept_above_start_threshold",
 		_resting(_id0()) and after > RestConfigScript.REST_START_THRESHOLD \
 			and after < RestConfigScript.REST_END_THRESHOLD,
@@ -279,7 +279,7 @@ func _test_bed_rest() -> void:
 	_advance(1, 0.5)
 	_check("completed_bed_rest", _resting(_id0()) and bool((_controller.call("energy_state", _id0()) as Dictionary).get("in_bed", false)), _state_line(_id0()))
 	var before: float = _energy(_id0())
-	_advance(50, 0.5)
+	_advance(100, 0.5)
 	_check("bed_rest_recovers_faster_than_ground", _resting(_id0()) and bool((_controller.call("energy_state", _id0()) as Dictionary).get("in_bed", false)) and absf(_energy(_id0()) - before - 7.5) < 0.01, _state_line(_id0()))
 	_reset_world()
 	_controller.call("teleport_colonist", 0, _tile_center(ORE))
@@ -293,7 +293,7 @@ func _test_bed_rest() -> void:
 	_check("bed_trip_reaches_sleeping_tile", reached, _state_line(_id0()))
 	_check("bed_can_be_demolished", bool(_controller.call("demolish_building", id)), id)
 	before = _energy(_id0())
-	_advance(50, 0.5)
+	_advance(100, 0.5)
 	_check("destroyed_bed_rest_returns_to_ground_rate", _resting(_id0()) and not bool((_controller.call("energy_state", _id0()) as Dictionary).get("in_bed", true)) and absf(_energy(_id0()) - before - 5.0) < 0.01, _state_line(_id0()))
 
 
@@ -353,7 +353,7 @@ func _test_two_resters() -> void:
 	var before0: float = _energy(_id0())
 	var before1: float = _energy(_id1())
 	var rest_pos: Vector2 = _controller.call("colonist_positions")[0] as Vector2
-	_advance(50, 0.5)
+	_advance(100, 0.5)
 	_check("resters_recover_independently",
 		_resting(_id0()) and _resting(_id1()) \
 			and absf(_energy(_id0()) - before0 - 5.0) < 0.01 \
@@ -370,7 +370,7 @@ func _test_two_resters() -> void:
 func _test_resume_work() -> void:
 	_hold_food(100.0)
 	var steps: int = 0
-	while _resting(_id0()) and steps < 700:
+	while _resting(_id0()) and steps < 1400:
 		_advance(1, 0.5)
 		steps += 1
 	_check("rest_ends_at_the_end_threshold",
@@ -1564,7 +1564,7 @@ func _shelter_case(mode: String) -> void:
 			_check("sleeping_bed_occupied_for_other", (_controller.call("_occupied_bed_tiles", _node(1)) as Dictionary).has(want))
 			var t: float = _controller.call("simulation_time")
 			var energy := _energy(_id0())
-			var woke := _advance_until(func(): return not _resting(_id0()), 1200, 0.25)
+			var woke := _advance_until(func(): return not _resting(_id0()), 2400, 0.25)
 			var elapsed: float = float(_controller.call("simulation_time")) - t
 			var rate := RestConfigScript.RESTORE_PER_SIMULATED_SECOND * RestConfigScript.BED_RESTORE_MULTIPLIER * RestConfigScript.SHELTERED_BED_RESTORE_MULTIPLIER
 			var expected := (RestConfigScript.REST_END_THRESHOLD - energy) / rate
