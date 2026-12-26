@@ -390,15 +390,28 @@ func duplicate_profile(profile_id: String, display_name: String = "") -> String:
 	if not profiles.has(profile_id):
 		last_error = "unknown work identity '%s'" % profile_id
 		return ""
-	var name: String = display_name if display_name != "" else profile_name(profile_id)
-	var copy: String = create_profile(name, profile_policy(profile_id))
-	if copy == "":
-		return ""
-	# Give the copy a distinguishable default name instead of two identical rows
-	# in the list; the player can rename it immediately.
-	if display_name == "":
-		rename_profile(copy, "%s 2" % name)
-	return copy
+	var name: String = display_name
+	if name == "":
+		name = _default_copy_name(profile_name(profile_id))
+	return create_profile(name, profile_policy(profile_id))
+
+
+## Choose the final name before creating a profile. Reserve space for the
+## suffix so copying even a maximum-length name cannot fail a later rename.
+## Only automatic names are made unique; explicit names retain existing rules.
+func _default_copy_name(source: String) -> String:
+	var used: Dictionary = {}
+	for id in profiles.keys():
+		used[profile_name(str(id))] = true
+	var base: String = source.strip_edges()
+	var number: int = 2
+	while true:
+		var suffix: String = " %d" % number
+		var candidate: String = base.left(MAX_ID_LENGTH - suffix.length()).strip_edges() + suffix
+		if not used.has(candidate):
+			return candidate
+		number += 1
+	return ""
 
 
 ## Renaming touches the name only: the id, the policy and every member stay put.

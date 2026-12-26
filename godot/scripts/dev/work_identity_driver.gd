@@ -307,6 +307,7 @@ func _run_full() -> void:
 	_test_rename_keeps_identity()
 	_test_identity_name_errors()
 	_test_duplicate_is_independent()
+	_test_default_copy_names()
 	_test_delete_rules()
 	_test_missing_job_is_off()
 	_test_bulk_assignment()
@@ -502,6 +503,44 @@ func _test_duplicate_is_independent() -> void:
 		"original=%d copy=%s" % [_priority(str(ids[0]), "mining"),
 			str(_profile_named("Diggers copy").get("policy", {}))])
 	_controller.call("delete_work_profile", copy_id)
+
+
+## Use an independent settings instance so edge cases never alter the live colony.
+func _test_default_copy_names() -> void:
+	var settings := WorkSettingsScript.new()
+	var original: String = settings.create_profile("Builders", {"construction": 2})
+	var first: String = settings.duplicate_profile(original)
+	var second: String = settings.duplicate_profile(original)
+	_check("default_copy_names_are_distinct",
+		first != "" and second != "" and first != second
+		and settings.profile_name(first) == "Builders 2"
+		and settings.profile_name(second) == "Builders 3", str(settings.profile_ids()))
+	var long_name: String = "建".repeat(WorkSettingsScript.MAX_ID_LENGTH)
+	var long_id: String = settings.create_profile(long_name, {"hauling": 3})
+	var long_copy: String = settings.duplicate_profile(long_id)
+	var long_copy_two: String = settings.duplicate_profile(long_id)
+	var clean_error: bool = settings.last_error == ""
+	_check("default_copy_long_name_is_valid",
+		long_copy != "" and long_copy_two != "" and long_copy != long_copy_two
+		and settings.profile_name(long_id) == long_name
+		and settings.profile_name(long_copy).length() == WorkSettingsScript.MAX_ID_LENGTH
+		and settings.profile_name(long_copy).ends_with(" 2")
+		and settings.profile_name(long_copy_two).ends_with(" 3")
+		and clean_error, settings.profile_name(long_copy))
+	_check("default_copy_policy_and_members",
+		settings.profile_policy(long_copy) == settings.profile_policy(long_id)
+		and settings.member_count(long_copy) == 0
+		and settings.set_profile_priority(long_copy, "hauling", 1)
+		and settings.profile_priority(long_id, "hauling") == 3, "independent policy")
+	var before: Array = settings.profile_ids()
+	var refused: String = settings.duplicate_profile(original, "x".repeat(WorkSettingsScript.MAX_ID_LENGTH + 1))
+	_check("invalid_copy_name_leaves_no_profile",
+		refused == "" and settings.profile_ids() == before and settings.last_error != "",
+		settings.last_error)
+	var explicit_copy: String = settings.duplicate_profile(original, "Builders")
+	_check("explicit_copy_name_preserved",
+		explicit_copy != "" and settings.profile_name(explicit_copy) == "Builders"
+		and settings.last_error == "", settings.profile_name(explicit_copy))
 
 
 ## Acceptance #6: a staffed identity cannot be deleted.
