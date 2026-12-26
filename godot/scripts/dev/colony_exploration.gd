@@ -8538,7 +8538,9 @@ func _execute_wall_repair_order(repeat: bool = false) -> Dictionary:
 		var actor := _colonist_by_id(id)
 		var tile: Vector2i = offer.tile
 		var plan := _plan_adjacent(actor.call("world_tile"), tile, WORK_APPROACH_PROBES, MOVE_PATH_BUDGET)
-		if plan.get("ok", false) and _claim_manual(id, "repair:" + str(offer.wall)):
+		if not plan.get("ok", false):
+			return {"ok": false, "error": tr("Could not find a repair spot right now. Try again.")}
+		if _claim_manual(id, "repair:" + str(offer.wall)):
 			var approach: Vector2i = plan.goal
 			if bool(actor.call("command_work_path", plan.path, ExplorationScript.tile_center_world(approach),
 					approach, "repair_wall", tile, offer.wall, "repair_repeat" if repeat else "", MOVE_PATH_BUDGET, "manual")):
