@@ -33,6 +33,7 @@ var fog_mode := ""
 var build_storehouse := false
 var prove_iron_source := false
 var prove_iron_depot := false
+var prove_iron_supply := false
 
 
 func _initialize() -> void:
@@ -41,7 +42,9 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args in [PackedStringArray(["--prepare-iron-source"]), PackedStringArray(["--prepare-iron-depot"])]:
+	if args in [PackedStringArray(["--prepare-iron-source"]), PackedStringArray(["--prepare-iron-depot"]),
+			PackedStringArray(["--prepare-iron-supply"])]:
+		prove_iron_supply = args[0] == "--prepare-iron-supply"
 		prove_iron_depot = args[0] == "--prepare-iron-depot"
 		prove_iron_source = true
 		args = PackedStringArray(["--prepare"])
@@ -297,6 +300,9 @@ func _prove_iron_source(world: Node, colony: Object, hud: Node, scout: Node, sto
 	if world.call("is_simulation_paused"):
 		await _click(pause.get_center())
 	world.call("select_colonist", 0)
+	if prove_iron_supply:
+		await _prove_iron_supply(world, colony, hud, scout, storage)
+		return
 	var fog: Object = world.get("fog")
 	var mined_by_tile: Dictionary = {}
 	var mined_total := 0
@@ -346,6 +352,116 @@ func _prove_iron_source(world: Node, colony: Object, hud: Node, scout: Node, sto
 			_check(int(colony.call("storage_total", storage, PLANK)) == 4, "four naturally produced planks remain available")
 			return
 	_check(false, "bounded scouting could not reach the requested natural iron", "mined=%d" % mined_total)
+
+
+func _prove_iron_supply(world: Node, colony: Object, hud: Node, scout: Node, storage: String) -> void:
+	const IRON := "ore.iron"
+	var fog: Object = world.get("fog")
+	var start: Vector2i = scout.call("world_tile")
+	var deadline := Time.get_ticks_msec() + 180_000
+	var tried_moves := {}
+	var tried_veins := {}
+	var mined_by_tile := {}
+	var mined_total := 0
+	var arrived := 0
+	var rejected_moves := 0
+	var rejected_veins := 0
+	var timed_out := 0
+	var fallback_moves := 0
+
+	while Time.get_ticks_msec() + 1000 <= deadline:
+		var here: Vector2i = scout.call("world_tile")
+		var targets: Array[Vector2i] = []
+		var frontier: Array[Vector2i] = []
+		var sight_edge: Array[Vector2i] = []
+		# Test navigation has no terrain or ore oracle: only read live visible cells.
+		for key in fog.state.visible_keys():
+			var tile := Memory.tile_from_key(key)
+			if not fog.state.is_visible(tile) or (tile - start).length_squared() > 4096:
+				continue
+			var ore: Dictionary = world.call("surface_ore_info", tile)
+			if not tried_veins.has(tile) and int(ore.get("ore_id", 0)) == Ore.ORE_IRON \
+					and int(ore.get("remaining", 0)) > 0:
+				targets.append(tile)
+			if tile == here or tried_moves.has(tile) or not bool(world.call("is_tile_walkable", tile)):
+				continue
+			var borders_lost_sight := false
+			for d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				if not fog.state.is_visible(tile + d):
+					borders_lost_sight = true
+				if not fog.state.is_explored(tile + d):
+					frontier.append(tile)
+					break
+			if borders_lost_sight:
+				sight_edge.append(tile)
+		var nearer := func(a: Vector2i, b: Vector2i) -> bool:
+			var da := (a - here).length_squared()
+			var db := (b - here).length_squared()
+			return da < db if da != db else (a.y < b.y or (a.y == b.y and a.x < b.x))
+		targets.sort_custom(nearer)
+		frontier.sort_custom(nearer)
+
+		if not targets.is_empty() and tried_veins.size() < 8:
+			var tile := targets[0]
+			tried_veins[tile] = true
+			if not fog.state.is_visible(tile):
+				continue
+			var before: Dictionary = world.call("surface_ore_info", tile)
+			var pile := int(world.call("ground_item_count", tile, IRON))
+			if pile < 0 or not bool(world.call("command_selected_mine", tile)):
+				rejected_veins += 1
+				continue
+			var mine_budget := mini(55, int((deadline - Time.get_ticks_msec()) / 1000.0))
+			if not _check(mine_budget > 0, "time remains to mine accepted natural vein", str(tile)):
+				return
+			if not _check(await _wait(func() -> bool:
+				if not fog.state.is_visible(tile):
+					return false
+				var live: Dictionary = world.call("surface_ore_info", tile)
+				return int(live.get("remaining", -1)) == 0, mine_budget),
+					"accepted natural iron order exhausts the vein", str(tile)):
+				return
+			var extracted := int(world.call("ground_item_count", tile, IRON)) - pile
+			if not _check(extracted > 0 and extracted == int(before.get("remaining", 0)),
+					"vein reduction equals physical ore deposited", str(tile)):
+				return
+			mined_by_tile[tile] = extracted
+			mined_total += extracted
+			if mined_total >= 8:
+				await _prove_iron_depot(world, colony, hud, scout, storage, mined_by_tile, mined_total)
+				return
+			continue
+
+		if tried_moves.size() >= 16:
+			break
+		# Woodworking has already explored the starting neighborhood. Move to a
+		# currently visible edge to refresh sight before looking for new frontier.
+		if frontier.is_empty():
+			if sight_edge.is_empty():
+				break
+			sight_edge.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+				var da := (a - start).length_squared()
+				var db := (b - start).length_squared()
+				return da > db if da != db else nearer.call(a, b))
+			frontier = sight_edge
+			fallback_moves += 1
+		var waypoint := frontier[0]
+		tried_moves[waypoint] = true
+		if not bool(world.call("command_selected_move", Memory.tile_center_world(waypoint))):
+			rejected_moves += 1
+			continue
+		var move_budget := mini(12, int((deadline - Time.get_ticks_msec()) / 1000.0))
+		if move_budget <= 0:
+			break
+		if await _wait(func() -> bool: return scout.call("world_tile") == waypoint, move_budget):
+			arrived += 1
+			await process_frame
+		else:
+			timed_out += 1
+
+	_check(false, "bounded visible exploration supplies eight natural iron",
+			"mined=%d arrivals=%d rejected_moves=%d move_timeouts=%d veins_tried=%d rejected_veins=%d fallback_moves=%d"
+			% [mined_total, arrived, rejected_moves, timed_out, tried_veins.size(), rejected_veins, fallback_moves])
 
 
 func _prove_iron_depot(world: Node, colony: Object, hud: Node, scout: Node, storage: String,
@@ -604,7 +720,7 @@ func _check(ok: bool, label: String, detail: String = "") -> bool:
 	return ok
 
 func _finish() -> void:
-	var phase := "iron-depot" if prove_iron_depot else ("iron-source" if prove_iron_source else ("verify" if reading else "prepare"))
+	var phase := "iron-supply" if prove_iron_supply else ("iron-depot" if prove_iron_depot else ("iron-source" if prove_iron_source else ("verify" if reading else "prepare")))
 	print("UF_FRESH_PLANK phase=", phase, " passed=", checks - failures,
 		" total=", checks, " failed=", failures)
 	quit(0 if failures == 0 and checks > 0 else 1)
