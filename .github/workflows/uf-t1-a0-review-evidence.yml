@@ -1,4 +1,4 @@
-name: UF public exact cooking fixture evidence
+name: UF final delivery evidence (pinned exact sources)
 
 on:
   pull_request:
@@ -13,22 +13,23 @@ jobs:
   exact-review-head:
     name: ${{ matrix.suite }} at ${{ matrix.source }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 23
     strategy:
       fail-fast: false
       max-parallel: 1
       matrix:
         include:
-          - suite: cooking-fixture
-            source: d7134166125afc5af415772614ca3a2ac47f9162
-            script: food_loop_test.tscn
-            marker: COOKING_RESULT
-            result: '^\[COOKING_RESULT\] total=20 failed=0 ok=true$'
+          - suite: main-cooking
+            source: b5fc0c24c3c662302811cdbd63a36fbb001651cd
+          - suite: seed-core-food
+            source: 7c0646a7a1cfed77897a67f0d47477d4d9a67464
+          - suite: resident-baseline
+            source: b5fc0c24c3c662302811cdbd63a36fbb001651cd
+          - suite: resident-candidate
+            source: eb317913b4dff8a3fd44ca212f7bd4063da53bc8
     env:
       EXPECTED_SHA: ${{ matrix.source }}
-      SCRIPT: ${{ matrix.script }}
-      MARKER: ${{ matrix.marker }}
-      RESULT_RE: ${{ matrix.result }}
+      SUITE: ${{ matrix.suite }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,7 +37,8 @@ jobs:
           ref: ${{ matrix.source }}
           persist-credentials: false
           submodules: recursive
-      - name: Verify exact head, import and run the existing test
+      - name: Verify exact head, install pinned Godot and import
+        id: setup
         shell: bash
         run: |
           set -euo pipefail
@@ -45,15 +47,73 @@ jobs:
           engine="$(mktemp -d "$RUNNER_TEMP/godot.XXXXXXXX")"
           curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o "$engine/godot.zip"
           unzip -q "$engine/godot.zip" -d "$engine"
-          godot="$engine/Godot_v4.7.2-stable_linux.x86_64"
-          chmod +x "$godot"
-          "$godot" --version | grep -E '^4\.7\.2\.stable\.'
-          home="$(mktemp -d "$RUNNER_TEMP/uf-core.XXXXXXXX")"
-          export HOME="$home" XDG_DATA_HOME="$home/data" XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache"
-          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
-          timeout 4m "$godot" --headless --editor --import --quit --path godot
-          log="$RUNNER_TEMP/core-result.log"
-          timeout 4m "$godot" --headless --fixed-fps 30 --quit-after 16000 --path godot "res://scenes/dev/$SCRIPT" -- --uf-food-mode=cooking 2>&1 | tee "$log"
-          test "$(grep -c "^\[$MARKER\]" "$log")" = 1
-          grep -Eq "$RESULT_RE" "$log"
+          install -m 755 "$engine/Godot_v4.7.2-stable_linux.x86_64" "$engine/godot"
+          printf '%s\n' "$engine" >> "$GITHUB_PATH"
+          "$engine/godot" --version | grep -E '^4\.7\.2\.stable\.'
+          p="$(mktemp -d /tmp/uf-evidence-import.XXXXXXXX)"
+          HOME="$p" XDG_DATA_HOME="$p/data" XDG_CACHE_HOME="$p/cache" XDG_CONFIG_HOME="$p/config" timeout 4m "$engine/godot" --headless --editor --import --quit --path godot
+      - name: Run final Core and Food without duplicating dedicated A0 modes
+        if: matrix.suite == 'seed-core-food' || matrix.suite == 'main-cooking' || matrix.suite == 'resident-candidate'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re, subprocess, tempfile
+          from pathlib import Path
+
+          def check(name, flags, marker, profile):
+              env = dict(os.environ, HOME=profile, XDG_DATA_HOME=profile,
+                         XDG_CONFIG_HOME=profile + "/config", XDG_CACHE_HOME=profile + "/cache")
+              log = Path(os.environ["RUNNER_TEMP"]) / (name + ".log")
+              with log.open("w") as dest:
+                  p = subprocess.run(["godot","--headless","--path","godot",*flags],
+                                     env=env,stdout=dest,stderr=subprocess.STDOUT,timeout=225)
+              lines = log.read_text(errors="replace").splitlines()
+              matches = [s for s in lines if re.fullmatch(marker,s)]
+              errors = [s for s in lines if s.startswith(("SCRIPT ERROR:","ERROR:")) and
+                        not re.match(r"^ERROR: (Capture not registered: 'beehave'\.|[0-9]+ resources still in use at exit )",s)]
+              for s in matches:
+                  print(f"{name}: {s}", flush=True)
+              if p.returncode or len(matches) != 1 or errors:
+                  for s in lines[-35:]:
+                      print(s, flush=True)
+                  raise SystemExit(f"{name}: exit={p.returncode} markers={len(matches)} unexpected_errors={len(errors)}")
+
+          def isolated(name, flags, marker):
+              with tempfile.TemporaryDirectory(prefix="uf-evidence.") as path:
+                  check(name,flags,marker,path)
+
+          common = ["--fixed-fps","30","--quit-after","16000"]
+          if os.environ["SUITE"] == "main-cooking":
+              isolated("main-cooking",common + ["res://scenes/dev/food_loop_test.tscn","--","--uf-food-mode=cooking"],
+                       r"\[COOKING_RESULT\] total=20 failed=0 ok=true")
+              raise SystemExit(0)
+          for name, tag, pattern in [
+              ("health_state","HEALTH_STATE_RESULT",r"total=[1-9]\d* failed=0 ok=true"),
+              ("underground_ledger","UNDERGROUND_RESULT",r"checks=[1-9]\d* failures=0"),
+              ("power_grid","POWER_GRID_RESULT",r"checks=[1-9]\d* failures=0 ok=true"),
+              ("power_grid_integration","POWER_GRID_INTEGRATION_RESULT",r"checks=[1-9]\d* failures=0 ok=true"),
+              ("progress_units","PROGRESS_UNITS_RESULT",r"total=[1-9]\d* failed=0 ok=true"),
+              ("tech_catalog","TECH_CATALOG_RESULT",r"total=[1-9]\d* failed=0 ok=true"),
+              ("industrial_survival","INTEGRATION_RESULT",r"checks=10 failures=0")]:
+              isolated("core-" + name, common + ["--script",f"res://scripts/world/test_{name}.gd"], rf"\[{tag}\] {pattern}")
+          if os.environ["SUITE"] == "resident-candidate":
+              core_script = Path("tools/check-colony.ps1").read_text()
+              if "'progress_units','tech_catalog','needs_ledger','industrial_survival'" not in core_script:
+                  raise SystemExit("Core needs-ledger registration missing")
+              print("needs_ledger covered by dedicated exact-head job 160758075316", flush=True)
+          for name in ("farming","growing","cooking","dining","recovery"):
+              isolated("food-" + name,common + ["res://scenes/dev/food_loop_test.tscn","--","--uf-food-mode=" + name],
+                       rf"\[{name.upper()}_RESULT\] total=[1-9]\d* failed=0 ok=true")
+          PY
+      - name: Resident needs, actual rest and resumed work
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && (matrix.suite == 'resident-baseline' || matrix.suite == 'resident-candidate') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          profile="$(mktemp -d /tmp/uf-rest-forage.XXXXXXXX)"
+          log="$RUNNER_TEMP/resident-resume.log"
+          env HOME="$profile" XDG_DATA_HOME="$profile" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache" \
+            timeout 12m godot --headless --path godot --script res://scripts/dev/test_resident_needs_resume.gd 2>&1 | tee "$log"
+          test "$(grep -Fxc 'UF_RESIDENT_NEEDS_RESUME 22/22' "$log")" = 1
           if grep -E '^(SCRIPT ERROR:|ERROR:|FAIL )' "$log"; then exit 1; fi
