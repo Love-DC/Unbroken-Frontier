@@ -1,6 +1,7 @@
 extends "res://scripts/dev/test_official_mod_player_flow.gd"
 
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
+const Catalog := preload("res://scripts/rules/module_catalog.gd")
 const Launch := preload("res://scripts/rules/world_launch.gd")
 const RETRY_SLOT := "colony_4"
 const PACK := "fixture.workrate"
@@ -61,9 +62,15 @@ func _only(path: String, files: Array, dirs: Array) -> bool:
 
 func _deny() -> bool:
 	var label := current_scene.find_child("ColonyErrorDetail", true, false) as Label
-	return _check(is_instance_valid(label) and label.is_visible_in_tree() and PACK in label.text
+	var blocked := _check(is_instance_valid(label) and label.is_visible_in_tree() and PACK in label.text
 			and "save requires v1" in label.text and not root.has_meta(Launch.KEY),
 			"missing v1 keeps the menu open with no staged launch")
+	var folder := current_scene.find_child("ModRecoveryFolder", true, false) as LineEdit
+	var copy := current_scene.find_child("CopyModRecoveryFolder", true, false) as Button
+	var located := _check(is_instance_valid(copy) and copy.is_visible_in_tree() and is_instance_valid(folder) and folder.is_visible_in_tree() and not folder.editable
+			and folder.select_all_on_focus and folder.text == ProjectSettings.globalize_path(Catalog.ROOT),
+			"retry shows the exact local MOD directory in a read-only copyable field")
+	return blocked and located
 
 
 func _reach_missing() -> bool:
