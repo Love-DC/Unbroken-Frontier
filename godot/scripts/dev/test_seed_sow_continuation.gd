@@ -3,12 +3,13 @@ extends "res://scripts/dev/test_fresh_first_meal.gd"
 ## Headless Linux integration fixture, one fresh profile per mode:
 ## XDG_DATA_HOME=$(mktemp -d /tmp/uf-seed-sow.XXXXXXXX) godot --headless --path godot \
 ##   --script res://scripts/dev/test_seed_sow_continuation.gd -- storage
-## Modes: storage, ground, pause, manual, unmark, save-reload, sleep.
+## Modes: storage, ground, pause, manual, unmark, save-reload, sleep, reject-sow.
 ## For a cold reload, run prepare-cold then verify-cold as separate Godot
 ## processes in the same fresh profile. Each exact SHA gets its own profile.
 ## Only initial stock (and energy in sleep mode) is a fixture, not routes, work tickets, cargo at handoff,
 ## or crop results. Auto hauling remains eligible on the observed worker.
 const Coords = preload("res://scripts/world/chunk_coords.gd")
+const Chunk = preload("res://scripts/world/chunk_data.gd")
 const Ecology = preload("res://scripts/world/plant_ecology.gd")
 const Rest = preload("res://scripts/world/rest_config.gd")
 const COLD_WITNESS := "user://seed-sow-cold-witness.json"
@@ -20,7 +21,7 @@ func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var reading: bool = args == PackedStringArray(["verify-cold"])
 	if args.size() != 1 or args[0] not in [
-			"storage", "ground", "pause", "manual", "unmark", "save-reload", "sleep", "prepare-cold", "verify-cold"] \
+			"storage", "ground", "pause", "manual", "unmark", "save-reload", "sleep", "prepare-cold", "verify-cold", "reject-sow"] \
 			or OS.get_name() != "Linux" or DisplayServer.get_name() not in ["headless", "X11"] \
 			or Guard.exact_home("uf-seed-sow.") == "" or reading != FileAccess.file_exists(COLD_WITNESS) \
 			or (not reading and DirAccess.dir_exists_absolute("user://saves")):
@@ -158,6 +159,9 @@ func _exercise(world: Node) -> void:
 			"same plot owner at first cargo frame; pickup claim is no longer needed",
 			"mode=%s owner=%s active=%s" % [mode, scheduler.call("owner_of", key), assignment]):
 		return
+	if mode == "reject-sow":
+		await _reject_sow_commit(world, colony, worker, worker_id, scheduler, key, bin, source, plot)
+		return
 	if mode == "prepare-cold":
 		_write_cold_witness(world, worker_id, bin, plot)
 		return
@@ -203,6 +207,40 @@ func _exercise(world: Node) -> void:
 	_check(bool(plant.get("roots", false)) and _cargo(colony, worker_id) == 0
 			and _source_count(world, colony, bin, source) == 0 and scheduler.call("owner_of", key) == "",
 			"one rooted plant, zero extra berries and released claim")
+
+
+func _reject_sow_commit(world: Node, colony: Object, worker: Node, resident: String,
+		scheduler: Object, key: String, bin: String, source: Vector2i, plot: Vector2i) -> void:
+	# Test-only, unsaved projection of the live chunk's existing history.
+	# The real streamer can still answer can_sow_berry from the live plot.
+	# Its actual commit must refuse adding an event to a read-only view.
+	var coord := Coords.world_to_chunk(plot)
+	var live: Object = world.call("chunk_data", coord)
+	var streamer: Object = world.get("_streamer")
+	if not _check(live != null and bool(streamer.call("can_sow_berry", plot))
+			and not bool(world.call("work_note_contains", resident, "history origin is read-only")),
+			"active plot starts eligible with no prior history-write failure"):
+		return
+	var read_source := Chunk.new(coord)
+	read_source.plant_history_events = live.get("plant_history_events").duplicate(true)
+	read_source.plant_history_next_sequence = int(live.get("plant_history_next_sequence"))
+	read_source.plant_history_checkpoint_time = float(live.get("plant_history_checkpoint_time"))
+	live.call("set_plant_history_event_source", read_source)
+	if not _check(bool(streamer.call("can_sow_berry", plot)) and _sow_count(world, plot) == 0,
+			"shared history does not make the soil fail the preflight"):
+		return
+	var failed_before: int = int(world.call("debug_failures_for", key))
+	if not _check(await _wait(func(): return bool(world.call("work_note_contains", resident, "history origin is read-only")), 90),
+			"resident reaches the live plot and the real history commit rejects the event"):
+		return
+	world.call("set_simulation_paused", true)
+	var plant: Dictionary = world.call("plant_info", plot)
+	_check(bool(world.call("_is_adjacent_to", worker.call("world_tile"), plot))
+			and int(world.call("debug_failures_for", key)) == failed_before + 1
+			and scheduler.call("owner_of", key) == "" and _sow_count(world, plot) == 0
+			and not bool(plant.get("roots", false)) and _cargo(colony, resident) == 1
+			and int(colony.call("cargo_total", BERRY)) == 1 and _source_count(world, colony, bin, source) == 0,
+			"rejected commit restores the sole carried seed and releases the plot without planting")
 
 
 func _write_cold_witness(world: Node, resident: String, bin: String, plot: Vector2i) -> void:
