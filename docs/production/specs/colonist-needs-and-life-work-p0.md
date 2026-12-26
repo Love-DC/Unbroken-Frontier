@@ -1,6 +1,6 @@
 # UF 居民自主需求与生活工作循环 P0 技术规格
 
-**状态：** 技术设计归档；P0-S1 可独立实施（§8）。仅设计，本轮未改代码、未运行 Godot/CI。
+**状态：** 技术规格审查修订 r2（2026-12-26）；P0-S1 满足实施准入（§8）。仅设计规格，未改游戏代码。
 **关联：** [#1122](https://github.com/Love-DC/Unbroken-Frontier/issues/1122)（殖民者完整系统 v0.3 · P0 需求自主生活工作）、[#103](https://github.com/Love-DC/Unbroken-Frontier/issues/103) 及 [2026-12-26 技术准入补充](https://github.com/Love-DC/Unbroken-Frontier/issues/103#issuecomment-8093541820)、[居民自主行为与工作调度 v0.1](../../game-design/resident-behavior-and-work.md)、[战斗、防御与居民健康 v0.1](../../game-design/combat-defense-and-health.md)、[#1110 经济数值基准](https://github.com/Love-DC/Unbroken-Frontier/issues/1110)。
 **源码基线：** `main` = `3377de5d5d255e3998f4d6de0ea8d8efcaee4df4`（2026-12-26 13:01 UTC，#1133）。
 
@@ -78,7 +78,9 @@ func value(id, ch) -> float                 # 缺省 initial，只读不落行
 func has_value(id, ch); func holder_ids(ch) -> Array
 func report_rows(ch) -> Array; func report_dict(ch) -> Dictionary
 func is_alive(id) -> bool
-func ensure_holders(ids) -> int             # 合法 id 补齐全部通道 initial；返回新增数
+func ensure_food_values(ids: Array) -> int   # 逐通道补齐；返回新增数，已有值不改
+func ensure_energy_values(ids: Array) -> int
+func ensure_health_values(ids: Array) -> int
 func validate_holders(known_ids, ch) -> String
 func set_value(id, ch, raw) -> bool; func eat_food(id, item) -> bool
 func advance_food(delta, living_ids) -> int
@@ -90,9 +92,24 @@ func serialize() -> Dictionary              # {"food":{"values":rows},"energy":�
 func decode(payload, schema_version) -> bool; func clear() -> void
 ```
 
-- S1 逐字保持语义：非法输入不写并置 `last_error`、不抛异常；`value()` 缺省不落行；`set_value` 未知 holder 拒绝，未变返回 true 不标脏；`ensure` 幂等只增不改；`advance_food/energy` 非有限或 ≤0 返回 0，`living_ids` 非 Array 视为全体，**精确比较**判变化（保留 #49 修复）；能量只对 resting 集合乘 床×1.5/有顶×1.10/铺地×1.05 并夹 0..100；`advance_survival_health` 用**扣食物前**值：`starved=max(0,delta-food/drain)` 造成伤害，否则 `resting && food>50` 时只对食物保持 >50 的步长按恢复率加血，死亡返回 0；`eat_food` 需已有记录且 `restore_for(item)>0` 夹 100；`apply_damage` 有限正数且未死才扣；`recover_health` 不复活。
-- 解码按元数据严格保持：`schema<引入版本` 出现字段必拒；`≥` 时必为 `{values:Array}`、二元行、合法 holder、不重复、有限、在范围内、≤64 条；health 从 8 强制完整名册（两段校验）；拒绝文本逐字保持；`decode` 两段式全部成功才提交。
-- **dirty 唯一在 `ColonyState.modified`**：NeedsSystem 不存 dirty；S1 生产写值只经 ColonyState 门面并置 `modified`；`needs()` 只读。新通道只用 `advance_decay` 或显式倍率参数。
+- **逐通道迁移门面（保留）**：ColonyState 必须保留 `ensure_food_values(ids) -> int`、`ensure_energy_values(ids) -> int`、`ensure_health_values(ids) -> int` 三个独立门面，分别转调 NeedsSystem 同名方法并原样返回各自新增数；仅当各自新增数 >0 时置 `modified`。`_prepare_colony_needs` 等现有调用方仍逐通道调用（`:1183/:1199/:1232`），**不得**以全通道 `ensure` 合并替代逐通道迁移调用；NeedsSystem 不提供合并 ensure 门面，避免吞掉各通道独立新增数与脏语义。
+- **写成功与置脏是两个信号**：
+
+| 操作 | 写入成功 | `modified` | 失败语义 |
+|---|---|---|---|
+| `set_food_value` | 已有记录 + 有限 0..100 | `is_equal_approx(old,new)` 为真：返回 true **不置脏**；否则写入并置脏 | 非法 id/未知 holder/越界：原 `last_error`，false，不改状态 |
+| `set_energy_value` | 已有记录 + 有限 0..100 | **精确** `old == new`：返回 true 不置脏；否则写入并置脏 | 原 `last_error`，false，不改状态 |
+| `ensure_*_values` | 合法 holder 且缺失 | 仅新增数 >0 置脏 | 非法 id 跳过；幂等；返回新增数 |
+| `apply_damage` | 已有记录、有限正数、存活 | 存活且有效即写入 `max(0,before-amount)` 并置脏 | 未知/缺失 id：`unknown health holder '<id>'`，0；非有限/≤0：`damage must be a finite positive number`，0；已死（before≤0）：0，不置脏不报错 |
+| `recover_health` | 已有记录、存活、有限正数 | 仅 `after > before` 时写入并置脏 | 缺失/死亡/非有限/≤0：返回 0，不改不置脏（不新增错误文本） |
+| `advance_food/energy` | 合法 delta；逐持有者精确比较 | 仅实际变化人数 >0 置脏；返回变化数 | 非有限/≤0：0；`living_ids` 非 Array 视为全体（原语义） |
+| `advance_survival_health` | 同原有前置条件 | 仅经 apply_damage/recover_health 实际写入时置脏 | 返回带符号变化量；使用扣食物前值 |
+
+- `eat_food` 仍需已有食物记录且 `restore_for(item)>0`，经 `set_food_value` 截到 100（满值近似相等时返回 true 不置脏，原语义保持）；`value()` 缺省不落行；`set_value` 未知 holder 拒绝；`advance_energy` 只对 resting 集合乘 床×1.5/有顶×1.10/铺地×1.05 并夹 0..100；`advance_survival_health` 用扣食物前值：`starved=max(0,delta-food/drain)` 造成伤害，否则 `resting && food>50` 时只对食物保持 >50 的步长按恢复率加血，死亡返回 0；`advance_food/energy` 非有限或 ≤0 返回 0，精确比较（保留 #49 修复）。
+- **不得交出可写引用**：所有读取入口只返回标量或新容器（`report_rows/report_dict/serialize/holder_ids` 每次新建，不暴露内部 `Dictionary/Array`）；NeedsSystem 不存 dirty，`modified` 仍唯一在 `ColonyState`，由门面按上表置位；`needs()` 只读。
+- **解码临时持有、整份成功才采纳**：`decode(payload, schema_version)` 在局部结构解析并校验全部通道，全部通过才提交到该实例；`ColonyState.deserialize` 新建局部 `decoded_needs := NeedsSystem.new()`，与其余字段一并本地解析，整份 payload 校验通过后才一次赋值 `_needs = decoded_needs`；任何中途失败保留原 `_needs` 与原错误语义。严格规则逐字保留：`schema<引入版本` 出现字段必拒；`≥` 时必为 `{values:Array}`、二元行、合法 holder、不重复、有限、在范围内、≤64 条；health 从 8 强制完整名册（两段校验）；拒绝文本逐字保持。
+- **健康名册第二段校验与闩锁**：闩锁随健康账本保存在 NeedsSystem，`decode` 成功后按 `schema_version >= 8` 置位；`validate_holders(known_ids,"health")` 先查未知 holder（错误 `health is recorded for unknown colonist '<holder>'`），闩锁为真时再逐 `known_ids` 查缺失（错误 `health is missing colonist '<id>'`）；**仅成功校验清除闩锁**，错误时保留；接入前用旧入口实跑对照错误文本。`ensure_health_values` 不因补齐清除闩锁。
+- 解码拒绝文本与门面 `last_error` 逐字保持；S1 生产写值只经 ColonyState 门面并置 `modified`；新通道只用 `advance_decay` 或显式倍率参数。
 
 ### 4.3 NeedPolicy（纯判定：事实 → 意图）
 
@@ -117,12 +134,12 @@ func evaluate(values: Dictionary, facts: Dictionary) -> Dictionary
 
 - 流程：意图 → 既有有界规划（候选/路径/床占用）→ 既有预留（WorkScheduler.claim_trip；休息/床无 claim 沿用活角色占用派生）→ 既有执行（command_work_path/start_rest 等）→ 原子提交或安全中止 → 回普通派工按身份优先级重新选任务（不保存“原任务”，不绕过优先级）。
 - 执行器只服从 Policy 的意图与 `interrupt` 权限，不自比阈值；不可行时写现有原因通道并保持原状态。打断统一走 `stop()/cancel_work()` 与 `_release_auto_by_id/_release_manual`，由 `_reconcile_assignments` 收口。critical 越直接指令必须先“规划→预留→确认可行”再释放原指令。
-- 物质守恒：进食等只在执行器同一同步处理“真实物品/库存/货物变更+需求提交”，失败回滚；未完成周期不保存；死亡由健康归零后的 `_set_colonist_dead` 一次清目标/预留/闩锁。
+- 物质守恒：进食等只在执行器同一同步处理“真实物品/库存/货物变更+需求提交”，失败回滚；`feed_one_carried_food` 保留在 ColonyState：先校验参数/存活/接收者食物未满/货物 id/回复值 >0，`eat_food` 失败直接返回 false 且不扣原货；仅 `eat_food` 成功后才同步减少/移除 donor 栈并置脏（原货恢复语义不变）；未完成周期不保存；死亡由健康归零后的 `_set_colonist_dead` 一次清目标/预留/闩锁。
 
 ## 5. 生命周期、时间、存档与性能
 
 - 单帧目标顺序：clock 唯一 `sim_delta`（暂停/非法=0 全链路 no-op，不 bank）→ 固定顺序推进通道（跨通道健康保持扣食物前值）→ 每存活居民一次 `evaluate` → 按权限执行 severe/critical 中断或 routine 仅空闲采纳 → `_reconcile_assignments` → 0.4 秒节拍生活派发与普通 `_dispatch_pass`（跳过需立即满足者；持续/在途生活行为视为忙碌）。
-- 初始化/中断/销毁/恢复：新居民入队经 `ensure_holders`；取消/死亡/切槽按 §4.4；退出清空无外部引用。读档先在局部 NeedsSystem 解码并校验名册后整体替换；位置恢复前不模拟不派工；S1–S3 不存持续状态，读档按值重判，S4 恢复闩锁。
+- 初始化/中断/销毁/恢复：新居民入队经逐通道 `ensure_*_values`（各返回新增数，控制器仍按原逐通道调用）；取消/死亡/切槽按 §4.4；退出清空无外部引用。读档先在局部 NeedsSystem 解码并校验名册后整体替换；位置恢复前不模拟不派工；S1–S3 不存持续状态，读档按值重判，S4 恢复闩锁。
 - 时钟/倍速：只用 `sim_delta`；30/60/120 FPS、1×/2×/3× 同模拟时间结果一致；跨档取单步后最高档，不依赖帧边界；精确比较。
 - 性能（结构分析，未实测）：推进 O(存活×通道) 每帧一遍；Policy 纯阈值常数级、零寻路/零世界扫描；路径与探针预算不变（派工 12 次路径/轮，食物 16 候选/4 探针/1024）；新通道仅 O(1)/人；禁止每帧全图/建筑扫描与无界缓存；实测数据由实施 PR 固定种子基准记录。
 - 存档：S1–S3 schema 10 线格式与语义不变；写盘+回读校验成功后才清 dirty；同步事务不被保存截断。**S4（schema 11）** 增 `needs.activities=[[id,need_id]…]` 显式保存 sustained 闩锁（不含目标/路径/预留/进度），空也写出；缺字段旧档=无闩锁；解码校验 holder 已持有该通道、通道已注册且 sustained、无重复；位置恢复后仅当值 `<end` 才恢复休息（床/原地按原规则），否则忽略清除。回退 S4 不承诺旧代码读 v11 开发期存档，或保留只读解码。
@@ -155,15 +172,24 @@ func evaluate(values: Dictionary, facts: Dictionary) -> Dictionary
 ### P0-S1 详细规格
 
 - **目标/非目标**：把三通道账本实现移入 `NeedsSystem`，ColonyState 保留既有方法为薄门面；行为、数值、schema/线格式、控制器、UI、既有测试均不变；不做 Policy、新需求、寻路/预留改动。
-- **状态/事务**：删除 `ColonyState._food/_energy/_health` 及账本实现，改持 `_needs: NeedsSystem`；`serialize()` 原样输出三字段（同顺序数组、同 float）；`deserialize()` 在局部 NeedsSystem 上 `decode(payload,payload_version)`，全成才替换，失败保持旧状态/旧错误语义。门面覆盖全部现有方法（value/report/should/ensure/set/advance/eat/apply_damage/recover_health/is_alive/validate/report_as_array）；`feed_one_carried_food` 留 ColonyState 仅改内部调用；门面只转调并同步 `modified`，不含业务判断。
+- **状态/事务**：删除 `ColonyState._food/_energy/_health` 及账本实现（含 `_health_requires_complete_roster` 闩锁，迁入 NeedsSystem），改持 `_needs: NeedsSystem`；`serialize()` 原样输出三字段（同顺序数组、同 float）；`deserialize()` 在局部 NeedsSystem 上 `decode(payload,payload_version)`，全成才替换，失败保持旧状态/旧错误语义。门面覆盖全部现有方法（value/report/should/ensure/set/advance/eat/apply_damage/recover_health/is_alive/validate/report_as_array，含三个逐通道 ensure）；`feed_one_carried_food` 留 ColonyState 仅改内部调用，保留失败不扣原货语义；门面只转调并同步 `modified`，不含业务判断。
 - **文件范围**：改 `godot/systems/survival/needs_system.gd`（替占位）、`godot/scripts/world/colony_state.gd`；新增 `godot/systems/survival/need_config.gd`、`godot/scripts/dev/test_needs_ledger.gd`。不改控制器/Colonist/WorldSave/UI/翻译/既有测试/数值/工作流。
-- **依赖约束**：两领域文件显式 `preload/load/extends` 仅允许 `food_config.gd`、`rest_config.gd`、`health_config.gd`、`item_types.gd`；禁止控制器/UI/WorldSave/Fog/Navigation/Chunk/WorkScheduler/Colonist；新增文件不得被控制器引用。
+- **依赖约束**：`NeedsSystem → NeedConfig` 为允许的单向白名单依赖；`needs_system.gd` 显式 `preload/load/extends` 仅允许 `need_config.gd`、`food_config.gd`、`rest_config.gd`、`health_config.gd`、`item_types.gd`；`need_config.gd` 只允许引用三配置与 `item_types.gd`；禁止控制器/UI/WorldSave/Fog/Navigation/Chunk/WorkScheduler/Colonist；新增文件不得被控制器引用。
+- **审查补充反例（S1 必须逐项钉住）**：
+  1. 旧门面三个逐通道 ensure 分别返回各自新增数并仅各自 added>0 时置脏（含 A 通道已满、B 通道新增的混合场景），不得改为全通道合并计数；
+  2. `set_food_value` 近似相等返回 true 不置脏，而 `set_energy_value` 精确相等才返回 true 不置脏；
+  3. `apply_damage`（已死/非法参数/存活有效）与 `recover_health`（缺失/死亡/非法/有效）的置脏及错误保留差异逐项一致；
+  4. `feed_one_carried_food` 失败（含 `eat_food` 失败）不扣原货，成功后需求与货物状态/脏位一致；
+  5. `report_rows/report_dict/serialize/holder_ids` 不交出内部可写引用（调用方改动返回值不影响账本）；
+  6. 整份 ColonyState 解码任一通道/名册中途失败时，原 `_needs` 完全不被替换；
+  7. health schema≥8 完整名册第二段校验：闩锁置位、成功/失败错误文本（与旧入口实跑对照）、仅成功清除闩锁、ensure 不清除；
+  8. 同一夹具改前/改后 `serialize()` 顺序与数值逐字一致、旧 schema 迁移一致、拒绝文本与 `last_error` 一致。
 - **验收**：
-  1. 新测 `godot --headless --path godot --script res://scripts/dev/test_needs_ledger.gd`（输出 `[NEEDS_LEDGER_RESULT] total=N failed=0 ok=true`，退出码 0）：注册表/边界；`value()` 只读不落行；`ensure` 幂等/非法 id 跳过；未知 holder、重复、越界、NaN、类型、反夹带、缺字段、schema10 健康缺行拒绝且原状态不变；60fps 精度、能量四倍率、健康跨零与 >50 步长与现实现一致；同 fixture `serialize()` 三字段与改动前 main 基线 JSON 一致、往返字节一致；旧 schema 迁移一致；`modified`/门面返回/错误一致；注入第 4 测试通道完成存/取/校验/序列化往返。
-  2. 现有回归：`tools/uf.ps1 Food`、`tools/uf.ps1 Core`；`test_day_physiology.gd`（`UF_DAY_PHYSIOLOGY 30/30`）、`test_resident_needs_resume.gd`（`UF_RESIDENT_NEEDS_RESUME 22/22`）；合并前由总控请求公共 CI，未运行项如实标注。
-  3. 静态依赖扫描输出作证据。
+  1. 新测 `godot --headless --path godot --script res://scripts/dev/test_needs_ledger.gd`（输出 `[NEEDS_LEDGER_RESULT] total=N failed=0 ok=true`，退出码 0）：注册表/边界；`value()` 只读不落行；`ensure` 幂等/非法 id 跳过；未知 holder、重复、越界、NaN、类型、反夹带、缺字段、schema10 健康缺行拒绝且原状态不变；60fps 精度、能量四倍率、健康跨零与 >50 步长；同 fixture `serialize()` 三字段与改动前 main 基线 JSON 一致、往返一致；旧 schema 迁移一致；`modified`/门面返回/错误一致；上述 8 条反例逐项断言；注入第 4 测试通道完成存/取/校验/序列化往返。
+  2. 现有回归：`tools/uf.ps1 Food`、`tools/uf.ps1 Core`；`test_day_physiology.gd`（`UF_DAY_PHYSIOLOGY 30/30`）、`test_resident_needs_resume.gd`（`UF_RESIDENT_NEEDS_RESUME 22/22`）；**基线说明**：当前 main `3377de5d` 的 Core 已有 `industrial_survival` 过期断言失败（见 #1135，非环境差异），S1 不修改该测试预期、不改产品数值；S1 验收以同基线对照，确认仅该既有失败不变且无新失败。合并前由总控请求公共 CI，未运行项如实标注。
+  3. 静态依赖扫描输出作证据（含 `NeedsSystem → NeedConfig` 白名单验证）。
 - **回退**：单/双提交整体 revert；不改 schema/数值/控制器，无迁移与副作用，回退前后存档均可读写。
-- **Ready 判断**：产品已批、规格/接口/验收/范围/回退完整；核对 10 个活跃/近期 PR（#1132 #1119 #1099 #1082 #1067 #1048 #1046 #1044 #1032 #1035）文件均不含 `colony_state.gd`；其余开放 PR 未逐一读 diff，**唯一程序性前置是 Dot/总控确认 `colony_state.gd` 无并发认领**，确认后即满足 Ready。
+- **Ready 判断**：已按 #1134 审查意见补齐 §4.2/§8（逐通道 ensure 计数、写成功/置脏分离、喂食失败保留原货、只读副本与整份解码采纳、健康名册第二段校验/闩锁/错误文本、依赖白名单含 `NeedsSystem → NeedConfig`）。基线 `main=3377de5d`；核对开放 PR 发现 #1007（Dot 草稿，`colony_state.gd:1657` 附近 `can_accept_storage`）与 S1 同文件，按同文件串行：**S1 取得 `colony_state.gd` 实施窗口，#1007 在 S1 合入前不并发编辑**（其 hunk 与 S1 账本区不相交，S1 合入后按原分支 rebase）；其余已核对 PR 不含 S1 四文件。**P0-S1 满足 Ready，由 Dot 在独立 worktree 按本规格实施。**
 
 ## 9. 在途 PR 关系（2026-12-26 核对）
 
@@ -171,7 +197,11 @@ func evaluate(values: Dictionary, facts: Dictionary) -> Dictionary
 - #1048/#1046/#1044 改 `colony_exploration.gd` 休息/派工：不阻塞 S1；S2 以合入结果为准，把受保护直接生产令映射进事实字段，不复制其分支。
 - #1032（食/休配置、文案、测试）、#1035（健康速率、测试）不改 `colony_state.gd`：先合入则 S1 自动读新值，测试只钉公式/格式不硬编码旧数值；后合入经配置生效，无需改 NeedsSystem。
 - #1119 等文档 PR 同改 `SDD-INDEX.md`：本规格仅新增独立文档，索引挂接后续统一；P1+ 其他状态按域另立所有者。
+- #1007（`dot/uf-manual-storage-capacity-feedback`，草稿，2026-12-21 最后更新）：改 `can_accept_storage`（`colony_state.gd:1657` 附近）、控制器、测试与本地化；与 S1 同改 `colony_state.gd`。处理：S1 实施窗口独占该文件，#1007 暂不并发编辑，S1 合入后再按原分支 rebase（hunk 与 S1 账本区不相交）。
+- #1135：main `3377de5d` 的 `industrial_survival` 过期健康断言；公共 CI 未接入 Core 套件。S1 不修改该测试预期，验收以同基线对照、不将既有失败算作 S1 回归。
 
 ## 10. 证据与限制
 
-已核对精确 main `3377de5d…`（两次一致）、README/AGENTS/uf-development-flow/#103 准入补充、#1122（0 评论）、#1016 文档、相关 PR 描述与文件列表，以及 `colony_state.gd`、`colony_exploration.gd`、`colonist.gd`、`work_scheduler.gd`、`work_dispatch.gd`、`work_execution.gd`、`world_save.gd`、`simulation_clock.gd`、`food/rest/health_config.gd`、`item_types.gd`、`population_roster.gd`、`needs_system.gd`、`ai_system.gd`、`tools/uf.ps1`、`tools/check-colony.ps1`、相关 workflow 与测试头文件。未执行代码修改、Godot 实跑、本地测试或公共 CI；等价与性能均为静态结论，需 S1 PR 实跑确认。
+已核对精确 main `3377de5d…`（两次一致）、README/AGENTS/uf-development-flow/#103 准入补充、#1122、#1016 文档、相关 PR 描述与文件列表，以及 `colony_state.gd`、`colony_exploration.gd`、`colonist.gd`、`work_scheduler.gd`、`work_dispatch.gd`、`work_execution.gd`、`world_save.gd`、`simulation_clock.gd`、`food/rest/health_config.gd`、`item_types.gd`、`population_roster.gd`、`needs_system.gd`、`ai_system.gd`、`tools/uf.ps1`、`tools/check-colony.ps1`、相关 workflow 与测试头文件。
+
+2026-12-26 审查修订 r2：按 #1134 审查评论补齐 §4.2/§8 的行为等价反例与依赖白名单，并在精确 main `3377de5d` 的独立 worktree 实跑 `industrial_survival`（1 失败，判定为过期断言，归档 #1135）；同轮 `Core` 其余 4 个现有脚本通过。本规格仍仅为文档改动，未改游戏代码、数值或既有测试。
