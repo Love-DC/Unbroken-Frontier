@@ -43,6 +43,8 @@ const WORKSHOP_ORIGINS: Array[Vector2i] = [
 
 var _controller: Node = null
 var _shot_prefix: String = ""
+var _first_meal: bool = false
+var _first_meal_keep_open: bool = false
 var _report: Dictionary = {"checks": {}, "ok": false}
 
 
@@ -54,12 +56,21 @@ func _ready() -> void:
 		if text == "--uf-entry-smoke" or text == "--uf-entry-load-smoke":
 			enabled = true
 			load_existing = text == "--uf-entry-load-smoke"
+		elif text == "--uf-real-first-meal":
+			enabled = true
+			_first_meal = true
+		elif text == "--uf-first-meal-keep-open":
+			_first_meal_keep_open = true
 		elif text.begins_with("--uf-entry-shot-prefix="):
 			_shot_prefix = text.trim_prefix("--uf-entry-shot-prefix=")
 	if not enabled:
 		queue_free()
 		return
-	if load_existing:
+	if _first_meal and not _accept_first_meal_profile():
+		_check("first_meal_window_and_isolated_profile_required", false)
+		call_deferred("_finish")
+		return
+	if load_existing and not _first_meal:
 		call_deferred("_run_load")
 	else:
 		call_deferred("_run")
@@ -106,6 +117,9 @@ func _run() -> void:
 		await _finish()
 		return
 	await _wait_frames(60)
+	if _first_meal:
+		await _observe_first_meal()
+		return
 	var colony: Object = _controller.call("colony_object")
 	_check("entry_world_has_colonists",
 		(_controller.call("colonist_ids") as Array).size() >= 1,
@@ -302,6 +316,104 @@ func _run() -> void:
 	var save_result: Dictionary = _controller.call("player_save") as Dictionary
 	_check("entry_save_commits_the_colony", bool(save_result.get("ok", false)),
 		JSON.stringify(save_result))
+	await _finish()
+
+
+## Do not start on a player's normal save directory or accept debug-speed shortcuts.
+func _accept_first_meal_profile() -> bool:
+	if DisplayServer.get_name() == "headless":
+		return false
+	for arg in OS.get_cmdline_user_args():
+		if arg not in ["--uf-real-first-meal", "--uf-first-meal-keep-open"] \
+				and not arg.begins_with("--uf-entry-shot-prefix="):
+			return false
+	var root := OS.get_environment("UF_REAL_FIRST_MEAL_ROOT").replace("\\", "/").simplify_path()
+	if not root.is_absolute_path() or not root.get_file().begins_with("uf-real-first-meal-"):
+		return false
+	var profile_var := "APPDATA" if OS.get_name() == "Windows" else "XDG_DATA_HOME"
+	var profile := OS.get_environment(profile_var).replace("\\", "/").simplify_path()
+	var actual := ProjectSettings.globalize_path("user://").replace("\\", "/").simplify_path()
+	return profile == root and actual.begins_with(root + "/") \
+		and not FileAccess.file_exists("user://saves/default/world.json")
+
+
+## No injected food, hunger, workers, priorities or clock advancement.
+## Use the live speed button and read the existing food report without dispatching jobs.
+func _observe_first_meal() -> void:
+	var hud := _controller.get_node_or_null("HUD")
+	var speed_button: Button = null
+	if hud != null:
+		if bool(hud.call("guide_visible")):
+			hud.call("dismiss_guide")
+		speed_button = hud.find_child("Speed3Button", true, false) as Button
+	var initial: Array = _controller.call("food_report")
+	var normal := initial.size() == 2
+	var food_last := {}
+	for row in initial:
+		var id := str(row.get("id", ""))
+		var amount := float(row.get("food", 0.0))
+		normal = normal and not id.is_empty() and amount > 99.0 and amount <= 100.0
+		food_last[id] = amount
+	_check("first_meal_normal_new_colony", normal and food_last.size() == 2, JSON.stringify(initial))
+	var visible := speed_button != null and speed_button.is_visible_in_tree()
+	_check("first_meal_player_speed_control", visible)
+	if not normal or not visible or food_last.size() != 2:
+		await _finish()
+		return
+	await _click_at(speed_button.get_global_rect().get_center())
+	var preset_ok := is_equal_approx(float(_controller.call("player_simulation_speed")), 3.0)
+	_check("first_meal_player_speed_applied", preset_ok)
+	if not preset_ok:
+		await _finish()
+		return
+
+	var start: float = float(_controller.call("simulation_time"))
+	var until_real: int = Time.get_ticks_msec() + 18 * 60 * 1000
+	var sought := {}
+	var meals := {}
+	var saw_forage := false
+	var latest := initial
+	while Time.get_ticks_msec() < until_real and meals.size() < food_last.size():
+		await get_tree().create_timer(0.25).timeout
+		var elapsed: float = float(_controller.call("simulation_time")) - start
+		latest = _controller.call("food_report")
+		for row in latest:
+			var id := str(row.get("id", ""))
+			if not food_last.has(id):
+				continue
+			var amount := float(row.get("food", 0.0))
+			if bool(row.get("seeking", false)):
+				sought[id] = true
+			if str(row.get("work_kind", "")) == "emergency_forage":
+				saw_forage = true
+			if sought.has(id) and amount > float(food_last[id]) + 10.0 and not meals.has(id):
+				meals[id] = {"elapsed_sim_seconds": elapsed, "food_after": amount}
+			food_last[id] = amount
+		if elapsed >= 9.0 * 3600.0:
+			break
+	var colony: Object = _controller.call("colony_object")
+	var alive := colony != null
+	if colony != null:
+		for id in food_last:
+			alive = alive and bool(colony.call("is_alive", id))
+	_check("first_meal_both_colonists_seek", sought.size() == 2, JSON.stringify(sought))
+	_check("first_meal_both_colonists_eat_without_orders", meals.size() == 2 and alive,
+		JSON.stringify({"meals": meals, "emergency_foraging_observed": saw_forage, "last": latest}))
+	await _shot("first_meal_result")
+	if _first_meal_keep_open and _all_checks_ok():
+		# Stop the clock using the same player-facing control without reloading
+		# or tampering with inventory. The operator keeps this exact colony.
+		var pause_button := hud.find_child("PauseButton", true, false) as Button
+		var paused := bool(_controller.call("is_simulation_paused"))
+		if not paused and pause_button != null and pause_button.is_visible_in_tree():
+			await _click_at(pause_button.get_global_rect().get_center())
+		_check("first_meal_continuation_is_paused", bool(_controller.call("is_simulation_paused")))
+		if _all_checks_ok():
+			var count := _passed_count()
+			RegressionResultScript.finish(count, count, 0, true)
+			print("[FIRST_MEAL_CONTINUE] paused=true same_colony=true")
+			queue_free()
+			return
 	await _finish()
 
 
