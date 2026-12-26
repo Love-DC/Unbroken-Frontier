@@ -1,0 +1,71 @@
+name: Godot Cooking Regression
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/godot-cooking-regression.yml
+      - godot/scenes/dev/food_loop_test.tscn
+      - godot/scripts/dev/food_loop_driver.gd
+      - godot/scripts/dev/colony_exploration.gd
+      - godot/scripts/world/colony_state.gd
+      - godot/scripts/world/simulation_clock.gd
+      - godot/scripts/world/recipe_types.gd
+      - godot/scripts/world/food_config.gd
+      - godot/scripts/world/item_types.gd
+      - godot/scripts/world/plant_types.gd
+      - godot/scripts/world/plant_ecology.gd
+      - godot/scripts/world/production_input.gd
+      - godot/scripts/world/production_execution.gd
+      - godot/scripts/rules/builtin_items.gd
+      - godot/data/builtin_items.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cooking:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          submodules: recursive
+          persist-credentials: false
+      - name: Verify source and install Godot 4.7.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_sha="$(git rev-parse HEAD)"
+          test "$source_sha" = "$EXPECTED_SHA"
+          printf 'tested-source=%s\n' "$source_sha"
+          curl -fL --retry 3 https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-engine"
+          sudo install "$RUNNER_TEMP/godot-engine/Godot_v4.7.2-stable_linux.x86_64" /usr/local/bin/godot
+          godot --version | grep -E '^4\.7\.2\.stable\.'
+      - name: Import Godot resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          profile="$(mktemp -d "$RUNNER_TEMP/uf-cooking-import.XXXXXXXX")"
+          export HOME="$profile" XDG_DATA_HOME="$profile/data" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache"
+          timeout 4m godot --headless --editor --import --quit --path godot 2>&1 | tee "$RUNNER_TEMP/cooking-import.log"
+      - name: Harvest, haul, cook and reload with the existing cooking fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          profile="$(mktemp -d "$RUNNER_TEMP/uf-cooking-run.XXXXXXXX")"
+          export HOME="$profile" XDG_DATA_HOME="$profile/data" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache"
+          log="$RUNNER_TEMP/cooking.log"
+          timeout 4m godot --headless --fixed-fps 30 --quit-after 16000 --path godot res://scenes/dev/food_loop_test.tscn -- --uf-food-mode=cooking 2>&1 | tee "$log"
+          if grep -E '^(SCRIPT ERROR:|ERROR:|FAIL )' "$log"; then exit 1; fi
+          test "$(grep -c '^\[COOKING_RESULT\]' "$log" || true)" = 1
+          grep -E '^\[COOKING_RESULT\] total=[1-9][0-9]* failed=0 ok=true$' "$log"

@@ -6,6 +6,10 @@ on:
     paths:
       - .github/workflows/godot-day-physiology.yml
       - godot/scripts/world/simulation_clock.gd
+      - godot/scripts/world/recipe_types.gd
+      - godot/scripts/world/food_config.gd
+      - godot/scripts/world/item_types.gd
+      - godot/scripts/world/plant_types.gd
       - godot/scripts/world/research_tree.gd
       - godot/scripts/world/test_health_state.gd
       - godot/scripts/dev/test_day_physiology.gd
