@@ -75,5 +75,5 @@ func _check(label: String, ok: bool) -> void:
 	print("[INTEGRATION_CHECK] %s=%s" % [label, str(ok)])
 
 func _finish() -> void:
-	print("[INTEGRATION_RESULT] checks=%d failures=%d" % [checks, failures])
+	print("[INTEGRATION_NEGATIVE_CONTROL] checks=%d failures=%d" % [checks, failures])
 	quit(0 if failures == 0 else 1)
