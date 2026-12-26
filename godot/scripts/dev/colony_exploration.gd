@@ -11943,6 +11943,17 @@ func issue_combat_position(mode: String, tile: Vector2i) -> int:
 		return 0
 	if tile_state(tile) != ExplorationScript.VISIBLE or (mode == "hold_until_clear" and _local_guard_offer(tile).is_empty()):
 		return 0
+	if mode == "retreat":
+		var group := selected_colonist_ids()
+		if group.size() > 1:
+			# Ordinary group movement already owns visibility, distinct landing
+			# cells and the shared path budget. Only actors who got a real order
+			# enter tactical retreat; an unassigned actor keeps their work.
+			var moves := command_formation_move(group, tile)
+			var destinations: Dictionary = moves["destinations"]
+			for id: String in destinations:
+				_combat_orders[id] = {"mode": "retreat", "anchor": destinations[id]}
+			return destinations.size()
 	var actors: Array = _living_ids() if mode == "rally" else [selected_colonist_id()]
 	var reserved: Dictionary = {}
 	var issued: int = 0
