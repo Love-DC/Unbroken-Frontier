@@ -1,7 +1,7 @@
 # UF 科技数据化与解锁注册表规格（SDD-08 对齐切片）
 
 **版本：v1.0（2026-12-26）**  
-**状态：** 技术规格，只定数据 schema、注册表所有权、纯函数接口、切片准入与回退；不改数值、不改代码、不改存档。  
+**状态：** 技术规格 v1.1（2026-12-26 审查澄清：T1 显示字面、设施校验边界与开放 PR 统计口径；见 §10）。只定数据 schema、注册表所有权、纯函数接口、切片准入与回退；不改数值、不改代码、不改存档。  
 **源码基线：** `main` `3377de5d`（2026-12-26，#1133）。  
 **已批准依据：** [科技、工业与能源 v0.1](../../game-design/technology-industry-and-energy.md)（科技 JSON：稳定 ID、名称描述、前置、研究工作量、设施、可选真实材料、解锁内容、分类）；[官方基础内容 v0.1](../../game-design/official-foundation-content.md)（实施优先看已批准基础内容）；[#1114](https://github.com/Love-DC/Unbroken-Frontier/issues/1114) 07:20（建筑与空间经营 v0.2 已批准，科技解锁属其实施范围）。  
 **关联：** [#103](https://github.com/Love-DC/Unbroken-Frontier/issues/103)（技术设计积压）、[#1137 进度与时长契约](work-progress-and-duration-contract.md)（研究阈值/进度单位约束）、[SDD-03 现状对齐](building-and-construction.md)、[#1138](https://github.com/Love-DC/Unbroken-Frontier/issues/1138)（`ProgressUnits` D1）。
@@ -89,7 +89,7 @@
     },
     {
       "id": "ground_penetrating_scanner",
-      "name": "Ground-Penetrating Scanner",
+      "name": "Ground-penetrating Scanner",
       "description": "",
       "category": "exploration",
       "prereqs": ["deep_drilling"],
@@ -120,14 +120,15 @@
 | `category` | 否（默认 `"general"`） | 字符串，`^[a-z][a-z0-9_]*$`，长度 1..24；仅用于显示分组，不参与玩法规则，**具体分类值未由产品冻结** |
 | `prereqs` | 是（可为 `[]`） | 字符串数组，无重复、无自引用，每个元素是本文档内已知 `id`；整图必须无环（Kahn 或 DFS 检出循环拒绝）；输出语义为集合，查询返回排序副本 |
 | `work_seconds` | 是 | 有限数值（int 或 float），`> PROGRESS_EPSILON (0.000001)` 且 `<= 1_000_000.0`；单位为模拟秒（与现状 `required_seconds` 一致）；当前不乘 `work_time_factor` |
-| `facility` | 是 | 非空字符串，建筑类型 ID 格式同 `id`；v1 现有节点一律 `"research_bench"`；设施可用性由 `validate_unlock_registry` 对照已知建筑快照校验 |
+| `facility` | 是 | 非空字符串，建筑类型 ID 格式同 `id`；v1 现有节点一律 `"research_bench"`。**T1 只校验 ID 格式，不校验设施是否存在于建筑目录**（冻结签名只收到科技门控建筑映射 `required_tech_by_building`，其中不含不受科技限制的 `research_bench`；纯静态模块也不依赖 `BuildingTypes`）。内置奇偶测试另断言三个节点 `facility == "research_bench"`；设施/建筑存在性校验归 T2/T3 接入建筑目录时做 |
 | `materials` | 否（默认 `{}`） | 必须为空对象 `{}`（v1 拒绝任何非空内容，理由：研究材料消耗尚未实现，不能让数据宣称可用；形状预留为 `{item_id: 正整数}`） |
 | `manual_only` | 否（默认 `false`） | 布尔 |
 | `reward` | 否（默认 `""`） | 字符串，长度 0..120 |
-| `unlocks` | 是 | 对象，键严格为 `buildings`/`recipes`/`capabilities` 三者（缺省拒绝）；各值为字符串数组，每项格式同 `id`，数组内无重复；v1 `capabilities` 仅允许冻结能力 ID `{"plank_reserve"}`；每个能力至多由一个科技声明，映射须与 `validate_unlock_registry` 的 `capability_tech` 参数一致（内置快照：`plank_reserve → stock_planning`）；`recipes` 在 v1 必须为空（无配方解锁实现），`buildings` 元素须为已知建筑并由注册表校验对齐 |
+| `unlocks` | 是 | 对象，键严格为 `buildings`/`recipes`/`capabilities` 三者（缺省拒绝）；各值为字符串数组，每项格式同 `id`，数组内无重复；v1 `capabilities` 仅允许冻结能力 ID `{"plank_reserve"}`；每个能力至多由一个科技声明，映射须与 `validate_unlock_registry` 的 `capability_tech` 参数一致（内置快照：`plank_reserve → stock_planning`）；`recipes` 在 v1 必须为空（无配方解锁实现）；`buildings` 在 `parse` 只校验 ID 格式/无重复，跨表对齐由 `validate_unlock_registry(techs, required_tech_by_building, …)` 校验（T1 的输入只有科技门控建筑映射，不含 `research_bench`；完整建筑目录存在性归 T2/T3） |
 
+- **T1 建筑集合校验边界（v1.1 澄清）：** `validate_unlock_registry` 的 `required_tech_by_building` 是**科技门控建筑**的反向映射（内置快照 6 项：`deep_driller/reinforced_door → deep_drilling`，`copper_isolator/copper_sawbench/copper_work_lamp/underground_scanner → ground_penetrating_scanner`），不是完整建筑目录，也不包含 `research_bench`。T1 的双向相等校验只针对传入映射：每个科技 `unlocks.buildings` 中每个 ID 必须在该映射中且映射到本科技；映射中每个键必须在对应科技的 `unlocks.buildings` 中；映射值必须是 `techs` 已知科技。映射外的未知建筑声明因“本侧多”而失败；映射自身若含不存在的建筑 ID，T1 不另查全目录（存在性由 T2/T3 对建筑目录校验）。不得因 `research_bench` 不在映射中而报错。
 - 输入数组顺序不构成语义：`all_ids`、`prereqs`、`unlocks.*`、`technologies_unlocking` 一律返回排序副本；`parse` 的规范化结果按键排序、节点按 `id` 升序排列，`JSON.stringify(parse(text).techs...)` 对同一输入稳定。
-- 现有三个内置节点的名称、ID、工作量、前置、`manual_only`、`reward` 必须逐项与 `ResearchTree._NODES` 相同（`building_research_driver.gd:370-372` 的既有断言继续成立）；`category` 值（industry / logistics / exploration）是**暂定显示分组**，不是产品冻结分类，后续产品定稿只改数据不改逻辑。
+- 现有三个内置节点的名称、ID、工作量、前置、`manual_only`、`reward`、`facility` 必须逐项与现状 `ResearchTree._NODES` 相同（`building_research_driver.gd:370-372` 的既有断言继续成立）。**显示名字面以现行 `ResearchTree._NODES.display` 为准**：`Deep Drilling`、`Stock Planning`、`Ground-penetrating Scanner`（第二词 `penetrating` 小写；v1.0 示例曾误写 `Ground-Penetrating Scanner`，v1.1 已改）；任何展示文案变更不属于 T1 奇偶迁移，须在 T2/产品文案切片另议。`category` 值（industry / logistics / exploration）是**暂定显示分组**，不是产品冻结分类，后续产品定稿只改数据不改逻辑。
 - `materials`、`description` 的文案、分类细化、配方解锁、额外设施均为后续数据切片；新增科技节点属于新玩法内容，须产品数据裁决，不在本规格自增。
 
 ## 5. 接口（T1 冻结；`res://scripts/world/tech_catalog.gd`，`extends RefCounted`，全静态）
@@ -154,9 +155,9 @@ static func prereqs_met(techs: Dictionary, tech_id: String, unlocked: Dictionary
 static func unlocks_of(techs: Dictionary, tech_id: String) -> Dictionary   # {buildings:[],recipes:[],capabilities:[]} 排序深拷贝；未知→三个空数组
 static func technologies_unlocking(techs: Dictionary, kind: String, content_id: String) -> Array  # 排序科技 id；kind 非法→[]
 static func unlocked_content(techs: Dictionary, unlocked: Dictionary) -> Dictionary  # 已解锁已知科技的 unlocks 并集，三类分别排序去重；忽略未知/非 true 项
-# 交叉校验：required_tech_by_building {building_id: tech_id}、capability_tech {capability_id: tech_id}、recipe_tech {recipe_id: tech_id}
-# 双向相等：科技 unlocks.buildings 的并集与 required_tech_by_building 的键集合及映射一致（任一侧多/少/映射不同都报错）；
-# capabilities/recipes 同理；未知 id、空值、非字符串一律报错。
+# 交叉校验：required_tech_by_building {building_id: tech_id}（仅科技门控建筑；内置 6 项）、capability_tech {capability_id: tech_id}、recipe_tech {recipe_id: tech_id}
+# 双向相等：科技 unlocks.buildings 的并集与 required_tech_by_building 的键集合相等且每个建筑映射到声明它的科技（任一侧多/少/映射不同都报错）；
+# capabilities/recipes 同理；未知 id、空值、非字符串一律报错。T1 不查 research_bench/facility 是否在某建筑目录（设施存在性归 T2/T3）。
 # 返回 {ok: bool, error: String}
 static func validate_unlock_registry(techs: Dictionary, required_tech_by_building: Dictionary,
         capability_tech: Dictionary, recipe_tech: Dictionary = {}) -> Dictionary
@@ -173,9 +174,9 @@ static func validate_unlock_registry(techs: Dictionary, required_tech_by_buildin
 
 **T1 验收：**
 - 无头直跑 `--script res://scripts/world/test_tech_catalog.gd` 输出 `[TECH_CATALOG_RESULT] total=<N> failed=0 ok=true`；已加入 `tools/uf.ps1 -Task Core` 名单（`industrial_survival` 的 #1135 过期断言是已知基线，与本切片无关）。
-- 内置文件解析成功且与现状奇偶一致：`all_ids() == ["deep_drilling", "ground_penetrating_scanner", "stock_planning"]`；名称、`work_seconds` 100/150/50、`prereqs`、`manual_only`、`reward` 与 `ResearchTree` 现表逐项相同；`unlocks.buildings` 与 `BuildingTypes.required_tech` 反向快照一致（两个科技共 6 个建筑）；`unlocks.capabilities == ["plank_reserve"]` 对应 `stock_planning`；`validate_unlock_registry` 对内置文件与现状快照（`capability_tech = {"plank_reserve": "stock_planning"}`，`recipe_tech = {}`）返回 `ok=true`，并覆盖多一侧/少一侧/映射不同/未知 id 的失败例。
+- 内置文件解析成功且与现状奇偶一致：`all_ids() == ["deep_drilling", "ground_penetrating_scanner", "stock_planning"]`；名称（`Ground-penetrating Scanner`）、`facility == "research_bench"`、`work_seconds` 100/150/50、`prereqs`、`manual_only`、`reward` 与 `ResearchTree` 现表逐项相同；`unlocks.buildings` 与 `BuildingTypes.required_tech` 反向快照一致（两个科技共 6 个建筑）；`unlocks.capabilities == ["plank_reserve"]` 对应 `stock_planning`；`validate_unlock_registry` 对内置文件与现状快照（`required_tech_by_building` 6 项、`capability_tech = {"plank_reserve": "stock_planning"}`、`recipe_tech = {}`）返回 `ok=true`（不得因 `research_bench` 不在建筑映射而失败），并覆盖多一侧/少一侧/映射不同/未知 id 的失败例。
 - 查询覆盖：`unlocked_content` 对 `{}`、`{deep_drilling}`、`{ground_penetrating_scanner}`、`{deep_drilling, ground_penetrating_scanner, stock_planning}` 的并集、去重与排序；`technologies_unlocking` 双向可查；未知科技各 API 的约定返回值；返回副本被修改后原 `techs` 不变。
-- 负例（逐项至少 1 例）：非法顶层/schema、未知字段、缺必填字段、坏 ID/超长 ID、重复 ID/名称、`prereqs` 未知/自引用/重复/成环、`work_seconds` 非数/非有限/≤ `PROGRESS_EPSILON`/`> 1e6`、`facility` 空或坏格式、`materials` 非空（拒绝）、`unlocks` 缺键/多键/重复项/非法 kind、`recipes` 非空、未知 capability、非字符串数组项、`schema_version` 为字符串或整值 float 的边界（`1.0` 接受，`1.5` 拒绝）。
+- 负例（逐项至少 1 例）：非法顶层/schema、未知字段、缺必填字段、坏 ID/超长 ID、重复 ID/名称、`prereqs` 未知/自引用/重复/成环、`work_seconds` 非数/非有限/≤ `2*PROGRESS_EPSILON`/`> 1e6`、`facility` 空或坏格式（不测未知设施，T1 不查存在性）、`materials` 非空（拒绝）、`unlocks` 缺键/多键/重复项/非法 kind、`recipes` 非空、未知 capability、非字符串数组项、`schema_version` 为字符串或整值 float 的边界（`1.0` 接受，`1.5` 拒绝）。
 - 无状态与纯函数：测试静态扫描 `tech_catalog.gd` 无 `static var`、`preload`、`FileAccess`、`get_node`；同一输入重复 `parse` 得到等价结果，输出顺序稳定；输入乱序节点/前置/解锁数组不影响查询结果。
 - 不改 `research_tree.gd`、`colony_state.gd`、`building_types.gd`、`recipe_types.gd`、`active_content.gd`、`official_mods.gd`、`player_text.gd`、控制器、存档或既有测试；不改任何数值；测试退出码 0。
 
@@ -190,7 +191,7 @@ static func validate_unlock_registry(techs: Dictionary, required_tech_by_buildin
 
 - **目标：** 实现 §4/§5 的 `tech_catalog.gd`、`builtin_techs.json` 与 `test_tech_catalog.gd`，按 §6 T1 验收。
 - **文件白名单：** `godot/scripts/world/tech_catalog.gd`（新）、`godot/data/tech/builtin_techs.json`（新）、`godot/scripts/world/test_tech_catalog.gd`（新）、`tools/check-colony.ps1`（仅 Core 名单追加 `'tech_catalog'`）。
-- **冲突核对（2026-12-26）：** 100 个开放 PR 中无 PR 写 `tech_catalog.gd`/`builtin_techs.json`/`data/tech/*`；`tools/check-colony.ps1` 仅历史草稿 #973 与 Ready #1138 触及，按 §6 顺序处理；不触碰 `colony_state.gd`（#1136 S1 / #1007 窗口）。
+- **冲突核对（2026-12-26，v1.1 更新）：** 开放 PR 快照 368 个（356 草稿 + 12 非草稿）中无活跃 PR 写 `tech_catalog.gd`/`builtin_techs.json`/`data/tech/*`；`tools/check-colony.ps1` 仅历史草稿 #973 与 Ready #1138 触及，按 §6 顺序追加不覆盖；不触碰 `colony_state.gd`（#1136 S1 / #1007 窗口）。
 - **回退：** 撤销分支提交即可，无运行时残留。
 - **不要求：** 不修改 `ResearchTree`、不接运行时、不改存档、不跑公共 CI、不合并 main。
 
@@ -199,3 +200,11 @@ static func validate_unlock_registry(techs: Dictionary, required_tech_by_buildin
 - 事实表来自对基线 `3377de5d` 的静态核对：`research_tree.gd` 全文、`colony_state.gd` 研究段与 `can_start_plank_reserve`/读档储备门、`colony_exploration.gd` `_apply_research_cycle` 与自动焦点、`building_types.gd` `unlock`/`required_tech`、`recipe_types.gd`、`active_content.gd`、`official_mods.gd`、`player_text.gd` 研究名称、`godot/data/` 跟踪清单。
 - 本规格未改代码、未运行 Godot/测试、未触发公共 CI；T1/T2/T3/T4 均未实施。
 - 未冻结项：`category` 分类法（暂定显示分组）、`description` 文案、`materials` 消耗规则、配方解锁语义、多设施/队列规则、MOD 科技扩展与旧档缺科技策略；均待产品数据/后续切片，不在 T1 中发明。
+
+## 10. 修订记录
+
+- **v1.0（`198b4b6d`，2026-12-26）：** 初稿（T1 Ready 规格）。
+- **v1.1（审查澄清，2026-12-26，回应 #1141 17:14 两处验收冲突）：**
+  1. `ground_penetrating_scanner` 显示名以现行 `ResearchTree._NODES.display` 为准，示例 JSON 改为 `"Ground-penetrating Scanner"`（第二词小写）；T1 奇偶测试以 `ResearchTree.display_name()` 对照，不改玩家可见文案。
+  2. 明确 T1 `validate_unlock_registry` 只按传入的科技门控建筑映射 `required_tech_by_building` 做双向相等校验，不校验 `facility`/`research_bench` 或完整建筑目录存在性；内置奇偶测试另断言 `facility == "research_bench"`；设施/建筑全目录校验归 T2/T3。
+  3. `work_seconds` 下界随 #1137 v1.2 收紧为 `> 2*PROGRESS_EPSILON`；更新开放 PR 统计口径（368 个开放 = 356 草稿 + 12 非草稿）。
