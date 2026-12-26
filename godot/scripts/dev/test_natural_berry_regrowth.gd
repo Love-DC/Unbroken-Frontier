@@ -76,6 +76,11 @@ func _cook(world: Node, _slot: String) -> void:
 			break
 	if not _check(planted != NO_TILE, "normal designation creates one empty field"):
 		return
+	var sow_key := str(world.call("_sow_key", planted))
+	var offer_seen := _report_sow_stage(world, colony, planted, sow_key, "after_designation")
+	if not _check(offer_seen, "automatic farm provider offers a candidate for the designated plot", str(planted)):
+		_report_sow_timeout(world, colony, bin, planted)
+		return
 	if not _check(await _wait(func(): return _events(world, planted, CropEcology.HISTORY_SOW_BERRY).size() == 1, 90),
 			"resident really collects and sows one seed"):
 		_report_sow_timeout(world, colony, bin, planted)
@@ -103,7 +108,30 @@ func _cook(world: Node, _slot: String) -> void:
 			return
 
 
+func _report_sow_stage(world: Node, colony: Object, planted: Vector2i, key: String, stage: String) -> bool:
+	var settings: Object = world.get("work_settings")
+	var ids: Array = world.call("colonist_ids")
+	var offers: Array = world.call("_farm_candidates", ids)
+	var actual: Array = world.call("_work_candidates", ids)
+	var exact_offer := false
+	for candidate: Dictionary in actual:
+		if str(candidate.get("key", "")) == key:
+			exact_offer = true
+			break
+	print("UF_BERRY_SOW_STAGE phase=", stage, " plot=", planted, " key=", key,
+		" marked=", settings.get("farm_marks").has(planted), " sowing_paused=", settings.get("sowing_paused"),
+		" farm_pause_mask=", settings.get("paused_farm_tiles").get(planted, 0),
+		" visible_food_storages=", world.call("_storages_holding", BERRY, true),
+		" farm_offers=", offers, " exact_work_offer=", exact_offer, " total_work_offers=", actual.size())
+	for id: String in ids:
+		print("UF_BERRY_SOW_STAGE actor=", id, " forage_priority=", settings.call("job_priority", id, "foraging"),
+			" food=", colony.call("food_value", id), " seeks_food=", colony.call("should_seek_food", id),
+			" busy=", world.call("_is_busy", id), " ordinary_work=", world.call("_accepts_ordinary_automatic_work", id, false))
+	return exact_offer
+
+
 func _report_sow_timeout(world: Node, colony: Object, bin: String, planted: Vector2i) -> void:
+	_report_sow_stage(world, colony, planted, str(world.call("_sow_key", planted)), "failure")
 	var fog: Object = world.get("fog")
 	print("UF_BERRY_SOW_DIAG plot=", planted, " visible=", fog.state.is_visible(planted),
 		" plantable=", world.call("_plantable_farm_tile", planted), " plant=", world.call("plant_info", planted),
