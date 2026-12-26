@@ -1,0 +1,62 @@
+name: Resident timing diagnostic (not a merge gate)
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/uf-resident-timing-diagnostic.yml']
+permissions:
+  contents: read
+jobs:
+  serial-resident:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Run the two fixed sources on one runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d "$RUNNER_TEMP/uf-resident-diagnostic.XXXXXXXX")"
+          base=b5fc0c24c3c662302811cdbd63a36fbb001651cd
+          candidate=eb317913b4dff8a3fd44ca212f7bd4063da53bc8
+          fixture=godot/scripts/dev/test_resident_needs_resume.gd
+          original=df0906cf53c935824a3fe850233ad61b3ebdb141
+          echo "harness=$GITHUB_SHA baseline=$base candidate=$candidate; diagnostic only"
+          curl -fL --retry 3 https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o "$root/godot.zip"
+          unzip -q "$root/godot.zip" -d "$root"
+          godot="$root/Godot_v4.7.2-stable_linux.x86_64"
+          "$godot" --version | grep -E '^4\.7\.2\.stable\.'
+          overall=0
+          for sha in "$base" "$candidate"; do
+            checkout="$root/$sha"
+            git init -q "$checkout"
+            git -C "$checkout" fetch --no-tags --depth=1 https://github.com/Love-DC/Unbroken-Frontier.git "$sha"
+            git -C "$checkout" checkout --detach FETCH_HEAD
+            test "$(git -C "$checkout" rev-parse HEAD)" = "$sha"
+            test "$(git hash-object "$checkout/$fixture")" = "$original"
+            python3 - "$checkout/$fixture" <<'PY'
+          import sys
+          from pathlib import Path
+          p = Path(sys.argv[1])
+          old = b"var deadline := Time.get_ticks_msec() + 600000"
+          data = p.read_bytes()
+          assert data.count(old) == 1
+          p.write_bytes(data.replace(old, b"var deadline := Time.get_ticks_msec() + 720000"))
+          PY
+            test "$(git -C "$checkout" diff --name-only)" = "$fixture"
+            git -C "$checkout" diff -- "$fixture"
+            echo "tested-source=$sha diagnostic-fixture=$(git hash-object "$checkout/$fixture")"
+            profile="$(mktemp -d /tmp/uf-rest-forage.XXXXXXXX)"
+            export HOME="$profile" XDG_DATA_HOME="$profile" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache"
+            timeout 4m "$godot" --headless --editor --path "$checkout/godot" --import --quit
+            log="$root/$sha.log"
+            stamp="$root/$sha.stamped"
+            start="$(date +%s)"
+            echo "resident-test-start-epoch=$start"
+            set +e
+            timeout --kill-after=10s 14m "$godot" --headless --path "$checkout/godot" --script res://scripts/dev/test_resident_needs_resume.gd 2>&1 | tee "$log" | awk '{ print systime(), $0; fflush(); }' | tee "$stamp"
+            rc=$?
+            set -e
+            echo "resident-test-source=$sha exit=$rc total-wall-seconds=$(($(date +%s)-start))"
+            awk -v start="$start" '/RESIDENT_NEEDS_TRACE sim=/ { for(i=1;i<=NF;i++) if($i ~ /^sim=/) { split($i,a,"="); s=a[2]+0; if(!lo && s>=1050) {lo=s; tl=$1} if(!hi && s>=1250) {hi=s; th=$1} if($1-start<=600) {at=s; wt=$1-start} } } END {if(hi&&th>tl) printf "matched-window %.2f..%.2f sim_per_wall_sec=%.4f\n",lo,hi,(hi-lo)/(th-tl); if(at) printf "last-trace-within-600-process-seconds wall=%d sim=%.2f\n",wt,at}' "$stamp"
+            if test "$rc" != 0 || test "$(grep -Ec '^UF_RESIDENT_NEEDS_RESUME ' "$log")" != 1 || ! grep -Fxq 'UF_RESIDENT_NEEDS_RESUME 22/22' "$log" || grep -Eq '^(SCRIPT ERROR:|ERROR:|FAIL )' "$log"; then overall=1; fi
+          done
+          exit "$overall"
