@@ -1,0 +1,64 @@
+name: UF public Core evidence (pinned review heads)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/uf-core-review-evidence.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  exact-review-head:
+    name: ${{ matrix.suite }} at ${{ matrix.source }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - suite: progress-units
+            source: 75e3982d472c593b382bad777a480264fd4cd27f
+            script: test_progress_units.gd
+            marker: PROGRESS_UNITS_RESULT
+            result: '^\[PROGRESS_UNITS_RESULT\] total=[1-9][0-9]* failed=0 ok=true$'
+          - suite: industrial-survival
+            source: da239dcbac0daab0a26773a5ff676d175c71bd45
+            script: test_industrial_survival.gd
+            marker: INTEGRATION_RESULT
+            result: '^\[INTEGRATION_RESULT\] checks=10 failures=0$'
+    env:
+      EXPECTED_SHA: ${{ matrix.source }}
+      SCRIPT: ${{ matrix.script }}
+      MARKER: ${{ matrix.marker }}
+      RESULT_RE: ${{ matrix.result }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Love-DC/Unbroken-Frontier
+          ref: ${{ matrix.source }}
+          persist-credentials: false
+          submodules: recursive
+      - name: Verify exact head, import and run the existing test
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          echo "tested-source=$EXPECTED_SHA"
+          engine="$(mktemp -d "$RUNNER_TEMP/godot.XXXXXXXX")"
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o "$engine/godot.zip"
+          unzip -q "$engine/godot.zip" -d "$engine"
+          godot="$engine/Godot_v4.7.2-stable_linux.x86_64"
+          chmod +x "$godot"
+          "$godot" --version | grep -E '^4\.7\.2\.stable\.'
+          home="$(mktemp -d "$RUNNER_TEMP/uf-core.XXXXXXXX")"
+          export HOME="$home" XDG_DATA_HOME="$home/data" XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          timeout 4m "$godot" --headless --editor --import --quit --path godot
+          log="$RUNNER_TEMP/core-result.log"
+          timeout 4m "$godot" --headless --fixed-fps 30 --quit-after 16000 --path godot --script "res://scripts/world/$SCRIPT" 2>&1 | tee "$log"
+          test "$(grep -c "^\[$MARKER\]" "$log")" = 1
+          grep -Eq "$RESULT_RE" "$log"
+          if grep -E '^(SCRIPT ERROR:|ERROR:|FAIL )' "$log"; then exit 1; fi
