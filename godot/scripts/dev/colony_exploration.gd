@@ -8606,7 +8606,7 @@ func _prioritize_build_offer(site: String) -> Dictionary:
 		return {"error": tr("action not available")}
 	if not is_building_supplied(site):
 		return {"error": tr("Deliver all materials before prioritizing construction")}
-	if bool(_selected.get("incapacitated")) or not bool(colony.call("is_alive", actor_id)) 			or bool(colony.call("should_seek_food", actor_id)) 			or str(_selected.get("work_kind")) in ["eat", "emergency_forage"] 			or _combat_orders.has(actor_id) or work_priority_of(actor_id, WorkSettings.JOB_CONSTRUCTION) <= 0:
+	if bool(_selected.get("incapacitated")) or not bool(colony.call("is_alive", actor_id)) 			or bool(colony.call("should_seek_food", actor_id)) 			or str(_selected.get("work_kind")) in ["eat", "emergency_forage"] 			or _combat_orders.has(actor_id):
 		return {"error": tr("This colonist cannot build right now")}
 	var key := "build:" + site
 	var owner := str(scheduler.call("owner_of", key))
