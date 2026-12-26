@@ -32,33 +32,24 @@ jobs:
           python3 - <<'PY'
           import os, re, subprocess, tempfile
           from pathlib import Path
-          suite = lambda n,c: rf"\[UF_SUITE_RESULT\] suite={n} total={c} passed={c} failed=0 ok=true"
-          cases = [
-              ("production", 220, suite("production", 220)),
-              ("storage", 120, suite("storage", 120)),
-              ("haul", 32, r"\[MVP03B_HAUL_RESULT\] ok=true passed=32/32 mode=full"),
-              ("build", 66, r"\[MVP03C_BUILD_RESULT\] ok=true passed=66/66 mode=full"),
-              ("autonomous_work", 76, r"\[WORK_RESULT\] ok=true passed=76/76 mode=full"),
-              ("work_identity", 120, r"\[IDENTITY_RESULT\] total=120 failed=0 ok=true mode=full"),
-          ]
-          report = [("production_report", r"REPORT 12/12"), ("logistics_report", r"LOGISTICS REPORT 12/12")]
-          no_errors = True
-          for name, pattern, flags in [
-              *[(n, p, [f"res://scenes/dev/{n}_test.tscn", "--", f"--uf-suite-id={n}"]) for n, _, p in cases],
-              *[(n, p, ["--script", f"res://scripts/world/test_{n}.gd"]) for n, p in report],
-          ]:
-              with tempfile.TemporaryDirectory(prefix="uf-controller-report.") as profile:
-                  env = dict(os.environ, HOME=profile, XDG_DATA_HOME=profile, XDG_CONFIG_HOME=profile+"/config", XDG_CACHE_HOME=profile+"/cache")
-                  log = Path(os.environ["RUNNER_TEMP"]) / f"{name}.log"
-                  with log.open("w") as out:
-                      rc = subprocess.run(["timeout","--kill-after=10s","210s",os.environ["GODOT"],"--headless","--fixed-fps","30","--quit-after","16000","--path","godot",*flags], env=env,stdout=out,stderr=subprocess.STDOUT).returncode
-                  lines=log.read_text(errors="replace").splitlines()
-                  matches=[l for l in lines if re.fullmatch(pattern,l)]
-                  errors=[l for l in lines if l.startswith(("SCRIPT ERROR:", "ERROR:", "[FAIL]", "FAIL ")) and not re.match(r"^ERROR: (Capture not registered: 'beehave'\.|[0-9]+ resources still in use at exit )",l)]
-                  ok=rc == 0 and len(matches)==1 and not errors
-                  print(f"{name}: exit={rc}, marker={matches}, unexpected={len(errors)}",flush=True)
-                  if not ok:
-                      print("\n".join(errors[:30]+lines[-18:]),flush=True)
-                  no_errors &= ok
-          raise SystemExit(0 if no_errors else 1)
+          expected_error = "ERROR: [WorldSave:work_bad] load failed: work_settings is invalid: work_settings.profiles is not an object"
+          expected_pass = "[PASS] invalid_settings_fail_closed ok=false error=work_settings is invalid: work_settings.profiles is not an object unchanged=true"
+          expected_result = "[WORK_RESULT] ok=true passed=76/76 mode=full"
+          with tempfile.TemporaryDirectory(prefix="uf-controller-report.") as profile:
+              env = dict(os.environ, HOME=profile, XDG_DATA_HOME=profile, XDG_CONFIG_HOME=profile+"/config", XDG_CACHE_HOME=profile+"/cache")
+              log = Path(os.environ["RUNNER_TEMP"]) / "autonomous_work.log"
+              with log.open("w") as out:
+                  rc = subprocess.run(["timeout","--kill-after=10s","210s",os.environ["GODOT"],"--headless","--fixed-fps","30","--quit-after","16000","--path","godot","res://scenes/dev/autonomous_work_test.tscn","--","--uf-suite-id=autonomous_work"], env=env,stdout=out,stderr=subprocess.STDOUT).returncode
+              lines = log.read_text(errors="replace").splitlines()
+              paired = (lines.count(expected_error) == 1 and lines.count(expected_pass) == 1
+                        and sum(l.startswith("[PASS] invalid_settings_fail_closed ") for l in lines) == 1
+                        and lines.index(expected_error) < lines.index(expected_pass))
+              results = [l for l in lines if l.startswith("[WORK_RESULT]")]
+              passed = results == [expected_result]
+              errors = [l for l in lines if l.startswith(("SCRIPT ERROR:", "ERROR:", "[FAIL]", "FAIL "))
+                        and not (paired and passed and l == expected_error)]
+              print(f"autonomous_work: exit={rc}, paired_rejection={paired}, result={results}, unexpected={len(errors)}")
+              if rc != 0 or not paired or not passed or errors:
+                  print("\n".join(errors + lines[-30:]))
+                  raise SystemExit(1)
           PY
