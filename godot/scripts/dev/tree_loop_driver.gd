@@ -324,7 +324,59 @@ func _first_passing_slice(wx: int, wy: int, seed: int, limit: int = 64) -> int:
 
 ## --- unit ------------------------------------------------------------------
 
+func _growth_partition_checks() -> void:
+	var seed := ChunkCoordsScript.SEED
+	var cell := Vector2i(8, 8)
+	var index := _cell_index(cell)
+	var direct := _bare_chunk(Vector2i.ZERO)
+	var frequent := _bare_chunk(Vector2i.ZERO)
+	for chunk in [direct, frequent]:
+		_forest_cell(chunk, cell)
+		_place_tree(chunk, cell, 9001, 67)
+	TreeEcologyScript.grow_to(direct, 5.0)
+	for now in [2.0, 4.0, 5.0]:
+		TreeEcologyScript.grow_to(frequent, now)
+	_check("growth_keeps_partial_seconds", direct.tree_growth[index] == 70
+		and TreeEcologyScript.signature(frequent) == TreeEcologyScript.signature(direct),
+		"frequent=%d direct=%d" % [frequent.tree_growth[index], direct.tree_growth[index]])
+
+	# Resume between two ticks. Float32 seconds on disk must not invent
+	# or lose a unit on the next growth boundary.
+	var partial := ChunkGeneratorScript.generate(Vector2i(-1, 0), seed)
+	var uninterrupted := ChunkGeneratorScript.generate(Vector2i(-1, 0), seed)
+	TreeEcologyScript.catch_up(partial, 2.4, seed)
+	var resumed := ChunkGeneratorScript.generate(Vector2i(-1, 0), seed)
+	var restored: bool = resumed.deserialize_ecology(partial.serialize_ecology(), false, 2.4)
+	for now in [4.0, 5.0, 17.2, 19.9, 20.0, 23.4, 61.25, 127.5]:
+		TreeEcologyScript.catch_up(resumed, now, seed)
+	TreeEcologyScript.catch_up(uninterrupted, 127.5, seed)
+	_check("growth_clock_survives_partial_tick_reload", restored
+		and TreeEcologyScript.signature(uninterrupted) == TreeEcologyScript.signature(resumed), "2.4 to 127.5")
+
+	# At t=40 the source reaches maturity exactly. Choose a target whose
+	# establishment roll succeeds in that slice and compare to explicit steps.
+	var target := Vector2i.ZERO
+	for x in range(2, 30):
+		if TreeTypesScript.roll(seed, x, 16, TreeTypesScript.establishment_salt_for_slice(1)) < TreeTypesScript.ESTABLISHMENT_CHANCE:
+			target = Vector2i(x, 16)
+			break
+	var source := target + Vector2i.RIGHT
+	var reference := _bare_chunk(Vector2i.ZERO)
+	var jump := _bare_chunk(Vector2i.ZERO)
+	for chunk in [reference, jump]:
+		_forest_cell(chunk, source)
+		_forest_cell(chunk, target)
+		_place_tree(chunk, source, 9002, 46)
+	TreeEcologyScript.advance_one_slice(reference, 0, 20.0, seed)
+	TreeEcologyScript.advance_one_slice(reference, 1, 40.0, seed)
+	TreeEcologyScript.catch_up(jump, 40.0, seed)
+	_check("maturity_boundary_can_seed", target != Vector2i.ZERO and reference.tree_id[_cell_index(target)] != 0
+		and TreeEcologyScript.signature(reference) == TreeEcologyScript.signature(jump),
+		"reference=%d jump=%d" % [reference.tree_id[_cell_index(target)], jump.tree_id[_cell_index(target)]])
+
+
 func _unit_checks() -> void:
+	_growth_partition_checks()
 	_check("visual_stage_boundaries", TreeTypesScript.visual_stage(0) == TreeViewScript.KIND_STUMP
 		and TreeTypesScript.visual_stage(5) == TreeViewScript.KIND_SEEDLING
 		and TreeTypesScript.visual_stage(24) == TreeViewScript.KIND_SEEDLING
@@ -1045,6 +1097,10 @@ func _integration_checks() -> void:
 	_check("streamer_step_and_jump_agree", stepped_run.get("signature", "-") == jumped_run.get("signature", "?"),
 		"step=%s jump=%s" % [str(stepped_run.get("signature", "-")).substr(0, 12),
 			str(jumped_run.get("signature", "?")).substr(0, 12)])
+	var ring: Dictionary = stepped_run.get("ring", {})
+	_check("streamer_loaded_ring_agrees", ring.size() == 49 and ring == jumped_run.get("ring", {})
+		and stepped_run.get("backlog", -1) == 0 and jumped_run.get("backlog", -1) == 0,
+		"chunks=%d backlog=%d/%d" % [ring.size(), stepped_run.get("backlog", -1), jumped_run.get("backlog", -1)])
 	_check("streamer_cursor_follows_world_time",
 		absf(float(stepped_run.get("cursor", -1.0)) - 200.0) < 0.001
 		and absf(float(jumped_run.get("cursor", -1.0)) - 200.0) < 0.001,
@@ -1075,13 +1131,18 @@ func _integration_checks() -> void:
 ## of neighbour queries the replay could not answer.
 func _replay_run(target_time: float, steps: int) -> Dictionary:
 	_controller.call("start_new_world", SLOT_REPLAY)
+	# Chunk loading takes a variable number of real frames. Pin the setup
+	# time, then start both runs between growth ticks, as in a live game.
+	_controller.call("set_simulation_paused", true)
 	var ready: bool = await _wait_until(func() -> bool: return _queue_empty(), 900)
 	if not ready:
 		return {"signature": "-", "cursor": -1.0, "unresolved": -1}
 	_controller.call("debug_move_camera", Vector2(528.0, 88.0))
-	var resident: bool = await _wait_until(func() -> bool: return _tile_available(Vector2i(40, 5)), 900)
+	var resident: bool = await _wait_until(_replay_ring_ready, 900)
 	if not resident:
 		return {"signature": "-", "cursor": -1.0, "unresolved": -1}
+	_controller.call("set_simulation_paused", false)
+	_controller.call("debug_advance_ecology", 2.4, true)
 	var step: float = target_time / float(maxi(1, steps))
 	for i in steps:
 		_controller.call("debug_advance_ecology", step, true)
@@ -1091,13 +1152,29 @@ func _replay_run(target_time: float, steps: int) -> Dictionary:
 	var data: Object = _controller.call("chunk_data", Vector2i(1, 0))
 	if data == null:
 		return {"signature": "-", "cursor": -1.0, "unresolved": -1}
+	var ring := {}
+	for y in range(-3, 4):
+		for x in range(-2, 5):
+			var coord := Vector2i(x, y)
+			var resident_data: Object = _controller.call("chunk_data", coord)
+			if resident_data != null:
+				ring[coord] = TreeEcologyScript.signature(resident_data)
 	var report: Dictionary = _controller.call("ecology_report")
 	return {
 		"signature": TreeEcologyScript.signature(data),
+		"ring": ring,
 		"cursor": float(data.tree_next_slice),
 		"unresolved": int(report.get("tree_unresolved_total", -1)),
 		"backlog": int(drained.get("backlog", -1)),
 	}
+
+
+func _replay_ring_ready() -> bool:
+	for y in range(-3, 4):
+		for x in range(-2, 5):
+			if not _controller.call("chunk_active", Vector2i(x, y)):
+				return false
+	return true
 
 
 func _persist_write() -> void:
