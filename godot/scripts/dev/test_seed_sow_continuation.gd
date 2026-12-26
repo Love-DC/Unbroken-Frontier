@@ -30,9 +30,7 @@ func _run() -> void:
 	if not await _click_new_colony_button("ColoniesButton") or not await _click_new_colony_button("CreateColony"):
 		_finish()
 		return
-	if not _check(await _wait(func(): return current_scene != null and current_scene.name == "ColonyWorld"
-			and current_scene.call("colony_object") != null and current_scene.call("colonist_ids").size() == 2, 45),
-			"new colony initialized"):
+	if not _check(await _wait(_fresh_world_ready, 45), "new colony initialized"):
 		_finish()
 		return
 	var world := current_scene
@@ -40,6 +38,11 @@ func _run() -> void:
 			"unmodified fresh slot"):
 		await _exercise(world)
 	_finish()
+
+
+func _fresh_world_ready() -> bool:
+	return current_scene != null and current_scene.name == "ColonyWorld" \
+		and current_scene.call("colony_object") != null and current_scene.call("colonist_ids").size() == 2
 
 
 func _exercise(world: Node) -> void:
