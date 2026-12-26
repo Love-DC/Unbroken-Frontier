@@ -683,8 +683,9 @@ func _build_reinforced(world: Node, colony: Object, hud: Node, storage: String,
 	var save_path := WorldSave.new("colony_1").save_path()
 	var prior := FileAccess.get_sha256(save_path) if FileAccess.file_exists(save_path) else ""
 	await _key(KEY_F5)
-	if not _check(await _wait(func() -> bool: return FileAccess.file_exists(save_path)
-			and not FileAccess.get_sha256(save_path).is_empty()
+	if not _check(await _wait(func() -> bool:
+		return FileAccess.file_exists(save_path) \
+			and not FileAccess.get_sha256(save_path).is_empty() \
 			and FileAccess.get_sha256(save_path) != prior, 20), "F5 writes the reinforced checkpoint"):
 		return
 	witness["save_sha"] = FileAccess.get_sha256(save_path)
