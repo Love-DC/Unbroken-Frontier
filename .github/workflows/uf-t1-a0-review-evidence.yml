@@ -1,0 +1,133 @@
+name: UF public T1 and A0 evidence (pinned review heads)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/uf-t1-a0-review-evidence.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  exact-review-head:
+    name: ${{ matrix.suite }} at ${{ matrix.source }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 42
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - suite: technology
+            source: ba11e97cdbd6bb65db663b59457eab79e1973bc3
+          - suite: seed-continuation
+            source: 9c2ae51ee1da0c8aa85eb5ddc4a8065d296b7a8b
+    env:
+      EXPECTED_SHA: ${{ matrix.source }}
+      SUITE: ${{ matrix.suite }}
+      HARNESS_SHA: fff5fe07d93f4b328c14c07c8e5233669e15609b
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Love-DC/Unbroken-Frontier
+          ref: ${{ matrix.source }}
+          persist-credentials: false
+          submodules: recursive
+      - name: Verify exact head, install pinned Godot and import
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          echo "tested-source=$EXPECTED_SHA"
+          engine="$(mktemp -d "$RUNNER_TEMP/godot.XXXXXXXX")"
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o "$engine/godot.zip"
+          unzip -q "$engine/godot.zip" -d "$engine"
+          install -m 755 "$engine/Godot_v4.7.2-stable_linux.x86_64" "$engine/godot"
+          printf '%s\n' "$engine" >> "$GITHUB_PATH"
+          "$engine/godot" --version | grep -E '^4\.7\.2\.stable\.'
+          p="$(mktemp -d /tmp/uf-evidence-import.XXXXXXXX)"
+          HOME="$p" XDG_DATA_HOME="$p/data" XDG_CACHE_HOME="$p/cache" XDG_CONFIG_HOME="$p/config" timeout 4m "$engine/godot" --headless --editor --import --quit --path godot
+      - name: Run technology unit suite and verify Core registration
+        if: matrix.suite == 'technology'
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -E "foreach .*'progress_units','tech_catalog','industrial_survival'" tools/check-colony.ps1
+          home="$(mktemp -d /tmp/uf-evidence-tech.XXXXXXXX)"
+          export HOME="$home" XDG_DATA_HOME="$home/data" XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache"
+          timeout 4m godot --headless --fixed-fps 30 --quit-after 16000 --path godot --script res://scripts/world/test_tech_catalog.gd 2>&1 | tee "$RUNNER_TEMP/tech.log"
+          test "$(grep -c '^\[TECH_CATALOG_RESULT\]' "$RUNNER_TEMP/tech.log")" = 1
+          grep -Eq '^\[TECH_CATALOG_RESULT\] total=[1-9][0-9]* failed=0 ok=true$' "$RUNNER_TEMP/tech.log"
+          if grep -E '^(SCRIPT ERROR:|ERROR:|FAIL )' "$RUNNER_TEMP/tech.log"; then exit 1; fi
+      - name: Run Core, Food and A0 fixture with isolated profiles
+        if: matrix.suite == 'seed-continuation'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re, subprocess, tempfile
+          from pathlib import Path
+
+          def check(name, flags, marker, profile):
+              env = dict(os.environ, HOME=profile, XDG_DATA_HOME=profile,
+                         XDG_CONFIG_HOME=profile + "/config", XDG_CACHE_HOME=profile + "/cache")
+              log = Path(os.environ["RUNNER_TEMP"]) / (name + ".log")
+              with log.open("w") as dest:
+                  p = subprocess.run(["godot","--headless","--path","godot",*flags],
+                                     env=env,stdout=dest,stderr=subprocess.STDOUT,timeout=225)
+              lines = log.read_text(errors="replace").splitlines()
+              matches = [s for s in lines if re.fullmatch(marker,s)]
+              errors = [s for s in lines if s.startswith(("SCRIPT ERROR:","ERROR:")) and
+                        not re.match(r"^ERROR: (Capture not registered: 'beehave'\.|[0-9]+ resources still in use at exit )",s)]
+              for s in matches:
+                  print(f"{name}: {s}", flush=True)
+              if p.returncode or len(matches) != 1 or errors:
+                  for s in lines[-35:]:
+                      print(s, flush=True)
+                  raise SystemExit(f"{name}: exit={p.returncode} markers={len(matches)} unexpected_errors={len(errors)}")
+
+          def isolated(name, flags, marker):
+              with tempfile.TemporaryDirectory(prefix="uf-evidence.") as path:
+                  check(name,flags,marker,path)
+
+          common = ["--fixed-fps","30","--quit-after","16000"]
+          for name, tag, pattern in [
+              ("health_state","HEALTH_STATE_RESULT",r"total=[1-9]\d* failed=0 ok=true"),
+              ("underground_ledger","UNDERGROUND_RESULT",r"checks=[1-9]\d* failures=0"),
+              ("power_grid","POWER_GRID_RESULT",r"checks=[1-9]\d* failures=0 ok=true"),
+              ("power_grid_integration","POWER_GRID_INTEGRATION_RESULT",r"checks=[1-9]\d* failures=0 ok=true"),
+              ("progress_units","PROGRESS_UNITS_RESULT",r"total=[1-9]\d* failed=0 ok=true"),
+              ("industrial_survival","INTEGRATION_RESULT",r"checks=10 failures=0")]:
+              isolated("core-" + name, common + ["--script",f"res://scripts/world/test_{name}.gd"], rf"\[{tag}\] {pattern}")
+          for name in ("farming","growing","cooking","dining","recovery"):
+              isolated("food-" + name,common + ["res://scenes/dev/food_loop_test.tscn","--","--uf-food-mode=" + name],
+                       rf"\[{name.upper()}_RESULT\] total=[1-9]\d* failed=0 ok=true")
+          def a0(mode, profile):
+              check("a0-" + mode,["--script","res://scripts/dev/test_seed_sow_continuation.gd","--",mode],
+                    rf"\[SEED_SOW_CONTINUATION_RESULT\] mode={mode} total=[1-9]\d* failed=0 ok=true",profile)
+          for mode in ("storage","ground","pause","manual","unmark","save-reload","sleep","blocked-route","reject-sow"):
+              with tempfile.TemporaryDirectory(prefix="uf-seed-sow.", dir="/tmp") as path:
+                  a0(mode,path)
+          with tempfile.TemporaryDirectory(prefix="uf-seed-sow.", dir="/tmp") as path:
+              a0("prepare-cold",path)
+              a0("verify-cold",path)
+          PY
+      - name: Run unchanged natural two-harvest X11 harness
+        if: matrix.suite == 'seed-continuation'
+        shell: bash
+        run: |
+          set -euo pipefail
+          p=godot/scripts/dev/test_natural_berry_regrowth.gd
+          test ! -e "$p"
+          git fetch --no-tags --depth=1 origin "$HARNESS_SHA"
+          test "$(git rev-parse FETCH_HEAD)" = "$HARNESS_SHA"
+          git show "$HARNESS_SHA:$p" > "$p"
+          echo "tested-source=$(git rev-parse HEAD) harness-source=$HARNESS_SHA harness-blob=$(git hash-object "$p")"
+          sudo apt-get update -q
+          sudo apt-get install -y xvfb xauth
+          profile="$(mktemp -d /tmp/uf-first-meal.XXXXXXXX)"
+          export HOME="$profile" XDG_DATA_HOME="$profile" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache" LIBGL_ALWAYS_SOFTWARE=1
+          timeout 20m xvfb-run -a -s '-screen 0 1600x900x24' godot --audio-driver Dummy --path godot --fixed-fps 60 --resolution 1280x720 --rendering-method gl_compatibility --script res://scripts/dev/test_natural_berry_regrowth.gd -- --uf-first-meal 2>&1 | tee "$RUNNER_TEMP/regrowth.log"
+          grep -E '^UF_NATURAL_BERRY_REGROWTH passed=([1-9][0-9]*) total=\1 failed=0$' "$RUNNER_TEMP/regrowth.log"
+          if grep -E '^(SCRIPT ERROR:|ERROR:)' "$RUNNER_TEMP/regrowth.log"; then exit 1; fi
