@@ -9,6 +9,7 @@ var game: Node
 var hud: Node
 var total := 0
 var passed := 0
+var resume_after_cancel := false
 
 
 func _initialize() -> void:
@@ -29,8 +30,9 @@ func ck(value: bool, label: String) -> bool:
 
 
 func finish() -> void:
-	print("UF_CANCEL_NAMED_IRON passed=%d total=%d" % [passed, total])
-	quit(0 if passed == total and total == 5 else 1)
+	var marker := "UF_RESUME_NAMED_IRON" if resume_after_cancel else "UF_CANCEL_NAMED_IRON"
+	print("%s passed=%d total=%d" % [marker, passed, total])
+	quit(0 if passed == total and total == (8 if resume_after_cancel else 5) else 1)
 
 
 func click_node(name: String, tree: Node) -> bool:
@@ -155,6 +157,7 @@ func ingots(tile: Vector2i) -> int:
 
 
 func run() -> void:
+	resume_after_cancel = "--uf-resume-named-iron" in OS.get_cmdline_user_args()
 	if not exact_window() or DirAccess.dir_exists_absolute("user://saves"):
 		quit(2)
 		return
@@ -263,10 +266,42 @@ func run() -> void:
 		finish()
 		return
 	await click_row(row)
-	ck(ingots(interaction) == start_ingots and int(colony.call("production_remaining", smelter_id)) == 4
+	var cancelled := ck(ingots(interaction) == start_ingots and int(colony.call("production_remaining", smelter_id)) == 4
 		and bool(colony.call("production_enabled", smelter_id))
 		and is_equal_approx(float(colony.call("production_progress", smelter_id)), progress)
 		and colony.call("cargo_of", id) == saved_bag and not bool(actor.get("has_work_target"))
 		and str(scheduler.call("owner_of", key)).is_empty(),
 		"real cancellation releases only the named worker, retaining cargo and the four-unit shared bill")
+	if not cancelled or not resume_after_cancel:
+		finish()
+		return
+	# From exactly the same paused colony and carried stack, reopen the player
+	# menu. Do not seed any more ore or change the shared order.
+	rows = await open_site(smelter_tile)
+	row = row_index(rows, ACTION)
+	if not ck(row >= 0 and str(game.call("selected_colonist_id")) == id
+			and colony.call("cargo_of", id) == saved_bag and int(colony.call("storage_total", store_id, IRON)) == 0
+			and str(scheduler.call("owner_of", key)).is_empty(),
+			"reopened menu offers the next ingot using the selected worker's original ore"):
+		finish()
+		return
+	await click_row(row)
+	if not ck(str(actor.get("work_kind")) == "produce" and str(actor.get("work_building_id")) == smelter_id
+			and str(scheduler.call("owner_of", key)) == id and colony.call("cargo_of", id) == saved_bag
+			and int(colony.call("production_remaining", smelter_id)) == 4,
+			"native resume sends the same resident directly to the furnace without another pickup"):
+		finish()
+		return
+	game.call("set_simulation_paused", false)
+	for frame in 2400:
+		if ingots(interaction) > start_ingots and int(colony.call("production_remaining", smelter_id)) < 4:
+			break
+		await process_frame
+	game.call("set_simulation_paused", true)
+	ck(ingots(interaction) == start_ingots + 1 and int(colony.call("production_remaining", smelter_id)) == 3
+			and bool(colony.call("production_enabled", smelter_id)) and str(scheduler.call("owner_of", key)).is_empty()
+			and (colony.call("cargo_of", id) as Dictionary).is_empty()
+			and (colony.call("cargo_of", other_id) as Dictionary).is_empty()
+			and int(colony.call("storage_total", store_id, IRON)) == 0,
+			"resumed bill consumes the retained stack once, produces one ingot and keeps the other three batches")
 	finish()
