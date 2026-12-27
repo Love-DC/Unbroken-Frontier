@@ -5,11 +5,13 @@ extends SceneTree
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const World := preload("res://scripts/world/exploration_state.gd")
 const Food := preload("res://scripts/world/food_config.gd")
+const Recipes := preload("res://scripts/world/recipe_types.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
 var game: Node
 var passed := 0
 var total := 0
 var ids: Array = []
+var berry_batch := Recipes.input_count(Recipes.RECIPE_BERRY_MEAL)
 var prior_cargo := false
 var blocked_source_probe := false
 var both_blocked := false
@@ -157,7 +159,7 @@ func run() -> void:
 		await process_frame
 	game.call("set_simulation_paused", true)
 	var natural := ground(source, Food.FOOD_ITEM_ID)
-	if not ck(natural > 0 and int(colony.call("cargo_total", Food.FOOD_ITEM_ID)) == 0,
+	if not ck(berry_batch > 0 and natural >= berry_batch and int(colony.call("cargo_total", Food.FOOD_ITEM_ID)) == 0,
 			"ordinary marked harvest yielded real ground berries, with empty hands"):
 		finish()
 		return
@@ -246,20 +248,20 @@ func run() -> void:
 		finish()
 		return
 	var interact: Vector2i = colony.call("building_interact_tile", active_stove)
+	var output_cells: Array = game.call("_production_output_cells", interact)
 	var output := 0
 	game.call("set_simulation_paused", false)
 	for i in 420:
-		for tile in game.call("_production_output_cells", interact):
-			output = maxi(output, ground(tile, Food.MEAL_ITEM_ID))
+		output = _meals_at_stove(output_cells)
 		if output > 0:
 			break
 		await process_frame
 	game.call("set_simulation_paused", true)
-	ck(output == 1 and ground(source, Food.FOOD_ITEM_ID) == natural - 1
+	ck(output == 1 and ground(source, Food.FOOD_ITEM_ID) == natural - berry_batch
 		and int(colony.call("cargo_total", Food.FOOD_ITEM_ID)) == 0
 		and (colony.call("storage_ids") as Array).is_empty()
 		and not bool(colony.call("production_enabled", active_stove)),
-		"the ordinary one-batch stove produced one real ground meal from one natural berry without a pantry or hand order")
+		"the ordinary one-batch stove produced one real ground meal from one full batch of natural berries without a pantry or hand order")
 	if prior_cargo:
 		var held: Dictionary = colony.call("cargo_of", ids[0])
 		ck(competing[0].id != ids[0] and held.get("item_type_id") == "wood.log"
@@ -316,7 +318,7 @@ func test_blocked_source(colony: Object) -> void:
 	for id in ids:
 		game.call("set_work_priority", id, "foraging", 0)
 		game.call("set_work_priority", id, "production", 1)
-	if not ck(stock[sources[0]] > 0 and stock[sources[1]] > 0, "both designated ground stacks came from ordinary natural harvest"):
+	if not ck(stock[sources[0]] >= berry_batch and stock[sources[1]] >= berry_batch, "both designated ground stacks came from ordinary natural harvest"):
 		return
 	var stove := ""
 	var interact := Vector2i.ZERO
@@ -425,17 +427,17 @@ func test_blocked_source(colony: Object) -> void:
 	game.call("_colonist_by_id", manual_id).call("stop")
 	game.call("_release_finished_manual_claims")
 	game.call("mark_stockpile_rect", blocked, blocked, false)
+	var output_cells: Array = game.call("_production_output_cells", interact)
 	var output := 0
 	game.call("set_simulation_paused", false)
 	for i in 350:
-		for tile in game.call("_production_output_cells", interact):
-			output = maxi(output, ground(tile, Food.MEAL_ITEM_ID))
+		output = _meals_at_stove(output_cells)
 		if output > 0:
 			break
 		await process_frame
 	game.call("set_simulation_paused", true)
 	ck(output == 1 and ground(blocked, Food.FOOD_ITEM_ID) == stock[blocked]
-		and ground(reachable, Food.FOOD_ITEM_ID) == int(stock[reachable]) - 1,
+		and ground(reachable, Food.FOOD_ITEM_ID) == int(stock[reachable]) - berry_batch,
 		"real stove falls through to the reachable natural pile; sealed pile untouched")
 
 
@@ -490,14 +492,14 @@ func test_selected_meal_preflight(colony: Object, stoves: Array[String], source:
 			break
 		if not pantry.is_empty():
 			break
-	if pantry.is_empty() or not bool((colony.call("add_storage", pantry, Food.FOOD_ITEM_ID, 1) as Dictionary).get("ok", false)):
+	if pantry.is_empty() or not bool((colony.call("add_storage", pantry, Food.FOOD_ITEM_ID, berry_batch) as Dictionary).get("ok", false)):
 		ck(false, "controlled pantry fixture has a reachable stocked source")
 		return
 	var crate: Dictionary = game.call("preview_selected_meal_trip", target, selected)
 	ck(crate.get("actor_id") == selected and crate.get("building_id") == target
 		and crate.get("storage") == pantry and str(crate.get("ground_pickup", "")).is_empty(),
 		"the same exact actor can preflight a real pantry fetch")
-	ck(int(colony.call("storage_total", pantry, Food.FOOD_ITEM_ID)) == 1
+	ck(int(colony.call("storage_total", pantry, Food.FOOD_ITEM_ID)) == berry_batch
 		and int(colony.call("cargo_total", Food.FOOD_ITEM_ID)) == 0
 		and not bool(colony.call("production_enabled", target)),
 		"pantry preflight leaves stock, cargo and the shared order untouched")
@@ -542,18 +544,21 @@ func _test_selected_meal_lifecycle(colony: Object, target: String, pantry: Strin
 		return
 	var fetched := await _wait_selected_meal_condition(func() -> bool:
 		var picked: Dictionary = colony.call("cargo_of", selected)
-		return picked.get("item_type_id") == Food.FOOD_ITEM_ID and int(picked.get("count", 0)) == 1, 480)
+		return picked.get("item_type_id") == Food.FOOD_ITEM_ID and int(picked.get("count", 0)) == berry_batch, 480)
 	ck(fetched and int(colony.call("storage_total", pantry, Food.FOOD_ITEM_ID)) == 0
 		and (colony.call("cargo_of", other) as Dictionary).is_empty(),
-		"real pantry transfer puts the one ingredient on the chosen worker")
+		"real pantry transfer puts the entire batch on the chosen worker")
 	if not fetched:
 		return
 	var actor: Node = game.call("_colonist_by_id", selected)
 	actor.call("stop")
 	game.call("_detach_auto", actor, "test interruption after fetch")
+	var held: Dictionary = colony.call("cargo_of", selected)
 	ck(scheduler.call("owner_of", "produce:" + target) == "" and game.call("_selected_meal_at", target) == ""
+		and held.get("item_type_id") == Food.FOOD_ITEM_ID and int(held.get("count", 0)) == berry_batch
+		and int(colony.call("storage_total", pantry, Food.FOOD_ITEM_ID)) == 0
 		and _meals_at_stove(output) == before and colony.call("production_report_as_array") == ledger,
-		"interruption releases the stove, and neither shared bill nor meal appears")
+		"interruption releases the stove, keeps the batch on the chosen worker, and neither shared bill nor meal appears")
 	var retry: bool = game.call("_begin_selected_meal_trip", target, selected)
 	var finished := false
 	if retry:
@@ -564,7 +569,7 @@ func _test_selected_meal_lifecycle(colony: Object, target: String, pantry: Strin
 		"new explicit request cooks exactly one meal and never writes a shared order")
 	if not finished:
 		return
-	var supplied: Dictionary = colony.call("add_storage", pantry, Food.FOOD_ITEM_ID, 1)
+	var supplied: Dictionary = colony.call("add_storage", pantry, Food.FOOD_ITEM_ID, berry_batch)
 	var began_before_save: bool = supplied.get("ok", false) and game.call("_begin_selected_meal_trip", target, selected)
 	var slot: String = game.call("session_slot")
 	var saved: bool = began_before_save and game.call("save_slot", slot)
@@ -579,8 +584,9 @@ func _test_selected_meal_lifecycle(colony: Object, target: String, pantry: Strin
 	var transferred := await _wait_selected_meal_condition(func() -> bool:
 		return (_meals_at_stove(output) != before + 1
 			or not str(game.call("_selected_meal_at", target)).is_empty()
-			or int(restored.call("storage_total", pantry, Food.FOOD_ITEM_ID)) != 1), 95)
-	ck(not transferred and (restored.call("cargo_of", other) as Dictionary).is_empty(),
+			or int(restored.call("storage_total", pantry, Food.FOOD_ITEM_ID)) != berry_batch), 95)
+	ck(not transferred and int(restored.call("cargo_total", Food.FOOD_ITEM_ID)) == 0
+		and (restored.call("cargo_of", other) as Dictionary).is_empty(),
 		"even with eligible workers, reload cannot transfer the order or consume another ingredient")
 	var reserve: Dictionary = game.call("_command_set_meal_reserve", target)
 	ck(bool(reserve.get("ok", false)) and bool(restored.call("meal_reserve", target)),

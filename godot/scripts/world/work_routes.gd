@@ -124,6 +124,15 @@ func direct(from_tile: Vector2i, target: Vector2i, budget: int,
 	return {"ok": false, "reason": str(result.get("status", "no_path")) + ": " + str(result.get("reason", ""))}
 
 
+## Prefer standing on the stack. Ore on a blocked cell can be picked up
+## from a neighbour. Preview and manual execution use the same probe limit.
+func manual_pickup(from_tile: Vector2i, target: Vector2i, probes: int, budget: int) -> Dictionary:
+	var plan := direct(from_tile, target, budget)
+	if plan.ok:
+		return plan
+	return adjacent(from_tile, target, probes, budget)
+
+
 ## Single place where a dispatch-time search is charged. An empty `ctx` means the
 ## caller is a player command (not budgeted); otherwise the call is refused once
 ## the colonist's remaining calls or the pass-wide budget is used up, and the

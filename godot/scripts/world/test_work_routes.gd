@@ -4,6 +4,7 @@ const Routes := preload("res://scripts/world/work_routes.gd")
 const Navigation := preload("res://scripts/world/navigation_service.gd")
 
 var visited: Array[Vector2i] = []
+var blocked_target: Variant = null
 var refuse := false
 var checks := 0
 var failures := 0
@@ -15,7 +16,7 @@ func _estimate(_start: Vector2i, _target: Vector2i) -> Dictionary:
 
 func _search(start: Vector2i, target: Vector2i, _budget: int) -> Dictionary:
 	visited.append(target)
-	if refuse:
+	if refuse or target == blocked_target:
 		return {"ok": false, "status": Navigation.STATUS_NO_PATH}
 	return {"ok": true, "cost": start.distance_to(target), "path": [start, target]}
 
@@ -48,7 +49,19 @@ func _initialize() -> void:
 	_check(plan.ok and plan.cost == 7.0 and routes.path_calls == 2, "manual route is uncharged")
 
 	visited.clear()
+	plan = routes.manual_pickup(start, pile, 2, 32)
+	_check(plan.ok and plan.goal == pile and visited == [pile], "walk onto a reachable stack without probing")
+	visited.clear()
+	blocked_target = pile
+	plan = routes.manual_pickup(start, pile, 2, 32)
+	_check(plan.ok and visited[0] == pile and plan.goal != pile and visited.size() <= 3,
+		"a blocked stack falls back to a bounded adjacent approach")
+	visited.clear()
 	refuse = true
+	plan = routes.manual_pickup(start, pile, 2, 32)
+	_check(not plan.ok and visited.size() == 3 and routes.path_calls == 2,
+		"no extra retry or automatic charge when all approaches fail")
+	visited.clear()
 	var blocked := {Vector2i(-1, -1): true}
 	plan = routes.adjacent(pile, start, 2, 32, {}, blocked, true)
 	_check(visited == [Vector2i.UP, Vector2i(1, -1)], "stable tie order excludes footprint")

@@ -6184,9 +6184,7 @@ func _can_reach_pickup(tile: Vector2i) -> bool:
 	if _selected == null:
 		return false
 	var from: Vector2i = (_selected as Object).call("world_tile")
-	var plan: Dictionary = _plan_direct(from, tile, MOVE_PATH_BUDGET)
-	if not bool(plan.get("ok", false)):
-		plan = _plan_adjacent(from, tile, MANUAL_APPROACH_PROBES, MOVE_PATH_BUDGET)
+	var plan := _routes.manual_pickup(from, tile, MANUAL_APPROACH_PROBES, MOVE_PATH_BUDGET)
 	return bool(plan.get("ok", false))
 
 
@@ -12497,7 +12495,7 @@ func _apply_manual_pantry_deposit(actor: Node) -> void:
 func _pickup_claimed_by_other(tile: Vector2i, id: String) -> bool:
 	if scheduler == null:
 		return false
-	var key := "pickup:%d,%d" % [tile.x, tile.y]
+	var key := WorkCycle.pickup_key(tile)
 	var owner := str(scheduler.call("owner_of", key))
 	return not owner.is_empty() and owner != id \
 		and (_jobs.manual_claims.has(owner) or not _named_smelter_ground_owner(tile).is_empty())
@@ -12509,8 +12507,22 @@ func command_selected_pickup(world_tile: Vector2i, exact_cooked_meal: bool = fal
 		return {"ok": false, "error": "no colonist selected"}
 	if not has_ground_items(world_tile):
 		return {"ok": false, "error": "no visible ground items on this tile"}
-	var colonist: Object = _selected as Object
-	var colonist_id: String = str(colonist.get("stable_id"))
+	var cycle := _work_cycle(_selected, world_tile)
+	var refused := _pickup_order_refusal(world_tile, cycle.id, exact_cooked_meal, exact_iron_ingots, ingredient)
+	if not refused.is_empty():
+		return refused
+	var plan := _routes.manual_pickup(cycle.worker.call("world_tile"), world_tile,
+		MANUAL_APPROACH_PROBES, MOVE_PATH_BUDGET)
+	if not plan.ok:
+		cycle.note("cannot reach the item stack")
+		return {"ok": false, "error": "no path to the item stack"}
+	_detach_auto(cycle.worker, "manual pickup")
+	return GroundPickupWork.start_manual(cycle, plan, MOVE_PATH_BUDGET, exact_cooked_meal, exact_iron_ingots, ingredient)
+
+
+## Revalidate the live menu offer before replacing an existing trip.
+func _pickup_order_refusal(world_tile: Vector2i, colonist_id: String, exact_cooked_meal: bool,
+		exact_iron_ingots: bool, ingredient: Dictionary) -> Dictionary:
 	var pickup_item := pickup_item_type_at(world_tile)
 	var holder := _named_reserved_ground_log_owner(world_tile, pickup_item)
 	var smelter_owner := _named_smelter_ground_owner(world_tile)
@@ -12524,50 +12536,24 @@ func command_selected_pickup(world_tile: Vector2i, exact_cooked_meal: bool = fal
 		return {"ok": false, "error": tr("These planks already have a named construction delivery") \
 			if pickup_item == ItemTypesScript.ID_WOOD_PLANK else tr("These logs already have a named construction delivery")}
 	if ingredient.is_empty() and not exact_iron_ingots \
-			and (exact_cooked_meal or pickup_item_type_at(world_tile) == FoodConfigScript.MEAL_ITEM_ID) \
+			and (exact_cooked_meal or pickup_item == FoodConfigScript.MEAL_ITEM_ID) \
 				and _ground_meal_reserved_for_order(world_tile):
 		return {"ok": false, "error": tr("This cooked meal is reserved for an eating order")}
 	if exact_cooked_meal:
-		if colony == null or selected_colonist_ids() != [colonist_id] \
-				or ground_item_count(world_tile, FoodConfigScript.MEAL_ITEM_ID) <= 0:
-			return {"ok": false, "error": tr("Cooked meal is no longer available")}
-		var capacity: Dictionary = colony.call("can_accept_cargo", colonist_id, FoodConfigScript.MEAL_ITEM_ID, 1)
-		if not bool(capacity.get("ok", false)) or int(capacity.get("accepted", 0)) < 1:
-			return {"ok": false, "error": str(capacity.get("error", "cargo refused"))}
+		var meal := FoodConfigScript.MEAL_ITEM_ID
+		var refusal := _pickups.exact_refusal(colony, colonist_id, selected_colonist_ids(), meal,
+			ground_item_count(world_tile, meal))
+		if not refusal.is_empty():
+			return refusal
 	if exact_iron_ingots:
-		if colony == null or selected_colonist_ids() != [colonist_id] \
-				or not bool(colony.call("is_alive", colonist_id)) \
-				or ground_item_count(world_tile, ItemTypesScript.ID_IRON_INGOT) <= 0:
-			return {"ok": false, "error": tr("Pickup order changed. Open the menu again.")}
-		var capacity: Dictionary = colony.call("can_accept_cargo", colonist_id, ItemTypesScript.ID_IRON_INGOT, 1)
-		if int(capacity.get("accepted", 0)) <= 0:
-			return {"ok": false, "error": str(capacity.get("error", "cargo refused"))}
+		var ingot := ItemTypesScript.ID_IRON_INGOT
+		var refusal := _pickups.exact_refusal(colony, colonist_id, selected_colonist_ids(), ingot,
+			ground_item_count(world_tile, ingot))
+		if not refusal.is_empty():
+			return refusal
 	if _pickup_claimed_by_other(world_tile, colonist_id):
 		return {"ok": false, "error": "target already ordered by another colonist"}
-	var from_tile: Vector2i = colonist.call("world_tile")
-	# Standing on the stack is the natural target; a stack on an unwalkable cell
-	# (mined ore leaves its output on the ore tile) is reached from next to it.
-	var plan: Dictionary = _plan_direct(from_tile, world_tile, MOVE_PATH_BUDGET)
-	if not bool(plan.get("ok", false)):
-		plan = _plan_adjacent(from_tile, world_tile, MANUAL_APPROACH_PROBES, MOVE_PATH_BUDGET)
-	if not bool(plan.get("ok", false)):
-		_note(colonist_id, "cannot reach the item stack")
-		return {"ok": false, "error": "no path to the item stack"}
-	var goal: Vector2i = plan.get("goal", world_tile)
-	_detach_auto(colonist, "manual pickup")
-	if not _claim_manual(colonist_id, "pickup:%d,%d" % [world_tile.x, world_tile.y]):
-		_note(colonist_id, "target already ordered by another colonist")
-		return {"ok": false, "error": "another colonist already claimed this stack"}
-	if not bool(colonist.call("command_work_path", plan.get("path", []),
-			ExplorationScript.tile_center_world(goal), goal, "pickup", world_tile, "", ItemTypesScript.ID_IRON_INGOT if exact_iron_ingots else "",
-			MOVE_PATH_BUDGET, "manual")):
-		_release_manual(colonist_id)
-		return {"ok": false, "error": "pickup path was refused"}
-	if exact_cooked_meal:
-		_jobs.manual_meal_pickups[colonist_id] = world_tile
-	if not ingredient.is_empty():
-		_jobs.manual_ingredient_pickups[colonist_id] = ingredient.duplicate(true)
-	return {"ok": true, "error": ""}
+	return {}
 
 
 func _automatic_duty_offer(resident: String) -> Dictionary:
@@ -12698,9 +12684,7 @@ func _priority_wood_haul_offer(source: Vector2i, id: String, notes: Variant = nu
 		if other != null and str(other.get("work_kind")) == "pickup" and other.get("work_tile") == source:
 			return {}
 	var start: Vector2i = _selected.call("world_tile")
-	var pickup := _plan_direct(start, source, MOVE_PATH_BUDGET)
-	if not bool(pickup.get("ok", false)):
-		pickup = _plan_adjacent(start, source, MANUAL_APPROACH_PROBES, MOVE_PATH_BUDGET)
+	var pickup := _routes.manual_pickup(start, source, MANUAL_APPROACH_PROBES, MOVE_PATH_BUDGET)
 	if not bool(pickup.get("ok", false)):
 		return {}
 	var approach: Vector2i = pickup.goal
@@ -12778,7 +12762,7 @@ func _command_priority_wood_haul(order: Dictionary) -> Dictionary:
 			goal, "pickup", tile, str(live.storage), "", MOVE_PATH_BUDGET, "manual")):
 		return refused
 	_detach_auto(_selected, "priority wood hauling")
-	if not _claim_manual(id, "pickup:%d,%d" % [tile.x, tile.y]):
+	if not _claim_manual(id, WorkCycle.pickup_key(tile)):
 		_selected.call("stop")
 		return refused
 	_priority_wood_haul_ticket += 1
@@ -12807,7 +12791,7 @@ func _cancel_priority_wood_haul_offer(resident: String) -> Dictionary:
 	var ticket := int(order.get("ticket", 0))
 	if ticket <= 0 or not (source is Vector2i):
 		return {}
-	var key := "pickup:%d,%d" % [source.x, source.y]
+	var key := WorkCycle.pickup_key(source)
 	if str(_jobs.manual_claims.get(resident, "")) != key or str(scheduler.call("owner_of", key)) != resident:
 		return {}
 	return {"actor": resident, "key": key, "ticket": ticket}

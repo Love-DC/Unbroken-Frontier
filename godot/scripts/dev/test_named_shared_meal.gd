@@ -4,6 +4,7 @@ extends SceneTree
 const Guard := preload("res://scripts/dev/finite_test_profile_guard.gd")
 const World := preload("res://scripts/world/exploration_state.gd")
 const Buildings := preload("res://scripts/world/building_types.gd")
+const Recipes := preload("res://scripts/world/recipe_types.gd")
 const Food := preload("res://scripts/world/food_config.gd")
 const Settings := preload("res://scripts/world/work_settings.gd")
 const MENU := "res://scenes/menus/main_menu/main_menu.tscn"
@@ -201,7 +202,8 @@ func run() -> void:
 	for actor in [other, chosen]:
 		game.call("_release_auto", actor)
 		actor.call("stop")
-	colony.call("add_storage", storage, Food.FOOD_ITEM_ID, 4)
+	var batch := Recipes.input_count(Recipes.RECIPE_BERRY_MEAL)
+	var supplied: Dictionary = colony.call("add_storage", storage, Food.FOOD_ITEM_ID, 4 * batch)
 	if not await choose_actor(chosen, chosen_id):
 		finish()
 		return
@@ -212,9 +214,9 @@ func run() -> void:
 		return
 	await click_row(order_row)
 	var scheduler: Object = game.get("scheduler")
-	if not ck(bool(colony.call("production_enabled", stove))
+	if not ck(batch > 0 and supplied.get("ok", false) and bool(colony.call("production_enabled", stove))
 		and int(colony.call("production_remaining", stove)) == 4
-		and int(colony.call("storage_total", storage, Food.FOOD_ITEM_ID)) == 4
+		and int(colony.call("storage_total", storage, Food.FOOD_ITEM_ID)) == 4 * batch
 		and str(scheduler.call("owner_of", claim)).is_empty(),
 		"real menu starts an unclaimed shared four-meal bill while paused"):
 		finish()
@@ -247,10 +249,11 @@ func run() -> void:
 	var assignments: Dictionary = game.get("_auto_assignments")
 	var trip: Dictionary = assignments.get(chosen_id, {})
 	if not ck(str(scheduler.call("owner_of", claim)) == chosen_id and chosen.get("work_kind") == "produce_fetch"
-		and trip.get("storage") == storage and not bool(trip.get("selected_meal", false))
+		and trip.get("storage") == storage and int(trip.get("reserved", 0)) == batch
+		and not bool(trip.get("selected_meal", false))
 		and not bool(other.get("has_work_target"))
 		and int(colony.call("production_remaining", stove)) == 4
-		and int(colony.call("storage_total", storage, Food.FOOD_ITEM_ID)) == 4,
+		and int(colony.call("storage_total", storage, Food.FOOD_ITEM_ID)) == 4 * batch,
 		"actual action reserves the ordinary batch for the selected resident without editing the ledger"):
 		finish()
 		return
@@ -268,7 +271,7 @@ func run() -> void:
 	game.call("set_simulation_paused", true)
 	ck(meals == 1 and bool(colony.call("production_enabled", stove))
 		and int(colony.call("production_remaining", stove)) == 3
-		and int(colony.call("storage_total", storage, Food.FOOD_ITEM_ID)) == 3
+		and int(colony.call("storage_total", storage, Food.FOOD_ITEM_ID)) == 3 * batch
 		and int(colony.call("cargo_total", Food.FOOD_ITEM_ID)) == 0,
 		"the chosen worker completes exactly one serving and the other three remain on the same shared bill")
 	finish()

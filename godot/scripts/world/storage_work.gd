@@ -71,8 +71,6 @@ func take(cycle: Cycle, storage: String, item: String, need: int, purpose: Strin
 	return true
 
 
-## A full destination can be a race. Preserve cargo and allow a later
-## dispatch to choose a different destination without charging a failure.
 func pickup_limit(cycle: Cycle, here: Vector2i, item: String, max_pickup: int) -> int:
 	var storage := str(cycle.worker.get("work_building_id"))
 	if not _allows.call(storage, item):
@@ -94,6 +92,8 @@ func pickup_limit(cycle: Cycle, here: Vector2i, item: String, max_pickup: int) -
 	return max_pickup
 
 
+## A full destination can be a race. Preserve cargo and allow a later
+## dispatch to choose a different destination without charging a failure.
 func deposit(cycle: Cycle, building_id: String, item: String, carried: int) -> void:
 	var site: Vector2i = cycle.colony.call("building_interact_tile", building_id)
 	if not cycle.in_reach(site):

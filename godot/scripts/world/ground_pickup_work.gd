@@ -2,6 +2,7 @@ extends RefCounted
 
 ## Resolve one arrival at a ground stack. Reservation and intake checks run
 ## against the current ledgers immediately before the physical transfer.
+const Grid := preload("res://scripts/world/exploration_state.gd")
 const Cycle := preload("res://scripts/world/work_cycle.gd")
 const Colony := preload("res://scripts/world/colony_state.gd")
 const Items := preload("res://scripts/world/item_types.gd")
@@ -26,6 +27,38 @@ func _init(stores: StorageWork, piles: StockpileWork, timber: TimberPickup,
 	_pickup = pickup
 	_ingredient_valid = ingredient_valid
 	_stacks = stacks
+
+
+## A precise pickup must still fit a single selected worker. Ingot orders
+## historically check the accepted quantity. Meals also require an OK gate.
+func exact_refusal(colony: Object, id: String, selected: Array, item: String, available: int) -> Dictionary:
+	var meal := item == Food.MEAL_ITEM_ID
+	if colony == null or selected != [id] or available <= 0 or (not meal and not colony.call("is_alive", id)):
+		return {"ok": false, "error": tr("Cooked meal is no longer available") if meal
+			else tr("Pickup order changed. Open the menu again.")}
+	var capacity: Dictionary = colony.call("can_accept_cargo", id, item, 1)
+	if int(capacity.get("accepted", 0)) < 1 or (meal and not capacity.get("ok", false)):
+		return {"ok": false, "error": str(capacity.get("error", "cargo refused"))}
+	return {}
+
+
+## The scene has validated the offer and route and detached automatic work.
+## Never retain a pickup claim if the worker refuses the path.
+static func start_manual(cycle: Cycle, plan: Dictionary, budget: int, meal: bool, ingots: bool,
+		ingredient: Dictionary) -> Dictionary:
+	var goal: Vector2i = plan.get("goal", cycle.tile)
+	if not cycle.jobs.claim_manual(cycle.colony, cycle.scheduler, cycle.id, Cycle.pickup_key(cycle.tile)):
+		cycle.note("target already ordered by another colonist")
+		return {"ok": false, "error": "another colonist already claimed this stack"}
+	if not cycle.worker.call("command_work_path", plan.get("path", []), Grid.tile_center_world(goal),
+			goal, "pickup", cycle.tile, "", Items.ID_IRON_INGOT if ingots else "", budget, "manual"):
+		cycle.release_manual()
+		return {"ok": false, "error": "pickup path was refused"}
+	if meal:
+		cycle.jobs.manual_meal_pickups[cycle.id] = cycle.tile
+	if not ingredient.is_empty():
+		cycle.jobs.manual_ingredient_pickups[cycle.id] = ingredient.duplicate(true)
+	return {"ok": true, "error": ""}
 
 
 func arrive(cycle: Cycle, settings: Object, batch_enabled: bool) -> void:

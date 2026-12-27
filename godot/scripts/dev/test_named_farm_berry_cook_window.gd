@@ -144,6 +144,7 @@ func build_fixture(origin: Vector2i, colony: Object, offsets: Array, type_id: St
 		return {"site": site, "tile": tile}
 	return {}
 
+const Recipes := preload("res://scripts/world/recipe_types.gd")
 const Plant := preload("res://scripts/world/plant_types.gd")
 const BERRY := "food.berry"
 const MEAL := "food.meal"
@@ -255,7 +256,8 @@ func run() -> void:
 	await click_row(row)
 	var harvested := await wait_until_idle(actor)
 	var loose := int(game.call("ground_item_count", source, BERRY))
-	if not ck(harvested and loose >= 2 and (colony.call("cargo_of", id) as Dictionary).is_empty()
+	var batch := Recipes.input_count(Recipes.RECIPE_BERRY_MEAL)
+	if not ck(harvested and batch > 0 and loose >= maxi(batch, 2) and (colony.call("cargo_of", id) as Dictionary).is_empty()
 		and (game.call("_production_candidates", [id], stove_id) as Array).is_empty(),
 		"the actual normal harvest drops berries on its field; unchanged automatic stove candidates do not acquire them"):
 		finish()
@@ -305,7 +307,7 @@ func run() -> void:
 			return
 		pantry_id = str(pantry.site)
 		pantry_entry = colony.call("building_interact_tile", pantry_id)
-		if not bool(colony.call("add_storage", pantry_id, BERRY, 2).get("ok", false)):
+		if not bool(colony.call("add_storage", pantry_id, BERRY, 2 * batch).get("ok", false)):
 			finish()
 			return
 		var ordinary: Dictionary = game.call("preview_selected_meal_trip", stove_id, id)
@@ -323,13 +325,16 @@ func run() -> void:
 				"a confirmed blocked pantry allows the selected cook to use existing harvested field berries"):
 			finish()
 			return
-		var single := {"work_kind": "produce_fetch", "item": BERRY, "count": 1}
+		var single := {"work_kind": "produce_fetch", "item": BERRY, "count": batch}
+		var short_batch := single.duplicate()
+		short_batch["count"] = batch - 1
 		var ambiguous := single.duplicate()
 		ambiguous["alternate_fetch"] = {"storage": "not-measured"}
 		var primary_refusal := {"ok": false, "reason": "no_path: primary only"}
 		var budget_refusal := {"ok": false, "reason": "budget_exhausted: measurement incomplete"}
 		var data_refusal := {"ok": false, "reason": "data_unavailable: measurement incomplete"}
 		if not ck(bool(game.call("_may_probe_named_farm_berry_fallback", single, primary_refusal, {}, 2))
+				and not bool(game.call("_may_probe_named_farm_berry_fallback", short_batch, primary_refusal, {}, 2))
 				and not bool(game.call("_may_probe_named_farm_berry_fallback", ambiguous, primary_refusal, {}, 2))
 				and not bool(game.call("_may_probe_named_farm_berry_fallback", single, budget_refusal, {}, 2))
 				and not bool(game.call("_may_probe_named_farm_berry_fallback", single, data_refusal, {}, 2))
@@ -370,7 +375,7 @@ func run() -> void:
 	var saw_cooking := false
 	for elapsed in 1500:
 		var cargo: Dictionary = colony.call("cargo_of", id)
-		saw_carrier = saw_carrier or (cargo.get("item_type_id", "") == BERRY and int(cargo.get("count", 0)) == 1)
+		saw_carrier = saw_carrier or (cargo.get("item_type_id", "") == BERRY and int(cargo.get("count", 0)) == batch)
 		if not saw_cooking and bool(actor.call("is_working")):
 			hud.call("refresh_now")
 			saw_cooking = panel.text.contains("Personal meal: %s · working " % str(personal.get("name", "")))
@@ -382,13 +387,14 @@ func run() -> void:
 		await process_frame
 	game.call("set_simulation_paused", true)
 	var settings: Object = game.get("work_settings")
-	ck(saw_carrier and cooked == 1 and int(game.call("ground_item_count", source, BERRY)) == loose - 1
+	ck(saw_carrier and cooked == 1 and int(game.call("ground_item_count", source, BERRY)) == loose - batch
+		and int(colony.call("cargo_total", BERRY)) == 0
 		and int(game.call("plant_cell_anywhere", source).get("species", -1)) == Plant.BERRY_BUSH
 		and settings.get("farm_marks").has(source) and settings.get("stockpile_tiles").is_empty()
-		and (int(colony.call("storage_total", pantry_id, BERRY)) == 2 if blocked_pantry_mode \
+		and (int(colony.call("storage_total", pantry_id, BERRY)) == 2 * batch if blocked_pantry_mode \
 			else (colony.call("storage_ids") as Array).is_empty()) \
 		and (colony.call("cargo_of", other_id) as Dictionary).is_empty(),
-		"the selected carrier picks up one real farm berry before cooking exactly one meal, without drawing from the pantry or erasing the crop")
+		"the selected carrier picks up one actual harvest batch before cooking exactly one meal, without drawing from the pantry or erasing the crop")
 	hud.call("refresh_now")
 	ck(saw_cooking and not panel.text.contains("Personal meal:") and not bool(colony.call("production_enabled", stove_id)),
 		"live cooking is shown only while active; the shared bill remains off after the real meal")

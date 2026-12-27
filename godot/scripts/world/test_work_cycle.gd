@@ -11,6 +11,7 @@ const Colony := preload("res://scripts/world/colony_state.gd")
 const Scheduler := preload("res://scripts/world/work_scheduler.gd")
 const Lifecycle := preload("res://scripts/world/work_lifecycle.gd")
 const Cycle := preload("res://scripts/world/work_cycle.gd")
+const Pickup := preload("res://scripts/world/ground_pickup_work.gd")
 const Field := preload("res://scripts/world/field_work.gd")
 const Meals := preload("res://scripts/world/meal_work.gd")
 const Food := preload("res://scripts/world/food_config.gd")
@@ -68,6 +69,7 @@ func _initialize() -> void:
 	_mining()
 	_ground_meal()
 	_carried_meal()
+	_manual_pickup()
 	actor.free()
 	ground.free()
 	print("[WORK_CYCLE] passed=%d/%d" % [total - failures, total])
@@ -159,3 +161,28 @@ func _carried_meal() -> void:
 		and is_equal_approx(colony.food_value("A"), before + Food.restore_for(BERRY)), "eat only the selected cargo")
 	actor.stop()
 	jobs.release_auto(colony, scheduler, actor)
+
+
+func _manual_pickup() -> void:
+	var key := Cycle.pickup_key(HERE)
+	var cycle := Cycle.new(actor, HERE, colony, scheduler, jobs)
+	var offer := {"tile": HERE, "stacks": [{"count": 2}]}
+	var plan := {"path": [HERE], "goal": HERE}
+	var declined := Pickup.start_manual(cycle, {"path": []}, 32, true, false, {})
+	_check(not declined.ok and scheduler.owner_of(key) == "" and not jobs.manual_claims.has("A")
+		and not jobs.manual_meal_pickups.has("A"), "refused path retains neither claim nor order")
+	scheduler.claim(key, "B")
+	jobs.manual_claims.B = key
+	declined = Pickup.start_manual(cycle, plan, 32, false, false, offer)
+	_check(not declined.ok and scheduler.owner_of(key) == "B" and jobs.manual_claims.B == key
+		and not jobs.manual_ingredient_pickups.has("A"), "another manual claim cannot be preempted")
+	jobs.release_manual(scheduler, "B")
+	var accepted := Pickup.start_manual(cycle, plan, 32, false, false, offer)
+	offer.stacks[0].count = 9
+	_check(accepted.ok and scheduler.owner_of(key) == "A"
+		and jobs.manual_ingredient_pickups.get("A", {}).get("stacks", []) == [{"count": 2}],
+		"the order owns its original stack snapshot")
+	actor.stop()
+	cycle.release_manual()
+	_check(scheduler.owner_of(key) == "" and jobs.manual_ingredient_pickups.is_empty(),
+		"stopping a pickup releases its source and offer together")
