@@ -69,7 +69,7 @@ const BROKEN_ERROR_HINT: Dictionary = {
 	"overlap": "overlaps",
 	"bad-research": "without its prerequisite",
 	"id-rollback": "not ahead of the highest used id",
-	"deposits": "must stay empty until MVP-02C-C",
+	"deposits": "invalid underground discovery ledger",
 	"missing-progress": "research.progress is missing",
 	"locked-full-progress": "has full progress but is not unlocked",
 	"locked-partial-progress": "has progress but its prerequisite is not unlocked",
@@ -1398,18 +1398,25 @@ func _research_without(tech_id: String) -> Dictionary:
 	return state
 
 
+## Use real serialized records so the first building passes state, delivery
+## and progress validation. Vary only the identity or footprint under test.
+func _two_benches() -> Array:
+	var colony := ColonyStateScript.new()
+	colony.place_building(BuildingTypesScript.TYPE_RESEARCH_BENCH, Vector2i.ZERO)
+	colony.place_building(BuildingTypesScript.TYPE_RESEARCH_BENCH, Vector2i(4, 0))
+	return colony.serialize().buildings
+
+
 func _buildings_two_same_id() -> Array:
-	return [
-		{"id": "building:1", "type": BuildingTypesScript.TYPE_RESEARCH_BENCH, "x": 0, "y": 0},
-		{"id": "building:1", "type": BuildingTypesScript.TYPE_RESEARCH_BENCH, "x": 4, "y": 0},
-	]
+	var records := _two_benches()
+	records[1]["id"] = records[0]["id"]
+	return records
 
 
 func _buildings_overlap() -> Array:
-	return [
-		{"id": "building:1", "type": BuildingTypesScript.TYPE_RESEARCH_BENCH, "x": 0, "y": 0},
-		{"id": "building:2", "type": BuildingTypesScript.TYPE_RESEARCH_BENCH, "x": 1, "y": 0},
-	]
+	var records := _two_benches()
+	records[1]["x"] = 1
+	return records
 
 
 func _check(name: String, ok: bool, detail: String = "") -> void:

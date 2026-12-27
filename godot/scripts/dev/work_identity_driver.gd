@@ -1219,6 +1219,12 @@ func _run_legacy() -> void:
 		_check("legacy_colonists_are_not_merged",
 			str(_controller.call("work_profile_of", str(ids[0]))) \
 				!= str(_controller.call("work_profile_of", str(ids[1]))), "")
+		# Actor positions are restored after the target chunks have arrived.
+		# Saving the new settings is only valid once that transaction commits.
+		var ready := await _wait_until(func() -> bool:
+			return not _controller.call("actor_location_restore_pending"))
+		_check("legacy_residents_restored", ready and not _controller.call("save_blocked"),
+			str(_controller.call("last_save_error")))
 		var saved: bool = bool(_controller.call("save_slot", SLOT_LEGACY))
 		var raw: Dictionary = _read_raw_slot(SLOT_LEGACY)
 		_check("legacy_resave_writes_v5",

@@ -1202,7 +1202,7 @@ func _prepare_broken_slot() -> void:
 		"ore":
 			record["surface_ore_ids_b64"] = _channel_b64(0, 9)
 		"exploration":
-			exploration = {"version": 3, "cells": []}
+			exploration = {"version": ExplorationScript.STATE_VERSION + 1, "cells": []}
 		"missing-channel":
 			record.erase("ground_ore_counts_b64")
 		_:
@@ -1224,7 +1224,10 @@ func _run_broken_start() -> void:
 	_check("b_autoload_failed", not bool(autoload_result.get("ok", true)), str(autoload_result.get("error", "")))
 	_check("b_load_failed_flag", bool(_controller.call("load_failed")), str(_controller.call("load_failed_error")))
 	_check("b_save_blocked", bool(_controller.call("save_blocked")), "blocked")
-	_check("b_error_is_diagnostic", str(_controller.call("load_failed_error")).length() > 0, str(_controller.call("load_failed_error")))
+	var diagnostic := str(_controller.call("load_failed_error"))
+	_check("b_error_is_diagnostic", not diagnostic.is_empty(), diagnostic)
+	if _broken_kind == "exploration":
+		_check("b_names_exploration", diagnostic.to_lower().contains("exploration"), diagnostic)
 
 	var refused: bool = bool(_controller.call("save_slot", BROKEN_SLOT))
 	_check("b_save_refused", not refused, str(_controller.call("last_switch_error")))
