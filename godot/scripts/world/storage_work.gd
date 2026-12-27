@@ -4,6 +4,7 @@ extends RefCounted
 ## The only long-lived dependencies are routing and scene callbacks.
 const Cycle := preload("res://scripts/world/work_cycle.gd")
 const Routes := preload("res://scripts/world/work_routes.gd")
+const CargoTransfer := preload("res://scripts/world/cargo_transfer.gd")
 const StockWithdrawal := preload("res://scripts/world/stock_withdrawal.gd")
 const Items := preload("res://scripts/world/item_types.gd")
 const Food := preload("res://scripts/world/food_config.gd")
@@ -130,24 +131,11 @@ func deposit(cycle: Cycle, building_id: String, item: String, carried: int) -> v
 	if take <= 0:
 		cycle.fail("no storage capacity left")
 		return
-	_store(cycle, building_id, item, take)
-
-
-func _store(cycle: Cycle, building_id: String, item: String, take: int) -> void:
-	var removed: Dictionary = {"ok": false, "error": "injected cargo remove failure"}
-	if cycle.fault != "cargo_remove":
-		removed = cycle.colony.call("remove_cargo", cycle.id, take)
-	if not bool(removed.get("ok", false)):
-		cycle.fail("cannot release the carried stack")
-		return
-	var stored: Dictionary = {"ok": false, "error": "injected storage add failure"}
-	if cycle.fault != "storage_add":
-		stored = cycle.colony.call("add_storage", building_id, item, take)
-	if not bool(stored.get("ok", false)) or int(stored.get("accepted", 0)) != take:
-		var restored: Dictionary = cycle.colony.call("add_cargo", cycle.id, item, take)
-		if not bool(restored.get("ok", false)):
-			cycle.note("storage refused AND the load could not be restored")
-		cycle.fail("storage refused: " + str(stored.get("error", "")))
+	var result := CargoTransfer.store(cycle.colony, cycle.id, building_id, item, take, cycle.fault)
+	if not result.ok:
+		if result.get("restore_failed", false):
+			cycle.note("cargo retained but the storage increment could not be undone")
+		cycle.fail(result.error)
 		return
 	_cargo_changed.call()
 	cycle.worker.call("cancel_work")

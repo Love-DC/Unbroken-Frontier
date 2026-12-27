@@ -90,3 +90,27 @@ static func deliver(colony: Object, colonist_id: String, building_id: String, it
 		"error": "delivery refused: " + str(delivered.get("error", "")),
 		"restore_failed": not bool(restored.get("ok", false)),
 	}
+
+
+## Retiring the last carried unit also retires the cargo id. Stage the
+## reversible storage increment first so a refusal never needs to mint a
+## replacement cargo id. These two ledger calls are synchronous.
+static func store(colony: Object, colonist_id: String, building_id: String, item: String,
+		take: int, fault := "") -> Dictionary:
+	var held: Dictionary = colony.call("cargo_of", colonist_id)
+	if take <= 0 or held.get("item_type_id") != item or int(held.get("count", 0)) < take:
+		return {"ok": false, "error": "cannot release the carried stack"}
+	var stored := {"ok": false, "error": "injected storage add failure"}
+	if fault != "storage_add":
+		stored = colony.call("add_storage", building_id, item, take)
+	var accepted := int(stored.get("accepted", 0))
+	var error := "storage refused: " + str(stored.get("error", ""))
+	if bool(stored.get("ok", false)) and accepted == take:
+		if fault != "cargo_remove" and colony.call("remove_cargo", colonist_id, take).get("ok", false):
+			return {"ok": true}
+		error = "cannot release the carried stack"
+	if accepted > 0:
+		var undo: Dictionary = colony.call("remove_storage", building_id, item, accepted)
+		if not undo.get("ok", false) or int(undo.get("removed", 0)) != accepted:
+			return {"ok": false, "restore_failed": true, "error": error}
+	return {"ok": false, "error": error}

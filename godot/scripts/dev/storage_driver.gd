@@ -453,11 +453,18 @@ func _run_fault_checks() -> void:
 		node = _controller.call("colonist_node", 0)
 		node.set("global_position", ExplorationScript.tile_center_world(
 			colony.call("building_interact_tile", id)))
+		var before_cargo: Dictionary = colony.call("cargo_of", CARRIER)
+		var next_id := int(colony.get("next_cargo_id"))
+		var before_storage: Dictionary = colony.call("storage_of", id)
 		_controller.call("debug_inject_transfer_fault", kind)
 		_controller.call("debug_deposit_to_storage", id, CARRIER)
 		var after: Dictionary = _totals()
+		var actual: Dictionary = colony.call("cargo_of", CARRIER)
 		_check("fault_%s_keeps_cargo" % kind,
-			int(after["carried"]) == 5 and int(after["stored"]) == 0, JSON.stringify(after))
+			int(after["carried"]) == 5 and int(after["stored"]) == 0
+			and actual == before_cargo and int(colony.get("next_cargo_id")) == next_id
+			and colony.call("storage_of", id) == before_storage,
+			"before=%s after=%s totals=%s" % [before_cargo, actual, JSON.stringify(after)])
 		_check("fault_%s_conserved" % kind, int(after["total"]) == 5, JSON.stringify(after))
 		_controller.call("debug_clear_transfer_fault")
 

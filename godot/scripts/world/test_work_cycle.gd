@@ -11,6 +11,9 @@ const Colony := preload("res://scripts/world/colony_state.gd")
 const Scheduler := preload("res://scripts/world/work_scheduler.gd")
 const Lifecycle := preload("res://scripts/world/work_lifecycle.gd")
 const Cycle := preload("res://scripts/world/work_cycle.gd")
+const Transfer := preload("res://scripts/world/cargo_transfer.gd")
+const Buildings := preload("res://scripts/world/building_types.gd")
+const Items := preload("res://scripts/world/item_types.gd")
 const Pickup := preload("res://scripts/world/ground_pickup_work.gd")
 const Field := preload("res://scripts/world/field_work.gd")
 const Meals := preload("res://scripts/world/meal_work.gd")
@@ -70,6 +73,7 @@ func _initialize() -> void:
 	_ground_meal()
 	_carried_meal()
 	_manual_pickup()
+	_storage_commit()
 	actor.free()
 	ground.free()
 	print("[WORK_CYCLE] passed=%d/%d" % [total - failures, total])
@@ -186,3 +190,25 @@ func _manual_pickup() -> void:
 	cycle.release_manual()
 	_check(scheduler.owner_of(key) == "" and jobs.manual_ingredient_pickups.is_empty(),
 		"stopping a pickup releases its source and offer together")
+
+
+func _storage_commit() -> void:
+	var site: String = colony.place_building(Buildings.TYPE_WOOD_STORAGE, Vector2i(7, 7)).id
+	var wood := Items.ID_WOOD_LOG
+	var capacity: int = colony.storage_remaining(site)
+	colony.add_storage(site, wood, capacity - 2)
+	colony.add_cargo("A", wood, 5)
+	var cargo: Dictionary = colony.cargo_of("A")
+	var storage: Dictionary = colony.storage_of(site)
+	var next_id: int = colony.next_cargo_id
+	_check(not Transfer.store(colony, "A", site, wood, 5).ok and colony.storage_of(site) == storage,
+		"a partial warehouse acceptance is rolled back before returning")
+	_check(not Transfer.store(colony, "A", site, Items.ID_WOOD_PLANK, 2).ok and colony.storage_of(site) == storage,
+		"a different item cannot be deposited in place of the carried stack")
+	for fault in ["cargo_remove", "storage_add"]:
+		var refused := Transfer.store(colony, "A", site, wood, 2, fault)
+		_check(not refused.ok and colony.storage_of(site) == storage and colony.cargo_of("A") == cargo
+			and colony.next_cargo_id == next_id, "rollback keeps both ledgers and ids: " + fault)
+	var committed := Transfer.store(colony, "A", site, wood, 2)
+	_check(committed.ok and colony.storage_total(site, wood) == capacity and colony.carried_count("A") == 3
+		and colony.cargo_id_of("A") == cargo.cargo_id, "commit only the agreed amount and retain the remainder")
